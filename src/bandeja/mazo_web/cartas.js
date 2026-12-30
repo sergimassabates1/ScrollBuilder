@@ -686,8 +686,9 @@
       const cambia = String(antes) !== String(cartas.filter((c) => posts.has(c.key)).map((c) => c.key));
       const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && (cambia || cartas.some((c) => !posts.has(c.key)));
       // Arriba del todo sí empuja a la primera: por un momento no se contesta, que el dedo ya iba hacia la de antes.
-      const sube = cambia && !!cartas.length && cartas[0].para && antes[0] !== cartas[0].key;
-      if (posts.size && !entran && cartas.length && (sube || !posts.has(cartas[0].key)) && !vuelven.includes(cartas[0].key)) {
+      // Vale tanto si la primera sube como si baja la que estaba arriba.
+      const relevo = cambia && !!cartas.length && antes[0] !== cartas[0].key;
+      if (posts.size && !entran && cartas.length && (relevo || !posts.has(cartas[0].key)) && !vuelven.includes(cartas[0].key)) {
         F.ocupada = true;
         setTimeout(() => { F.ocupada = false; }, 400);
       }
@@ -702,7 +703,11 @@
       }
       F.sale.clear();
       const sigue = (n) => { while (n && n.classList.contains("sale")) n = n.nextSibling; return n; }; // lo que está saliendo no cuenta para el orden
+      // La publicación en la que se está escribiendo no se mueve del DOM (perdería el foco y el teclado): se mueven las demás.
+      const conFoco = [...posts.values()].find((p) => claves.has(p.v.c.key) && (p.v.el.contains(document.activeElement) || (F.hoja && p.v.el.contains(F.hoja))));
+      const fijo = conFoco ? conFoco.v.el : null;
       let previo = null;
+      const enSuSitio = () => sigue(previo ? previo.nextSibling : V.feedLista.firstChild);
       for (const c of cartas) {
         let p = posts.get(c.key);
         const firma = firmaPost(c);
@@ -714,7 +719,10 @@
           p = { v, nuevo: true };
           posts.set(c.key, p);
         }
-        const esperado = sigue(previo ? previo.nextSibling : V.feedLista.firstChild);
+        let esperado = enSuSitio();
+        if (p.v.el === fijo) { // lo que sobra delante de ella se va al final; su turno lo recoloca
+          for (; esperado && esperado !== fijo; esperado = enSuSitio()) V.feedLista.append(esperado);
+        }
         if (p.v.el !== esperado) V.feedLista.insertBefore(p.v.el, esperado);
         previo = p.v.el;
       }

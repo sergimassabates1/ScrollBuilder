@@ -1,12 +1,57 @@
-// La pregunta que tiene parado un proyecto: node pregunta_que_para_navegador.js <playwright> <url> <capturas> <idioma>
+// La pregunta que tiene parado un proyecto: node pregunta_que_para_navegador.js <playwright> <url> <capturas> <idioma|baja>
 // Última línea: JSON con lo visto. Datos ficticios de test_web_pregunta_que_para_navegador.py.
 const [, , PW, URL, OUT, IDIOMA] = process.argv;
 const { chromium } = require(PW);
 const res = { errores: [] };
 const POST = ".cj-post:not(.sale)";
 
+// El proyecto parado arranca y su pregunta baja: mientras se escribe en otra, y justo antes de un toque.
+async function baja(b) {
+  const entrar = async () => {
+    const p = await (await b.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true, serviceWorkers: "block" })).newPage();
+    p.on("pageerror", (e) => res.errores.push(e.message));
+    await p.goto(URL);
+    await p.fill("input[name=usuario]", "ana");
+    await p.fill("input[name=password]", "una-contraseña-larga");
+    await p.click("button[type=submit]");
+    await p.waitForSelector(".cj-post-para", { timeout: 20000 });
+    await p.waitForTimeout(800);
+    return p;
+  };
+  const orden = (p) => p.locator(POST).evaluateAll((l) => l.map((e) => e.dataset.key));
+  const marcha = (p, si) => p.request.get(`${URL.replace(/\/$/, "")}/api/prueba/marcha/${si}`);
+  const uno = await entrar();
+  await uno.locator(`${POST}[data-key="c:t-s2"] .cj-comentar`).click();
+  const caja = uno.locator(".cj-hoja textarea");
+  await caja.pressSequentially("Hola, ");
+  await marcha(uno, "si");
+  await uno.waitForFunction(() => !document.querySelector(".cj-post-para"), null, { timeout: 20000 });
+  await uno.keyboard.type("sigo");
+  res.escribiendo = { foco: await caja.evaluate((t) => document.activeElement === t), texto: await caja.inputValue(), orden: await orden(uno) };
+  await marcha(uno, "no");
+  const dos = await entrar();
+  const llega = dos.evaluate((sel) => new Promise((ok) => {
+    const o = new MutationObserver(() => {
+      if (document.querySelector(sel).dataset.key !== "c:t-s2") return;
+      o.disconnect();
+      setTimeout(() => { document.querySelector(`${sel} .cj-resp button`).click(); ok(); }, 60);
+    });
+    o.observe(document.querySelector(".cj-feed-lista"), { childList: true, subtree: true });
+  }), POST);
+  await marcha(dos, "si");
+  await llega;
+  await dos.waitForTimeout(800);
+  res.toque = await orden(dos);
+}
+
 (async () => {
   const b = await chromium.launch();
+  if (IDIOMA === "baja") {
+    await baja(b);
+    await b.close();
+    console.log(JSON.stringify(res));
+    return;
+  }
   for (const [ancho, alto] of [[375, 667], [1280, 800]]) {
     const movil = ancho < 1000;
     const p = await (await b.newContext({ viewport: { width: ancho, height: alto }, hasTouch: movil, isMobile: movil, serviceWorkers: "block" })).newPage();

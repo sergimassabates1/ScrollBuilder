@@ -8,9 +8,13 @@ from pathlib import Path
 
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
 
 from bandeja import i18n, mazo_ext, objetivos_cambiar, objetivos_ext
-from bandeja.extensiones import Registro
+from bandeja.config import Config
+from bandeja.extensiones import Extension, Registro
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -21,8 +25,8 @@ def _iso(horas: float) -> str:
 
 
 def _datos(store: Store) -> None:
-    """«Nido» (p1) tiene algo en marcha y pregunta antes; «Olivar» (p0) está parado y pregunta
-    después, así que su pregunta es la más nueva."""
+    """«Olivar» (p0) está parado y pregunta antes; «Nido» (p1) tiene algo en marcha y pregunta
+    después, así que la suya es la más nueva."""
     for i in range(2):
         objetivos_cambiar.cambiar(
             store,
@@ -36,7 +40,7 @@ def _datos(store: Store) -> None:
         )
     marcha = {"title": "Cobros", "scope": "p1", "status": "running", "goal": "g1"}
     store.set("tasks", "T-1", {**marcha, "lane": {"beatAt": _iso(0)}}, None)
-    for sid, scope, horas in (("s1", "p0", 1.0), ("s2", "p1", 5.0)):
+    for sid, scope, horas in (("s1", "p0", 5.0), ("s2", "p1", 1.0)):
         at = _iso(horas)
         pregunta = {
             "question": f"¿Abro ya las reservas ({scope})?",
@@ -62,18 +66,22 @@ def _datos(store: Store) -> None:
         store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
 
 
+def _config(tmp_path: Path, idioma: str) -> Config:
+    base = config(tmp_path)
+    scopes = {
+        s: base.scopes["demo"].model_copy(update={"name": n, "cwd": tmp_path})
+        for s, n in (("p0", "Olivar"), ("p1", "Nido"))
+    }
+    return base.model_copy(update={"idioma": idioma, "scopes": scopes})
+
+
 @pytest.mark.parametrize("idioma", ["es", "en"])
 def test_la_que_para_un_proyecto_va_primero_y_lo_dice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, idioma: str
 ) -> None:
     """Si falla, la pregunta que tiene parado un proyecto queda debajo de otra y nadie lo nota."""
     monkeypatch.setattr(i18n, "_idioma", i18n.idioma())  # al acabar, el de antes
-    base = config(tmp_path)
-    scopes = {
-        s: base.scopes["demo"].model_copy(update={"name": n, "cwd": tmp_path})
-        for s, n in (("p0", "Olivar"), ("p1", "Nido"))
-    }
-    cfg = base.model_copy(update={"idioma": idioma, "scopes": scopes})
+    cfg = _config(tmp_path, idioma)
     store = Store(tmp_path / "t.db")
     _datos(store)
     registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
@@ -93,3 +101,34 @@ def test_la_que_para_un_proyecto_va_primero_y_lo_dice(
         assert frase in dice and calla == ""
         assert res[f"dentro_{ancho}"]
     assert res["despues"] == ["c:t-s2"]
+
+
+def test_al_bajar_no_corta_lo_que_se_escribe_ni_deja_contestar_otra(tmp_path: Path) -> None:
+    """Si el proyecto arranca y su pregunta baja, el teclado se cierra a media frase o el toque
+    que iba a ella contesta la de al lado."""
+    cfg = _config(tmp_path, "es")
+    store = Store(tmp_path / "t.db")
+    _datos(store)
+
+    async def marcha(r: Request) -> PlainTextResponse:
+        """Arranca (`si`) o termina (`no`) un trabajo en el proyecto parado."""
+        previa = store.get("tasks", "T-2")
+        tarea = {"title": "Web", "scope": "p0", "goal": "g0", "lane": {"beatAt": _iso(0)}}
+        estado = "running" if r.path_params["si"] == "si" else "frontier"
+        store.set("tasks", "T-2", {**tarea, "status": estado}, previa and previa["version"])
+        return PlainTextResponse("ok")
+
+    prueba = Extension(nombre="prueba", rutas=lambda _n: [Route("/api/prueba/marcha/{si}", marcha)])
+    registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg), prueba])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res = guion(
+            "pregunta_que_para_navegador.js", url, carpeta_capturas(tmp_path), extra=["baja"]
+        )
+
+    assert res["errores"] == []
+    assert res["escribiendo"] == {
+        "foco": True,
+        "texto": "Hola, sigo",
+        "orden": ["c:t-s2", "c:t-s1"],
+    }
+    assert res["toque"] == ["c:t-s2", "c:t-s1"]  # las dos siguen: no se ha contestado ninguna
