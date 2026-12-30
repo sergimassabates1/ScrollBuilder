@@ -215,6 +215,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   envios.length = 0;
   await sw("blog").click();
   await p.waitForFunction(() => document.querySelector(".au-aviso").textContent.startsWith("Otra pestaña"));
+  // El interruptor se repinta al soltar la pulsación, un instante después del aviso
+  await p.waitForFunction(() => document.querySelector('[data-sw="tienda"]').getAttribute("aria-checked") === "true");
   out.trasChoque = [await estadoDe("blog"), await estadoDe("app"), await estadoDe("tienda")];
   out.envioTrasChoque = envios.slice();
   errores.splice(0, errores.length, ...errores.filter((e) => !/409|ERR_FAILED/.test(e)));

@@ -197,13 +197,15 @@
     document.documentElement.classList.toggle("con-hilo", hay());
     if (!visible() || S.mano) return;
     const a = S.nodo.contains(document.activeElement) ? document.activeElement : null;
-    // Con el desplegable de foco o veto abierto, o un toque a medias, no se rehace debajo: al soltarlo
-    if (root.SBN && root.SBN.aplazar && root.SBN.aplazar(S.nodo, pintar)) return;
     const vuelve = a && marca(a);
     S.nodo.classList.toggle("cerrado", !hay() && !S.todos && !falla());
     S.filas.replaceChildren(cabecera(), cuerpo());
     if (vuelve) foco(vuelve);
   }
+
+  // Lo que llega de fuera (una lectura, un guardado): con el desplegable de foco o veto abierto, o un toque a medias, no
+  // se rehace debajo, sino al soltar. Lo que pide la persona se pinta al momento.
+  const pintarDeFuera = () => { if (!S.nodo || !(root.SBN && root.SBN.aplazar && root.SBN.aplazar(S.nodo, pintarDeFuera))) pintar(); };
 
   // --- el límite: arrastrar, teclado y guardar -----------------------------------------------------
   function mover(id, v) {
@@ -299,14 +301,14 @@
       S.pide = null;
       if (vez !== S.vez) return recargar(); // se guardó algo mientras: esto ya es viejo
       if (d && d.calculando) { clearTimeout(S.reloj); S.reloj = setTimeout(recargar, 3000); } else if (d) S.d = quietas(d);
-      pintar();
+      pintarDeFuera();
     })());
   }
 
   root.SBN_HILO = {
     // El botón del Automode (directo-bloqueos.js) va en la esquina de la cabecera.
     ponerModo(el) { S.modo = el; pintar(); },
-    pintar,
+    pintar: pintarDeFuera,
   };
   root.BandejaExt.seccion("directo", {
     id: "hilo",

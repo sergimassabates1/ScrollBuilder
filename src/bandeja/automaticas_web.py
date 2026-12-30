@@ -215,7 +215,11 @@ def rutas(nucleo: Nucleo) -> list[Route]:
     async def retirar(request: Request) -> Response:
         solo_sin_otro_lanzador()
         directivas.retirar(
-            nucleo.store, request.path_params["id"], i18n.t("retirada en «En directo»"), ahora(), "yo"
+            nucleo.store,
+            request.path_params["id"],
+            i18n.t("retirada en «En directo»"),
+            ahora(),
+            "yo",
         )
         return JSONResponse(await vista())
 
