@@ -88,24 +88,6 @@ def test_leer_guardar_y_chocar(tmp_path: Path) -> None:
     assert c.put("/api/automaticas", json=mal, headers=csrf).status_code == 400
 
 
-def test_el_reparto_se_guarda_y_lo_de_antes_sigue_valiendo(tmp_path: Path) -> None:
-    """Si al actualizar se pierde lo guardado, o un guardado sin el campo apaga el reparto."""
-    c, csrf = _cliente(tmp_path)
-    store = Store(tmp_path / "t.db")
-    antes = {"proyectos": ["web"], "aLaVez": 2, "limite": 90}
-    store.set("config", "automaticas", antes, None)
-    d = c.get("/api/automaticas").json()
-    assert (d["proyectos"][0]["activo"], d["limite"], d["repartir"]) == (True, 90, False)
-    cuerpo = {**antes, "if_version": d["version"], "repartir": True}
-    d = c.put("/api/automaticas", json=cuerpo, headers=csrf).json()
-    assert d["repartir"] and c.get("/api/automaticas").json()["repartir"]
-    sin_campo = {**antes, "if_version": d["version"], "limite": 50}
-    d = c.put("/api/automaticas", json=sin_campo, headers=csrf).json()
-    assert (d["limite"], d["repartir"]) == (50, True)
-    mal = {**cuerpo, "if_version": d["version"], "repartir": "si"}
-    assert c.put("/api/automaticas", json=mal, headers=csrf).status_code == 400
-
-
 def test_con_otro_lanzador_ni_se_ensena_ni_se_escribe(tmp_path: Path) -> None:
     c, csrf = _cliente(tmp_path, Extension(nombre="propia", lanza_tareas=True))
     assert c.get("/api/automaticas").json() == {"disponible": False}
@@ -226,7 +208,7 @@ def test_encender_desde_en_directo_solo_cambia_los_proyectos(tmp_path: Path) -> 
     """Gasta la suscripción: con algo cambiado en otra pantalla no se escribe, y los topes y lo
     puesto en Ajustes siguen igual."""
     c, csrf = _cliente(tmp_path)
-    ajustes = {"proyectos": [], "aLaVez": 1, "limite": 50, "repartir": True, "topeTarea": 4}
+    ajustes = {"proyectos": [], "aLaVez": 1, "limite": 50}
     c.put("/api/automaticas", json={"if_version": 0, **ajustes}, headers=csrf)
     c.put("/api/automaticas/concurrencia", json={"max": 9, "media": 8}, headers=csrf)
 
@@ -241,7 +223,7 @@ def test_encender_desde_en_directo_solo_cambia_los_proyectos(tmp_path: Path) -> 
     d = encender().json()
     assert d["proyectos"][0]["activo"]
     assert (d["concurrencia"]["max"], d["concurrencia"]["media"]) == (9, 8)
-    assert (d["limite"], d["repartir"], d["topeTarea"]) == (50, True, 4)
+    assert d["limite"] == 50
 
 
 def test_si_falla_la_segunda_escritura_no_se_guarda_nada(tmp_path: Path) -> None:

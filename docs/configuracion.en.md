@@ -123,21 +123,15 @@ reminders are not handed over.
   (no date goes last), then the oldest. Those that failed the last time go behind all the others. To set a topic aside or push it forward, use **Put on hold**, **Off-limits** and **Work only on**.
 - **Model:** the one set in Settings for that kind of task. On the card of a Claude task you can set another
   for it (**Automatic** goes back to Settings); this applies to the work, not to the review.
-- **If a task fails, retry with Opus** (off by default; 1, 3 or 5 times a week at most):
-  if the last attempt ended without a delivery, ran out of turns or budget, or the review sent it back,
-  and it was due Haiku or Sonnet, the next one goes with Opus, which uses quite a lot more. One raise per
-  task (for another, set Opus on its card). Stopping it, a restart, a usage limit, a Claude error or reopening it do not count. With a model set on the card or Opus without quota, it does not raise.
 - If the model of a task has no quota, that task waits (its card says so) and the next one starts.
 - It starts nothing once you reach 50, 70 (default) or 90 % of your weekly limit, with the 5 h window
-  used up or without a recent usage figure. Always with Claude, not with Codex or OpenCode.
+  used up or without a recent usage figure. Always with Claude, not with Codex or OpenCode. What is already
+  running finishes: the limit does not cut it.
 - **Split between projects** (with two or more turned on): the percentage of each one. The next slot goes to the one that is furthest behind in spending for the week (only automatic tasks and their reviews count).
   Without a choice, equal parts. If one has nothing ready, its share is used by the others; at 0 % nothing of its starts, and one just turned on gets an equal share anyway.
   0 % always applies: if turning off another leaves all the turned-on ones at 0 %, nothing starts and Settings says so. With only one project turned on, the share does not apply. “Ask me every week” (off by default)
   puts a card in the Feed to confirm or change it; it uses no subscription.
 - **Why nothing happens:** Settings lists, per project, the tasks that do not start and their reason; “Live” says the brake or, with no list, how many there are of each cause; the card of a delivery not yet reviewed says why (“Not reviewed. …”).
-- **Spread the limit over the week** (off by default): when on, it also starts nothing if you have already
-  used the share of the limit that corresponds to that point of the week (on the first day, one seventh).
-  It needs to know when your week renews; without that date it starts nothing.
 - 3 work attempts per task and 3 reviews per piece of work; on reaching them, it asks you. Whatever
   you answer, the task stays yours (there are no more attempts unless you give it back) and a new
   count starts. Every conversation that got to work counts, whatever made it fail. One

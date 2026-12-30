@@ -29,7 +29,6 @@ def test_apagada_no_se_lanza_y_no_arranca_nada_sin_avisar(tmp_path: Path) -> Non
         proyectos=["demo"],
         a_la_vez=1,
         limite=70,
-        repartir=False,
         if_version=0,
         conocidos=cfg.scopes,
     )
@@ -60,7 +59,6 @@ def test_con_clave_de_api_lo_dice(tmp_path: Path, monkeypatch) -> None:
         proyectos=["demo"],
         a_la_vez=1,
         limite=70,
-        repartir=False,
         if_version=0,
         conocidos=nucleo.cfg.scopes,
     )
