@@ -5,11 +5,10 @@
   porHora}}`; `{}`
   si no hay proyectos, y entonces la franja no sale. Con las tareas automáticas apagadas
   (`encendidas: false`) solo sale al ir a encenderlas: el tope se ve antes de gastar.
-- `PUT /api/concurrencia`: `{min, media, max, ramMaxGb, gpuMaxGb, techo}`, los que cambian (`null`
+- `PUT /api/concurrencia`: `{min, media, max, ramMaxGb, techo}`, los que cambian (`null`
   lo quita). 400 con el motivo si no vale. Devuelve lo mismo que el GET.
 
-El mínimo y la media vienen sin poner (0). Por debajo de la media, «Repartir el límite en la semana»
-no frena.
+El mínimo y la media vienen sin poner (0).
 
 Una instalación con su propio lanzador los da en `Directo(concurrencia=...)`; si lanza las tareas y
 no los da, no sale.

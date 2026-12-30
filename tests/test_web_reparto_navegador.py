@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 
-from bandeja import automaticas, concurrencia, cuotas, recursos
+from bandeja import automaticas, cuotas, recursos
 from bandeja.circulo_ext import extension as circulo
 from bandeja.config import Config
 from bandeja.extensiones import Registro
@@ -94,13 +94,10 @@ def test_en_directo_un_repintado_no_quita_lo_que_se_escribe(
             "ajustes_repintado_navegador.js", url, carpeta_capturas(tmp_path), timeout=120
         )
     assert res["errores"] == [] and res["sinGuardar"] is False
-    assert res["cuota"] == [True, "7"] and res["tope"] == [True, "5"]
-    # El interruptor de otra pestaña no se pinta mientras se escribe; sale al salir del campo
-    assert res["repartirMientras"] == res["repartirAntes"] != res["repartirTras"]
-    assert res["trasIntro"] != "INPUT"
-    assert res["siguiente"][0] is True and res["siguiente"][1].endswith("5")
+    assert res["cuota"] == [True, "7"]
+    # Lo de otra pestaña no se pinta mientras se escribe; sale al salir del campo
+    assert res["estadoMientras"] == res["estadoAntes"] != res["estadoTras"]
     assert cuotas.vigente(store) == {"web": 0.7, "blog": 0.2, "app": 0.1}
-    assert concurrencia.propios(store).gpu_max_gb == 6
 
 
 def test_no_se_pierde_ningun_cambio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -117,17 +114,6 @@ def test_no_se_pierde_ningun_cambio(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert res["errores"] == []
     assert {k: v for k, v in res["casos"].items() if v is not True} == {} and len(
         res["casos"]
-    ) == 25
+    ) == 14
     assert res["repetidos"] == 0
     assert res["aviso"] == "Sin conexión con el PC: no se ha guardado lo de Tienda online"
-
-
-def test_un_tope_por_tarea_de_menos_de_un_millon_no_quita_el_freno(tmp_path: Path) -> None:
-    """Redondeado a 0 es «sin tope»: quien pide un freno más estricto se quedaba sin ninguno."""
-    store, cfg = _montar(tmp_path, "es")
-    with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg) as url:
-        res: dict[str, Any] = guion(
-            "tope_tarea_navegador.js", url, carpeta_capturas(tmp_path), timeout=120
-        )
-    assert res["errores"] == [] and res["campo"] == "1" and res["alto"] >= 44
-    assert automaticas.leer(store).tope_tarea == 1

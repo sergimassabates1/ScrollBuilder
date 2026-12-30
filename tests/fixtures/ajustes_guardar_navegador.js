@@ -1,5 +1,5 @@
-// Las tareas automáticas, en «En directo» («Más ajustes» y las filas de «El hilo»): un tope escrito se guarda solo con su
-// botón (o Intro), cada cambio se aplica sobre lo último guardado, el freno no espera su turno y un fallo se ve.
+// Las tareas automáticas, en «En directo» («Más ajustes» y las filas de «El hilo»): un botón de pausa no espera a lo que
+// se guarda, el freno no espera su turno y un fallo se ve.
 // Uso: node ajustes_guardar_navegador.js <playwright> <url>.
 const { chromium } = require(process.argv[2]);
 const { quitar, abrirFilas } = require("./rutas");
@@ -37,16 +37,13 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await abrirPanel(p);
     const au = p.locator(".aut");
     await au.locator(".au-pct").first().waitFor();
-    const max = au.getByLabel("Memoria de GPU máxima (GB)");
-    await max.waitFor();
     // Cuántas a la vez y el límite de la semana solo se cambian en las barras de «Tu equipo»
     out.repetidos = await au.locator('[aria-label="A la vez"], [aria-label="Parar al llegar a"], [aria-label="Como mucho a la vez"]').count();
-    return { p, au, max, guardar: au.locator(".au-guardar-topes") };
+    return { p, au };
   };
   const leer = (p) => p.evaluate(async () => {
     const d = await window.SBN.api("/api/automaticas");
-    const c = d.concurrencia;
-    return { max: c.gpuMaxGb, modo: d.apagado, scopes: [...d.pausa.scopes].sort() };
+    return { modo: d.apagado, scopes: [...d.pausa.scopes].sort() };
   });
   // Lo guardado, cuando ya cumple `vale` (o lo que haya al cabo de unos segundos)
   const hasta = async (p, vale) => {
@@ -54,7 +51,6 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     for (let i = 0; i < 60; i += 1) { d = await leer(p); if (vale(d)) return true; await dormir(100); }
     return d;
   };
-  const escribir = async (p, campo, texto) => { await campo.click(); await campo.fill(""); await p.keyboard.type(texto); };
   const caso = (nombre, valor) => { out.casos[nombre] = valor; };
   // El Automode va plegado con la tarea encendida: se despliega si hace falta
   const modo = (p, id) => p.locator(`.dx-ap-b[data-modo="${id}"]`);
@@ -63,45 +59,15 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
   // Cada pausa se pide desde la fila de su proyecto (abierta con un toque)
   const pausar = async (p, id, tocar) => { await tocar(p.locator(`[data-ver="${id}"]`)); await tocar(p.locator(`[data-mando="${id}"] [data-pausar="${id}"]`)); };
 
-  for (const [donde, opciones, tocar] of [["movil", MOVIL, (l) => l.tap()], ["pc", PC, (l) => l.click({ delay: 90 })]]) {
-    const { p, au, max, guardar } = await abrir(opciones);
-    const antes = (await leer(p)).max;
-    // Salir del campo o tocar otra cosa (el Automode, que repinta) no guarda; lo escrito sigue ahí y «Guardar topes» lo manda
-    await escribir(p, max, "7");
-    await desplegarModo(p);
-    await tocar(modo(p, "suave"));
-    await p.locator('.dx-ap-b[data-modo="suave"].on').waitFor();
-    const d = await leer(p);
-    caso(`${donde} sin guardar`, d.max === antes && (await max.inputValue()) === "7" && (await au.locator(".au-topes [role=status].au-mal").innerText()) === "Sin guardar" ? true : d);
-    await tocar(guardar);
-    caso(`${donde} boton`, await hasta(p, (x) => x.max === 7));
-    await escribir(p, max, "8");
-    await p.keyboard.press("Enter");
-    caso(`${donde} intro`, await hasta(p, (x) => x.max === 8));
-    await volverAEncendido(p, tocar);
-    await cerrar(p);
-  }
-
-  // Red lenta: pausar un proyecto y luego otro pausa los dos; el Automode va por delante de lo que no contesta
+  // Red lenta: pausar un proyecto y luego otro pausa los dos
   {
-    const { p, max, guardar } = await abrir(PC);
+    const { p } = await abrir(PC);
     await p.route("**/api/automaticas/pausa", async (r) => { await dormir(800); await r.continue(); });
     await pausar(p, "web", (l) => l.click());
     await dormir(200);
     await pausar(p, "blog", (l) => l.click({ force: true })); // se ve apagado, pero se puede tocar
     caso("dos pausas", await hasta(p, (x) => x.scopes.join() === "blog,web"));
     await quitar(p, "**/api/automaticas/pausa");
-    let soltarRuta;
-    const atascada = new Promise((ok) => { soltarRuta = ok; });
-    await p.route("**/api/automaticas/concurrencia", async (r) => { await atascada; await r.continue(); });
-    await escribir(p, max, "5");
-    await guardar.click();
-    await desplegarModo(p);
-    await modo(p, "total").click();
-    caso("freno delante", await hasta(p, (x) => x.modo === "total" && x.max !== 5));
-    soltarRuta();
-    caso("lo atascado llega", await hasta(p, (x) => x.modo === "total" && x.max === 5));
-    await volverAEncendido(p, (l) => l.click());
     await cerrar(p);
   }
 
@@ -130,24 +96,7 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await cerrar(p);
   }
 
-  // Un campo olvidado se suelta a los 30 s sin guardar nada: se conserva lo escrito
-  {
-    const { p, max } = await abrir(MOVIL, true);
-    const enCampo = () => p.evaluate(() => document.activeElement.tagName === "INPUT");
-    const antes = (await leer(p)).max;
-    await escribir(p, max, "1");
-    await p.clock.fastForward(20000);
-    await p.keyboard.type("2");
-    await p.clock.fastForward(20000);
-    const tecleando = await enCampo();
-    await p.clock.fastForward(11000);
-    await p.clock.fastForward(1000);
-    const d = await leer(p);
-    caso("olvidado", tecleando && !(await enCampo()) && d.max === antes && (await max.inputValue()) === "12" ? true : [tecleando, await enCampo(), d.max]);
-    await cerrar(p);
-  }
-
-  // Un fallo se ve junto a la fila, se dice que no hay conexión y no lo borra el guardado de otra cosa
+  // Un fallo se ve junto al pulgar, se dice que no hay conexión y no lo borra el guardado de otra cosa
   {
     const { p, au } = await abrir(MOVIL);
     // Sin las pausas de los casos de antes
@@ -288,24 +237,6 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
       await p.waitForFunction(([i, v]) => document.querySelector(`[data-sw="${i}"]`).getAttribute("aria-checked") === v, [id, antes[id]]);
       await dormir(300);
     }
-    await cerrar(p);
-  }
-
-  // Vaciar un tope mientras se guarda queda «Sin guardar», junto al campo; y en el móvil el botón mide 44 px
-  {
-    const { p, au, max, guardar } = await abrir(MOVIL);
-    await p.route("**/api/automaticas/concurrencia", async (r) => { await dormir(1500); await r.continue(); });
-    await escribir(p, max, "4");
-    caso("alto del boton", (await guardar.boundingBox()).height >= 44);
-    await guardar.tap();
-    await max.tap();
-    await max.fill("");
-    await dormir(100);
-    const marca = () => au.locator(".au-campo", { hasText: "Memoria de GPU máxima (GB)" }).locator(".au-mal").innerText();
-    const mientras = await marca();
-    await hasta(p, (x) => x.max === 4);
-    await dormir(500);
-    caso("vaciar mientras guarda", mientras === "Sin guardar" && (await marca()) === "Sin guardar" && (await max.inputValue()) === "" ? true : [mientras, await marca(), await max.inputValue()]);
     await cerrar(p);
   }
 
