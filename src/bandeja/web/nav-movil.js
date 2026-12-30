@@ -22,7 +22,9 @@ const haySencilla=ids=>ids.has("cartas")&&!!proyectos(ids);
 const PRINCIPAL="Más", AVANZADO="Avanzado", PLUGINS="Plugins";
 /* En el móvil, arriba de «Más» y en grande. */
 const PRIORIDAD=new Set([/*id*/"proyectos",/*id*/"objetivos",/*id*/"reunion"]);
-const ORDEN_AVANZADO=["directo","todas","consumo","autonomia","reportes","terminal","integraciones","aprendizajes","personas","entregables","finanzas"];
+const ORDEN_AVANZADO=["directo","todas","ajustes:modelos","ajustes:permisos","consumo","autonomia","reportes","terminal","integraciones","aprendizajes","personas","entregables","finanzas"];
+/* Trozos de Ajustes con su propia entrada en «Avanzado»: no son vistas, abren Ajustes por ese sitio. */
+const ATAJOS=[["ajustes:modelos","Modelos"],["ajustes:permisos","Permisos"]];
 /* La nota fija bajo una entrada: el servidor impone que la terminal solo se abra por Tailscale; aquí solo se dice. */
 const NOTAS={terminal:"La terminal solo se abre por Tailscale"};
 
@@ -46,7 +48,7 @@ function distribuir(vistas,ocultas,espacio,modo){
   const etiqueta=v=>v[0]===proy?[v[0],"Proyectos"]:v[0]==="reunion"?[v[0],"Reuniones"]:v;
   const principal=["cartas",proy,"chat","reunion","demo","ajustes"].map(id=>resto.find(v=>v[0]===id)).filter(Boolean);
   const sitio=v=>{const i=ORDEN_AVANZADO.indexOf(v[0]);return i<0?ORDEN_AVANZADO.length:i;};
-  const avanzado=resto.filter(v=>!principal.includes(v)).sort((a,b)=>sitio(a)-sitio(b));
+  const avanzado=resto.filter(v=>!principal.includes(v)).concat(ids.has("ajustes")?ATAJOS:[]).sort((a,b)=>sitio(a)-sitio(b));
   const grupos=[];
   if(principal.length) grupos.push({titulo:PRINCIPAL,vistas:principal.map(etiqueta)});
   /* El gestor y cada plugin instalado, juntos, al final. */
@@ -92,6 +94,8 @@ const fijas={
    se reconoce por su icono, y el genérico (cuadrado con un punto) se repetiría diez veces. */
 const T='fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"';
 const ICONOS={
+  "ajustes:modelos":`<rect x="3.6" y="3.6" width="6.8" height="6.8" rx="1.4" ${T}/><path d="M5.6 1.6v2M8.4 1.6v2M5.6 10.4v2M8.4 10.4v2M1.6 5.6h2M1.6 8.4h2M10.4 5.6h2M10.4 8.4h2" ${T}/>`,
+  "ajustes:permisos":`<path d="M7 1.8l4.4 1.6v3.4c0 2.6-1.8 4.5-4.4 5.4-2.6-.9-4.4-2.8-4.4-5.4V3.4z" ${T}/>`,
   plugins:`<path d="M5.2 3.2a1.4 1.4 0 0 1 2.8 0h2.6v2.7a1.4 1.4 0 0 1 0 2.8v3.1H8a1.4 1.4 0 0 0-2.8 0H2.4V8.7a1.4 1.4 0 0 0 0-2.8V3.2z" ${T}/>`,
   autonomia:`<circle cx="7" cy="7.5" r="5" ${T}/><path d="M7 7.5l2.4-2.6" ${T}/>`,
   personas:`<circle cx="5.2" cy="5" r="2" ${T}/><path d="M1.8 11.5c.5-2 1.7-3 3.4-3s2.9 1 3.4 3M9.4 3.2a2 2 0 0 1 0 3.6M10.4 8.7c1 .4 1.6 1.4 1.9 2.8" ${T}/>`,
@@ -134,7 +138,7 @@ const PIE=`<p class="sb-pie"><span>Scroll Builder <span class="beta">Beta</span>
 function cuerpoHtml(c){
   const esc=c.esc;
   const fila=v=>{const nota=NOTAS[v.id];
-    const abre=v.empresa?`data-act="goscope" data-id="${esc(v.empresa)}"`:`data-view="${esc(v.id)}"`;
+    const abre=v.seccion?`data-act="ajsec" data-id="${esc(v.seccion)}"`:v.empresa?`data-act="goscope" data-id="${esc(v.empresa)}"`:`data-view="${esc(v.id)}"`;
     const pin=v.clave?`<button class="mas-pin${v.fija?" on":""}" data-act="fijar" data-id="${esc(v.clave)}" type="button" aria-pressed="${!!v.fija}" title="${v.fija?"Quitar de la barra":"Fijar en la barra"}" aria-label="${esc((v.fija?"Quitar de la barra: ":"Fijar en la barra: ")+v.nombre)}">${PIN}</button>`:"";
     return `<div class="mas-fl${!c.q&&PRIORIDAD.has(v.id)?" prio":""}"><button class="mas-fila${v.on?" on":""}" ${abre} type="button"${v.on?' aria-current="page"':""}><span class="mf-ic">${v.icono}</span><span class="mf-t">${esc(v.nombre)}${nota?`<small class="mf-nota">${esc(nota)}</small>`:""}</span>${v.insignia||""}${CHEVRON}</button>${pin}</div>`;};
   const grupos=filtrar(c.grupos,c.q);
