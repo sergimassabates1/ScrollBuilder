@@ -620,7 +620,8 @@ def _actualizar(
         # La que ya se probó y esperaba hueco no se vuelve a probar.
         if estado.get("probada") != [commit, str(ahora)]:
             probar(nueva, ahora, cfg, config, commit)
-            act.guardar_estado(probada=[commit, str(ahora)])
+            if act.puesta() == partida:  # si han instalado entretanto, se vuelve a probar
+                act.guardar_estado(probada=[commit, str(ahora)])
     except Fallo as e:
         if act.puesta() != partida:
             raise _soltado() from None
