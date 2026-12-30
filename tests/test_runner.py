@@ -1557,7 +1557,12 @@ def test_la_imagen_sigue_en_el_feed_hasta_que_se_juzga(
         d = store.get("runs", asyncio.run(enviar()))
         assert d is not None
         if imagen:
-            ficha = {"clase": "imagen", "id": imagen * 32, "titulo": "Web", "para": "mirar"}
+            ficha = {
+                "clase": "imagen",
+                "id": imagen * 32,
+                "titulo": f"Web {imagen}",
+                "para": "mirar",
+            }
             pasos = [{"type": "tool", "id": "m", "visual": ficha}, *d["data"]["steps"]]
             store.update("runs", d["id"], {"steps": pasos}, d["version"])
 
