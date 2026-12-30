@@ -2,8 +2,7 @@
 // HTML al servirlo, así vale también para los ya guardados. El visor lo pide al abrir (`#sbtema=oscuro`) o después
 // (`postMessage({sbPon})`) y el documento contesta cómo se ve (`{sbTema}`). Primero se fuerzan sus reglas
 // `prefers-color-scheme`; si aun así no queda como se pide (no trae ese tema), se invierten los colores, menos los
-// de imágenes y vídeos. Cómo se ve lo dice el fondo de la mayor parte del documento; si `html` o `body` traen el suyo,
-// manda ese salvo que otro lo tape casi entero. Sin petición solo se pinta el fondo del que no trae ninguno: el marco
+// de imágenes y vídeos. Cómo se ve lo dice el fondo de la página, salvo que otros lo tapen casi entero (sin contar la firma). Sin petición solo se pinta el fondo del que no trae ninguno: el marco
 // es blanco y, con la app y el documento en oscuro, el navegador lo dejaría ver.
 (function(){
 var d=document.documentElement,quiere=null,regla=new Map(),puestas=[],suyo=d.style.colorScheme,
@@ -23,10 +22,11 @@ function nada(e){var s=getComputedStyle(e);return color(s.backgroundColor)[3]===
 function pone(css){var e=document.createElement("style");e.textContent=css;document.head.append(e);puestas.push(e)}
 function fondo(e){var s=getComputedStyle(e),c=color(s.backgroundColor);
   if(c[3]>127)return luz(c)<128;
-  return/gradient/.test(s.backgroundImage)?luz(color(s.color))>=128:null}
-function oscuro(liso){
+  return/gradient/.test(s.backgroundImage)?luz(color(getComputedStyle(e===d?document.body:e).color))>=128:null}
+function oscuro(){
   var base=fondo(document.body);if(base===null)base=fondo(d);
-  var alto=Math.max(d.scrollHeight,innerHeight,1),tramos=new Array(200).fill(!!base),n=0;
+  var firma=document.querySelector("sb-firma"),fin=firma?firma.getBoundingClientRect().top+scrollY:0;
+  var alto=fin>0?fin:Math.max(d.scrollHeight,1),tramos=new Array(200).fill(!!base),n=0;
   for(var e of document.body.querySelectorAll("*")){if(++n>3000)break;
     var r=e.getBoundingClientRect();
     if(r.width<innerWidth*.6||r.height<alto/200||getComputedStyle(e).position==="fixed")continue;
@@ -34,7 +34,7 @@ function oscuro(liso){
     var a=Math.round((r.top+scrollY)/alto*200),b=Math.round((r.bottom+scrollY)/alto*200);
     tramos.fill(f,Math.max(0,a),Math.max(0,b))}
   var otros=tramos.filter(function(x){return x!==!!base}).length;
-  return otros>(liso?100:180)?!base:!!base}
+  return otros>170?!base:!!base}
 function aplicar(){
   puestas.forEach(function(e){e.remove()});puestas=[];
   d.style.colorScheme=suyo;
@@ -42,9 +42,8 @@ function aplicar(){
   var cs=getComputedStyle(d).colorScheme,meta=document.querySelector('meta[name="color-scheme" i]');
   if(cs==="normal"&&meta)cs=meta.content;
   if(quiere!==null&&/dark/.test(cs)&&/light/.test(cs))d.style.colorScheme=quiere?"dark":"light";
-  var liso=nada(d)&&nada(document.body);
-  if(liso)pone("html{background-color:Canvas!important}");
-  var es=oscuro(liso);
+  if(nada(d)&&nada(document.body))pone("html{background-color:Canvas!important}");
+  var es=oscuro();
   if(quiere!==null&&es!==quiere){
     pone("html{filter:invert(1) hue-rotate(180deg)!important}"+
       "img,video,iframe,svg image,sb-firma{filter:invert(1) hue-rotate(180deg)!important}");

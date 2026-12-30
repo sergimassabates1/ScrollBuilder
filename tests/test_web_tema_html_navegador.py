@@ -27,6 +27,11 @@ DOCS = {
     "esquema": f"<style>:root{{color-scheme:light dark}}</style><h1>Los dos</h1>{TABLA}",
     "meta": '<meta name="color-scheme" content="light dark"><style>h1{margin:0}</style>'
     f"<h1>Los dos</h1>{TABLA}",
+    "codigo": "<style>pre{height:60vh;background:#0f172a;color:#fff}</style><pre>x</pre>" + TABLA,
+    "bloque": "<style>html,body{margin:0;background:#fff}.p{min-height:100vh;background:#0f172a;"
+    f'color:#fff}}</style><div class="p"><h1>Bloque</h1>{TABLA}</div>',
+    "degradado": "<style>html{min-height:100%;background:linear-gradient(#0f172a,#111)}"
+    f"body{{color:#fff}}</style><h1>Degradado</h1>{TABLA}",
     "portada": "<style>body{margin:0;background:#fff}.h{height:75vh;background:#0f172a;color:#fff}"
     f'</style><div class="h"><h1>Portada</h1></div>{TABLA}',
 }
