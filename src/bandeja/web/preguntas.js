@@ -234,7 +234,7 @@
     return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`;
   }
   // El texto (por qué) a la vista; lo demás (qué desbloquea, qué pasa si no contestas, el efecto de cada botón), tras «Ver más».
-  function cuerpoPost(q, extra, pc) {
+  function cuerpoPost(q, extra, pc, i) {
     const por = q.por_que && q.por_que.texto;
     const colgadas = (extra && extra.colgadas) || [], total = Math.max(Number((extra && extra.total) || 0), colgadas.length);
     const fila = (k, ...v) => [{ k, v }];
@@ -246,8 +246,13 @@
       ...(q.si_no ? fila("Si no contestas", enl(q.si_no)) : []),
       ...(enPildoras(q) ? (q.options || []).filter((o) => o.description).flatMap((o) => fila(limpia(o.label), o.description)) : []),
     ];
-    // la misma lámina que en el Feed (piezas.js)
-    return [por && !pc ? h("p", { class: "pq-post-texto" }, enl(por)) : null, window.SBPIEZAS.lamina([window.SBPIEZAS.tabla(filas)])];
+    // como en el Feed (piezas.js): «Ver más» al final del texto y, hasta que se toca, nada más; sin texto a la vista, en su línea
+    const PZ = window.SBPIEZAS, texto = por && !pc ? h("p", { class: "pq-post-texto" }, enl(por)) : null;
+    const lamina = PZ.lamina([PZ.tabla(filas)], { fija: true });
+    if (!lamina) return [texto];
+    lamina.hidden = true;
+    const mas = PZ.verMas((abierta) => { lamina.hidden = !abierta; }, `detalle-${i}`);
+    return [texto ? PZ.texto(texto, mas) : mas, lamina];
   }
 
   function bloque(q, i, uid, extra, conAdjuntos, post, varias, adj) {
@@ -297,7 +302,7 @@
     // «Que decida el equipo» solo en la pregunta con contexto para decidir; la antigua se pinta como hoy. Lo que se hace a mano en el PC no lo decide nadie.
     const ops = h("div", { class: `pq-ops${conImagen ? " con-carr" : ""}` }, ...opciones.map((o) => o.label), ...(post ? [] : [otraLabel]), ...(ctx.el && !pc ? [tuLabel] : []));
     const carr = conImagen && window.SBC ? carruselOpciones(q, opciones, ops) : null;
-    const enunciado = [h("p", { class: "pq-t" }, nbsp(pc ? pc.accion : q.question)), pc ? window.SBPASOS.dom(pc.pasos) : null];
+    const enunciado = [h("p", { class: "pq-t" }, nbsp(pc ? pc.accion : q.question)), window.SBPASOS ? window.SBPASOS.dom(pc ? pc.pasos : q.pasos || []) : null];
     const cab = h("div", { class: "pq-cab" }, h("span", { class: "pill pq-h" }, q.header), multi ? h("span", { class: "pq-multi" }, /*tr*/"varias opciones") : null, q.informativo ? h("span", { class: "pq-multi" }, /*tr*/"informativo") : null);
     // Con contexto, lo de decidir (adjunto, opciones, notas) va aparte: en PC es la columna derecha.
     const der = ctx.el ? h("div", { class: "pq-der" }, ctx.adjunto ? ctx.adjunto.grande : null, carr ? carr.el : null, ops, otra, cajaAdj, nota) : null;
@@ -310,7 +315,7 @@
       if (!varias) cab.firstElementChild.remove(); // con una sola pregunta, su tema ya va en la cabecera del post
     }
     const el = post
-      ? h("div", { class: "pq-q", role: "group", "aria-label": pc ? pc.accion : q.question }, cab.childElementCount ? cab : null, ...enunciado, ...cuerpoPost(q, i === 0 ? extra : null, pc),
+      ? h("div", { class: "pq-q", role: "group", "aria-label": pc ? pc.accion : q.question }, cab.childElementCount ? cab : null, ...enunciado, ...cuerpoPost(q, i === 0 ? extra : null, pc, i),
         ctx.adjunto ? ctx.adjunto.grande : null, carr ? carr.el : null, ops, nota, esPermiso(q) || q.informativo === true || pc ? null : tuLabel, h("div", { class: "pq-post-pie" }, otraLabel), otra, cajaAdj)
       : ctx.el
       ? h("div", { class: "pq-q con-ctx", role: "group", "aria-label": pc ? pc.accion : q.question }, cab, ...enunciado, ctx.el, der)

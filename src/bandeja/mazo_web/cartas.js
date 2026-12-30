@@ -147,7 +147,7 @@
         else window.addEventListener("sb-llamada-lista", montar, { once: true });
       }
       V.raiz = h("section", { class: propia ? "cj cj-vista" : "cj", "aria-label": "Feed" },
-        h("header", { class: "cj-cab" }, V.titulo = h("h2", { class: "cj-t" }, "Feed"), V.num, V.cuenta, V.spacer, V.btnDesp, V.btnPosp, V.btnUndo),
+        h("header", { class: "cj-cab" }, V.titulo = h("h2", { class: "cj-t" }, "Feed"), V.num, V.cuenta, V.spacer, V.btnDesp, V.btnPosp, V.btnUndo, propia ? nuevasDom(V) : null),
         V.redactando,
         llamar,
         V.posp,
@@ -164,6 +164,28 @@
       return V;
     }
 
+    // Lo que llega con el Feed a la vista espera tras esta píldora (como en Twitter): entra al tocarla, y la vista sube arriba del todo.
+    function nuevasDom(V) {
+      V.nuevas = h("button", { class: "cj-nuevas", type: "button", hidden: true });
+      V.nuevas.addEventListener("click", () => {
+        const scroll = V.raiz.closest("#content");
+        V.sube = true; // va arriba del todo: no se sujeta lo que se leía
+        soltarNuevas(V);
+        V.sube = false;
+        if (scroll) scroll.scrollTo({ top: 0, behavior: quieto() ? "auto" : "smooth" });
+      });
+      return h("div", { class: "cj-nuevas-sitio", role: "status" }, V.nuevas);
+    }
+    const mismaTarea = (c) => (c.tarea ? `${c.tipo}|${c.tarea}` : "");
+    function soltarNuevas(V) { V.entran = true; pintarVista(true); }
+    function pintarNuevas(V) {
+      const n = V.esperan.length;
+      V.nuevas.hidden = !n;
+      if (!n) return;
+      const scopes = [...new Set(V.esperan.map((c) => c.scope))].slice(0, 3);
+      poner(V.nuevas, trazo(/*id*/"M6 15l6-6 6 6", 18), h("span", { class: "cj-nuevas-logos" }, ...scopes.map((s) => marca(s, 24))), h("span", {}, n === 1 ? "Mostrar 1 publicación" : `Mostrar ${n} publicaciones`));
+    }
+
     // Un botón «⋯» con su menú. Se cierra al elegir, al tocar fuera y con Escape.
     function menuDom(nombre, clase) {
       const lista = h("div", { class: "cj-menu-l", hidden: true });
@@ -175,7 +197,7 @@
     }
     // El menú de un post se abre hacia abajo; si ahí no cabe, hacia arriba, y si tampoco, se baja la vista hasta verlo entero.
     function colocarMenu(caja, boton, lista) {
-      caja.classList.remove("arriba");
+      caja.classList.remove("arriba"); lista.style.maxHeight = lista.style.overflowY = "";
       const vista = caja.closest("#content");
       if (!vista || !caja.classList.contains("cj-menu-post")) return;
       const cab = caja.closest(".cj").querySelector(".cj-cab");
@@ -184,7 +206,11 @@
       const techo = Math.max(v.top, cab ? cab.getBoundingClientRect().bottom : 0);
       if (b.bottom + alto <= suelo) return;
       if (b.top - alto >= techo) caja.classList.add("arriba");
-      else vista.scrollTop += Math.min(b.bottom + alto - suelo, Math.max(0, b.top - techo));
+      else {
+        vista.scrollTop += Math.min(b.bottom + alto - suelo, Math.max(0, b.top - techo));
+        const queda = suelo - boton.getBoundingClientRect().bottom - 8; // ni así cabe: se desplaza por dentro
+        if (queda < lista.offsetHeight) { lista.style.maxHeight = `${Math.max(88, queda)}px`; lista.style.overflowY = "auto"; }
+      }
     }
     function cerrarMenus() {
       let habia = null;
@@ -297,7 +323,7 @@
       const desp = paraDespues();
       // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
       const enMarcha = !!(window.SBN.hayEnMarcha && window.SBN.hayEnMarcha());
-      const decisiones = cartas.filter((c) => c.tipo !== "demostracion" && c.tipo !== "al-renovar").length; // un aviso para leer no es una decisión
+      const decisiones = cartas.filter((c) => !["demostracion", "al-renovar", "cumplido"].includes(c.tipo)).length; // un aviso para leer no es una decisión
       E.enMarcha = enMarcha;
       const sig = JSON.stringify([enMarcha, E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, colorDe(p.scope).b, logoDe(p.scope), p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
       actualizarJuego(cartas);
@@ -458,6 +484,7 @@
         aviso: h("div", { class: "cj-feed-aviso", role: "status", "aria-live": "polite", hidden: true }),
         btnMal: h("button", { type: "button", hidden: true }), // `abrirMalPlanteada` le devuelve el foco: aquí no hay botón fijo
         sale: new Set(), idas: new Set(), // lo que acaba de contestar el usuario (sale con efecto) y lo que ya se fue (si vuelve, a su sitio)
+        devueltas: new Set(), // tareas cuya respuesta llegó tarde: su entrega nueva entra sin esperar (`pintarFeed`)
       };
     }
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
@@ -522,7 +549,7 @@
     // «Acción en tu PC»: se distingue de una pregunta por el icono del ordenador y por sus pasos (pasos.js).
     const pastillaPc = (tipo) => h("span", { class: "cj-pill cj-pill-pc" }, window.SBPASOS.iconoPc(13), tipo.nombre);
     const ENL = (t) => window.SBPASOS.enlazar(t); // las direcciones se tocan
-    const manualDom = (c) => (c.tipo === "accion" ? window.SBPASOS.dom(c.manual || []) : null);
+    const manualDom = (c) => window.SBPASOS.dom(c.manual || []); // los pasos de un proceso, dentro de la tarjeta
 
     // Como en una red social: logo, proyecto y hace cuánto. El tipo solo se ve en una «Acción en tu PC» (se hace fuera de aquí) y la
     // urgencia solo si es P1; lo demás lo oye el lector de pantalla.
@@ -537,9 +564,9 @@
           c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre),
           etiqueta ? h("span", { class: "cj-pill cj-post-rec" }, etiqueta) : null));
     }
-    // El detalle de un post es una lámina, como la página de un documento: con imágenes, la última de su tira; sin ellas, bajo el
-    // texto. Lo que no cabe se funde, y tocarla despliega el post entero (abierta, ya no lo pliega).
-    const laminaDom = (v, partes) => (partes.length ? PZ.marco(partes, v.btnMas, "cj-lamina cj-post-detalle") : null);
+    // El detalle de un post es una lámina, como la página de un documento, justo bajo el texto. Plegado no se ve ni ocupa: su sitio
+    // es para la imagen, y lo anuncia el «Ver más» del final del texto.
+    const laminaDom = (partes) => PZ.lamina(partes, { fija: true, clase: "cj-lamina cj-post-detalle" });
     const tablaDom = (filas) => PZ.tabla(filas.map((f) => ({ ...f, v: ENL(f.v) })));
     // La foto de los objetivos (`c.metas`): la misma pieza en cualquier tarjeta que la traiga.
     // En una pregunta del chat cada objetivo se puede comentar: viaja con lo que se conteste, o solo con «Enviar N comentarios».
@@ -557,12 +584,7 @@
       } : null;
       return PZ.metas(c.metas, { fecha: P.fechaCorta, color: (id) => colorDe(id).b, notas });
     }
-    // Desplegar un post entero: el post y su lámina van a la vez.
-    function abrirPost(v, abierto) {
-      v.el.classList.toggle("abierto", abierto);
-      const l = v.el.querySelector(".cj-lamina");
-      if (l) l.classList.toggle("abierta", abierto);
-    }
+    const abrirPost = (v, abierto) => v.el.classList.toggle("abierto", abierto);
     // Lo secundario, en el «⋯» de arriba a la derecha: ir a la conversación, saltarla, delegarla o quitarla.
     function menuPost(cab, ...botones) {
       const suyos = botones.filter((b) => b && !b.hidden);
@@ -590,14 +612,15 @@
       const cab = cabPost(c, tipo, proyecto, hace, null);
       // un permiso se lee entero antes de contestar: su título nunca se recorta
       const titulo = h("h2", { class: `cj-post-titulo${String(decision).length > P.TITULO_LARGO ? " largo" : ""}${pasos.some((p) => p.permiso) ? " entero" : ""}` }, decision);
-      // el texto: recortado a 2 líneas con «Ver más», que despliega el post entero (título, texto, efectos y el detalle: Hicimos / Necesito…)
+      // el texto: recortado a 2 líneas con «Ver más», que despliega el post entero (título, texto, efectos y, justo debajo, el detalle: Hicimos / Necesito…)
       const { filas: todas, sueltas } = P.partirDetalle(c);
       const filas = todas.filter((f) => !c.aLaVista || f.k !== c.aLaVista.k); // lo que ya está a la vista no se repite en la lámina
       const hnd = tablaDom(filas);
-      const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
+      // una descripción con sus líneas (pasos, un correo) se lee y se copia como está escrita
+      const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(sueltas.some((s) => s.includes("\n")) ? "\n\n" : " · "))) : null;
       const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
-      const detalle = [hnd, extra, ficha].filter(Boolean);
-      const cuerpo = c.texto ? h("div", { class: "cj-post-cuerpo" }, h("p", { class: "cj-post-texto" }, ENL(c.texto))) : null;
+      // «El equipo no ha contado qué hizo», sin nada más, no merece un «Ver más»
+      const detalle = filas.every((f) => f.vacio) && !extra && !ficha ? [] : [hnd, extra, ficha].filter(Boolean);
       // lo que una carta no deja plegar: se lee antes de contestar
       const vista = c.aLaVista ? h("p", { class: "cj-post-vista" }, h("b", {}, c.aLaVista.k), " ", ENL(c.aLaVista.v)) : null;
       // «Ver más», el único del post. `ajustarPosts` lo quita si no hay nada recortado ni detalle.
@@ -607,7 +630,8 @@
       }, "post");
       btnMas.classList.add("cj-post-mas");
       v.btnMas = btnMas;
-      const lamina = laminaDom(v, detalle); // su «Ver más» va dentro de lo que despliega
+      const cuerpo = c.texto ? PZ.texto(h("p", { class: "cj-post-texto" }, ENL(c.texto)), btnMas, "cj-post-cuerpo cortado") : null;
+      const lamina = laminaDom(detalle);
       const metas = metasDom(F, c, multiPaso);
       // desplegar o plegar un objetivo cambia lo que cabe: se vuelve a ajustar
       if (metas) for (const ev of ["click", "focusout"]) metas.addEventListener(ev, () => requestAnimationFrame(() => ajustarPosts([v])));
@@ -675,13 +699,13 @@
       if (arriba) cab.querySelector(".cj-post-der").append(...[comentar, vivo].filter(Boolean));
       const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, votar.hidden ? null : votar, arriba ? null : comentar, arriba ? null : vivo);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
-      const enlaces = h("div", { class: "cj-post-enlaces" }, lamina ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
+      const enlaces = h("div", { class: "cj-post-enlaces" }, cuerpo ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
       const alto = P.conMiniatura(c, medios)
-        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, metas, lamina]
-        : [titulo, manual, cuerpo, vista, enlaces, portadas, metas, lamina];
+        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, manual, cuerpo, enlaces, lamina), portadas), vista, metas]
+        : [titulo, manual, cuerpo, enlaces, lamina, vista, portadas, metas];
       // crear un proyecto: se ve entero lo que se va a ejecutar antes de decir que sí
-      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}${(uiDe(c) || {}).detalleTrasBoton ? " tras-boton" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
+      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
         cab, c.para ? h("p", { class: "cj-post-para" }, "El proyecto espera tu respuesta para seguir") : null, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);
@@ -691,10 +715,26 @@
     // Los posts de la pestaña, uno por carta pendiente y con la más nueva arriba. Se pinta por clave:
     // el que no cambió es el mismo nodo (conserva el scroll, lo escrito y las estrellas puestas), el que cambió se rehace, el que se
     // contestó se quita y el que vuelve (deshacer) se coloca en su sitio.
+    // Lo que llega mientras se mira no entra solo: espera en `V.esperan` (`nuevasDom`). Sin nada pintado o al volver al Feed, entra.
     function pintarFeed(V, cartas) {
       const F = E.feed;
-      F.cartas = cartas;
       const posts = V.posts || (V.posts = new Map());
+      const pedidas = !!V.entran;
+      V.entran = false;
+      V.esperan = [];
+      if (!pedidas && V.raiz.isConnected && V.feedLista.offsetParent) {
+        // no es nueva la entrega que sustituye a una que se veía, ni la que devuelve una respuesta que llegó tarde: lo escrito sigue en ella
+        const quedan = new Set(cartas.map((c) => c.key));
+        const sigueA = new Set([...posts.values()].filter((p) => !quedan.has(p.v.c.key)).map((p) => mismaTarea(p.v.c)));
+        const estan = cartas.filter((c) => {
+          if (posts.has(c.key) || F.idas.has(c.key)) return true;
+          const t = mismaTarea(c);
+          return !!t && (sigueA.has(t) || F.devueltas.delete(t));
+        });
+        if (estan.length) { V.esperan = cartas.filter((c) => !estan.includes(c)); cartas = estan; }
+      }
+      pintarNuevas(V);
+      F.cartas = cartas;
       const claves = new Set(cartas.map((c) => c.key));
       const salen = [...posts.keys()].filter((k) => !claves.has(k));
       const vuelven = cartas.filter((c) => F.idas.has(c.key) && !posts.has(c.key)).map((c) => c.key);
@@ -704,7 +744,7 @@
       // Igual si cambia el orden de las que ya estaban (un proyecto se para y su pregunta sube).
       const antes = [...posts.keys()].filter((k) => claves.has(k)).sort((a, b) => (posts.get(a).v.el.compareDocumentPosition(posts.get(b).v.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
       const cambia = String(antes) !== String(cartas.filter((c) => posts.has(c.key)).map((c) => c.key));
-      const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && (cambia || cartas.some((c) => !posts.has(c.key)));
+      const entran = !V.sube && posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && (cambia || cartas.some((c) => !posts.has(c.key)));
       // Lo que cambia bajo el dedo no se contesta por un momento, que iba hacia la de antes.
       // También a media pantalla: cambian de sitio las que ya estaban o una nueva se cuela por delante de alguna.
       const nueva = (c) => !posts.has(c.key) && !vuelven.includes(c.key);
@@ -889,19 +929,12 @@
     // Un post que no cabe en su alto aprieta por pasos (textos más cortos; después, sin los efectos de las opciones). Nada se corta sin
     // avisar: lo que se esconde sale con «Ver más», y si aun así no cabe, el post crece lo que necesite.
     const PASOS = ["", "apretado", "muy-apretado", "suelto"];
-    // «Ver más» va en lo que despliega: la lámina o, si está entera, la línea bajo el texto.
-    function ponerMas(v, donde) {
-      if (v.btnMas.parentNode === donde) return;
-      const foco = document.activeElement === v.btnMas;
-      if (donde.classList.contains("cj-lamina")) donde.append(v.btnMas); else donde.prepend(v.btnMas);
-      if (foco) v.btnMas.focus({ preventScroll: true });
-    }
     function ajustarPosts(vistas, alMedir) {
       const visibles = vistas.filter((v) => v.el.isConnected && v.el.offsetParent !== null);
       if (!visibles.length) return;
       const scroll = visibles[0].el.closest("#content"), y = scroll ? scroll.scrollTop : 0; // medir pliega un momento: el sitio no se pierde
       const quita = (v) => v.el.classList.remove(...PASOS.slice(1));
-      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); abrirPost(v, false); v.el.classList.add("midiendo"); v.btnMas.hidden = false; const l = v.el.querySelector(".cj-lamina"); if (l) { l.classList.remove("corta"); ponerMas(v, l); } quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
+      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); abrirPost(v, false); v.el.classList.add("midiendo"); v.btnMas.hidden = false; const t = v.el.querySelector(".pz-texto"); if (t) t.classList.add("cortado"); quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
       let quedan = visibles;
       for (const paso of PASOS.slice(1)) {
         quedan = quedan.filter((v) => v.el.scrollHeight > v.el.clientHeight + 1);
@@ -909,22 +942,16 @@
         for (const v of quedan) { quita(v); v.el.classList.add(...PASOS.slice(1, PASOS.indexOf(paso) + 1)); }
       }
       const recortado = (x) => x.clientHeight === 0 || x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1;
-      // La lámina solo se funde si le falta algo sin contar su «Ver más»; en la muy apretada solo queda el enlace.
-      const cortas = visibles.map((v) => {
-        const l = v.el.querySelector(".cj-lamina");
-        if (!l || l.firstElementChild.offsetParent === null) return false;
-        const deMas = l.contains(v.btnMas) ? v.btnMas.offsetHeight + parseFloat(getComputedStyle(l).rowGap || 0) : 0;
-        return l.scrollHeight - deMas > l.clientHeight + 1;
-      });
       // El adjunto de una «Acción en tu PC» solo sale desplegada (cartas.css): sin «Ver más» no habría cómo verlo.
-      const falta = visibles.map((v, k) => cortas[k] || !!v.el.querySelector(':scope[data-tipo="accion"]>.cj-portadas') || [...v.el.querySelectorAll(".cj-lamina>:first-child,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
-      visibles.forEach((v, k) => {
-        const l = v.el.querySelector(".cj-lamina");
-        if (!l) return;
-        l.classList.toggle("corta", cortas[k]);
-        if (falta[k] && !cortas[k] && !v.el.classList.contains("muy-apretado")) ponerMas(v, v.el.querySelector(".cj-post-enlaces")); // la lámina está entera: lo que se despliega es el texto
-      });
-      visibles.forEach((v, k) => { v.btnMas.hidden = !falta[k]; abrirPost(v, v.abierto && falta[k]); v.el.classList.remove("midiendo"); });
+      const falta = visibles.map((v) => !!v.el.querySelector(':scope .cj-lamina,:scope[data-tipo="accion"]>.cj-portadas') || [...v.el.querySelectorAll(".cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
+      visibles.forEach((v, k) => { v.btnMas.hidden = !falta[k]; });
+      // «Ver más» va seguido del texto si cabe en sus líneas; si no, sobre el final de la última. Nunca gasta una línea más.
+      const textos = visibles.map((v) => v.el.querySelector(".pz-texto")).filter(Boolean);
+      const altos = textos.map((t) => (recortado(t.firstElementChild) ? 0 : t.offsetHeight));
+      textos.forEach((t, k) => t.classList.toggle("cortado", !altos[k]));
+      const saltan = textos.map((t, k) => altos[k] > 0 && t.offsetHeight > altos[k] + 1);
+      textos.forEach((t, k) => { if (saltan[k]) t.classList.add("cortado"); });
+      visibles.forEach((v, k) => { abrirPost(v, v.abierto && falta[k]); v.el.classList.remove("midiendo"); });
       if (scroll && scroll.scrollTop !== y) scroll.scrollTop = y;
       if (alMedir) alMedir();
     }
@@ -1158,7 +1185,8 @@
       const sub = c.texto ? h("p", { class: `cj-sub-carta${pasos.some((p) => p.entero) ? " entero" : ""}` }, ENL(c.texto)) : null;
       const { filas, sueltas } = P.partirDetalle(c);
       const hnd = tablaDom(filas);
-      const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
+      // una descripción con sus líneas (pasos, un correo) se lee y se copia como está escrita
+      const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(sueltas.some((s) => s.includes("\n")) ? "\n\n" : " · "))) : null;
       const medio = P.mediosDePost(c).length ? medioDom(c, null) : null;
       // respuestas
       const resp = h("div", { class: `cj-resp t-${c.tipo}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
@@ -1350,7 +1378,7 @@
         J.hoja = hoja; J.hojaDe = de;
         if (ctl) pintarAdj(); else crecer();
         ta.focus({ preventScroll: true });
-        if (!sigueDictando(de)) ta.setSelectionRange(ta.value.length, ta.value.length);
+        ta.setSelectionRange(ta.value.length, ta.value.length); // también con un dictado acabando: si no, lo nuevo se escribiría delante
       };
       abrir();
     }
@@ -1866,6 +1894,7 @@
       E.pend = E.pend.filter((x) => x !== p);
       E.hechas = E.hechas.filter((x) => x !== p);
       refrescarUndo();
+      if (e && e.status === 409 && E.feed && mismaTarea(p.c)) E.feed.devueltas.add(mismaTarea(p.c));
       const msg = e && e.status === 409 ? "Esa carta ya había cambiado: la recargo." : `No se pudo enviar: ${(e && e.message) || "error"}`;
       const J2 = E.juego;
       if (J2 && !J2.cerrada) { // el aviso del paquete queda bajo el juego: aquí se ve, y la carta vuelve
@@ -2381,7 +2410,7 @@
       montar(donde) {
         if (!E.c && BandejaExt.ctxBandeja) E.c = BandejaExt.ctxBandeja();
         if (!propia) propia = montarVista(null, true);
-        if (donde) donde.replaceWith(propia.raiz); // sin hueco, ya está en la página: solo se pone al día
+        if (donde) { donde.replaceWith(propia.raiz); propia.entran = true; } // sin hueco, ya está en la página: solo se pone al día
         pintarVista(true);
       },
       alBandeja(ctx) { E.c = ctx; pintarVista(); },
@@ -2406,6 +2435,7 @@
       const V = E.vistas.find((x) => x.propia && x.raiz.isConnected);
       const scroll = V && V.raiz.closest("#content");
       const c = scroll && V.posts && hayDatos() ? repartir().find((x) => esLa(x, key) || x.tarea === key) : null;
+      if (c && V.esperan && V.esperan.some((x) => x.key === c.key)) soltarNuevas(V);
       const post = () => { const p = V.posts.get(c.key); return p && p.v.el; };
       if (!c || !post()) return false;
       // Los posts que no se han visto miden a ojo (`content-visibility`): se recoloca hasta que el sitio no cambia, salvo que ya se esté tocando.

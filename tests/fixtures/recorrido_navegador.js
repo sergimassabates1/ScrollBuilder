@@ -27,8 +27,8 @@ const res = { errores: [], vistas: {} };
       await post.locator(".rec-caja").waitFor();
       v.cartas = await p.locator(".cj-post").count();
       v.marcosEnElPost = await post.locator("iframe").count();
-      v.etiqueta = await post.locator(".cj-post-rec").innerText();
-      v.cuenta = await post.locator(".rec-cuenta").innerText();
+      v.etiqueta = await post.locator(".cj-post-rec").textContent();
+      v.cuenta = await post.locator(".rec-cuenta").textContent();
       v.tira = (await listas(post)).length;
       // la última asoma cortada: hay más pasos que capturas enteras
       v.cortada = await post.locator(".rec-tira").evaluate((t) => t.lastElementChild.getBoundingClientRect().right > t.getBoundingClientRect().right + 8);

@@ -15,10 +15,10 @@ DESCRIPCION = (
     "La publicación de la web de un proyecto. `accion`: `estado` o `preparar`, que guarda la "
     "receta: "
     "`destino` ({tipo: carpeta, ruta, url} | {tipo: servidor, servidor, ruta, url} | {tipo: "
-    "cloudflare, proyecto, cuenta, url}), `carpeta` (la que sale, dentro del proyecto), y si hace "
-    "falta `construir` (un comando) y `programas` (ficheros que ese comando usa). Solo webs "
-    "estáticas que ya tengan dónde estar. No publica: la persona lo aprueba una vez y pulsa en la "
-    "app. No publiques por otra vía ni le pidas la clave: la pega ella en la app."
+    "cloudflare, proyecto, cuenta, url}), `carpeta` (la que sale, dentro del proyecto y ya "
+    "lista: la app no construye nada; si la web se construye, hazlo tú antes, cada vez que "
+    "cambie). Solo webs estáticas que ya tengan dónde estar. No publica: la persona lo aprueba una "
+    "vez y pulsa en la app. No publiques por otra vía ni le pidas la clave: la pega ella en la app."
 )
 
 ESQUEMA: dict[str, Any] = {
@@ -31,8 +31,6 @@ ESQUEMA: dict[str, Any] = {
         },
         "destino": {"type": "object"},
         "carpeta": {"type": "string", "maxLength": 300},
-        "construir": {"type": "string", "maxLength": 1000},
-        "programas": {"type": "array", "items": {"type": "string"}, "maxItems": 30},
     },
     "required": ["accion"],
 }
@@ -80,7 +78,7 @@ class Herramienta:
         pid = demos_mcp._proyecto(n, args)
         if accion == "estado":
             return _resumen(p.estado(pid))
-        campos = ("destino", "carpeta", "construir", "programas")
+        campos = ("destino", "carpeta")
         return _resumen(p.preparar(pid, {k: args[k] for k in campos if args.get(k) is not None}))
 
 

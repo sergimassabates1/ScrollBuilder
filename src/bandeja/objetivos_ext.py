@@ -44,6 +44,7 @@ from bandeja import (
     objetivos_foto,
     objetivos_momento,
     objetivos_vista,
+    orden_proyectos,
     proyecto_puertas,
 )
 from bandeja.bandeja import MAZO
@@ -91,7 +92,12 @@ def cartas(store: Store, scope: str | None, ahora: datetime) -> dict[str, Any]:
     quedan, pospuestas = objetivos_vista.apartar(
         objetivos_vista.propuestos(store, scope), apartadas, ahora, "title"
     )
+    cumplidos, luego = objetivos_vista.apartar(
+        objetivos_foto.cumplidos(store, scope, ahora), apartadas, ahora, "title"
+    )
+    pospuestas += luego
     return {
+        "objetivos_cumplidos": cumplidos,
         "objetivos_por_validar": sorted(quedan, key=lambda i: (i["since"], i["id"])),
         "pospuestas_ext": sorted(pospuestas, key=lambda p: p["hasta"]),
     }
@@ -129,7 +135,13 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
 
         def calcular() -> Response:  # en otro hilo: mientras, el servidor sigue contestando
             foto = n.store.foto()
-            datos = objetivos_vista.como_van(foto, nombres, ahora(), aparta=aun_no_activo(n.cfg))
+            datos = objetivos_vista.como_van(
+                foto,
+                nombres,
+                ahora(),
+                aparta=aun_no_activo(n.cfg),
+                asignado=orden_proyectos.asignado(foto, n.cfg, n.registro),
+            )
             for p in datos["proyectos"]:
                 p["logo"] = bienvenida.url_logo_aceptado(n.store, n.cfg, p["id"])
             return JSONResponse({**datos, "editable": propia})

@@ -30,6 +30,13 @@ WRANGLER = "wrangler@4.177.0"  # fijado: recibe la clave
 PLAZO = 600
 _NOMBRE = re.compile(r"[a-z0-9][a-z0-9-]{0,57}")
 _CUENTA = re.compile(r"[a-f0-9]{32}")
+# Lo que contesta Cloudflare (`wrangler`), en llano. Lo demás sale tal cual, sin colores.
+_CLAVE_MALA = re.compile(
+    r"Authentication error|Invalid (?:API|access) [Tt]oken|Unable to authenticate"
+    r"|code: (?:10000|10001|9106|9109|6003|6111)\b"
+)
+_SIN_PROYECTO = re.compile(r"Project not found|code: 8000007\b")
+_COLORES = re.compile(r"\x1b\[[0-9;]*m")
 
 
 class ErrorDestino(Exception):
@@ -136,7 +143,7 @@ def _correr(
         salida = (r.stderr or r.stdout).decode("utf-8", "replace").strip()
         if secreto:
             salida = salida.replace(secreto, "…")
-        raise ErrorDestino(salida[-500:] or i18n.t("sin detalle"))
+        raise ErrorDestino(_COLORES.sub("", salida)[-500:] or i18n.t("sin detalle"))
 
 
 def _cloudflare(destino: Mapping[str, str], copia: Path, clave: str, datos: Path) -> None:
@@ -147,15 +154,26 @@ def _cloudflare(destino: Mapping[str, str], copia: Path, clave: str, datos: Path
     # `npx` busca paquetes en las carpetas de arriba: nunca desde `/tmp`, donde escribe cualquiera.
     with tempfile.TemporaryDirectory(dir=datos) as vacia:
         Path(vacia, "package.json").write_text("{}", encoding="utf-8")
-        _correr(
-            [
-                *("npx", "--yes", WRANGLER, "pages", "deploy", str(copia)),
-                *("--project-name", destino["proyecto"], "--branch", "main"),
-            ],
-            env=env,
-            cwd=vacia,
-            secreto=clave,
-        )
+        try:
+            _correr(
+                [
+                    *("npx", "--yes", WRANGLER, "pages", "deploy", str(copia)),
+                    *("--project-name", destino["proyecto"], "--branch", "main"),
+                ],
+                env=env,
+                cwd=vacia,
+                secreto=clave,
+            )
+        except ErrorDestino as exc:
+            if _CLAVE_MALA.search(str(exc)):
+                raise ErrorDestino(i18n.t("Cloudflare no ha aceptado la clave.")) from exc
+            if _SIN_PROYECTO.search(str(exc)):
+                raise ErrorDestino(
+                    i18n.t("no encuentro «{0}» en esa cuenta de Cloudflare.").format(
+                        destino["proyecto"]
+                    )
+                ) from exc
+            raise
 
 
 def publicar(

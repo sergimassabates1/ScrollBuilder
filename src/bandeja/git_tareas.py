@@ -113,9 +113,9 @@ def calcular(
     abiertas = {(p.get("repo"), p.get("head")) for p in prs if p.get("state") == "open"}
     cerradas = {(p.get("repo"), p.get("head")) for p in prs if p.get("state") == "closed"}
     # Una rama más vieja que lo último fusionado de la tarea está sustituida por ese trabajo.
-    ult_fusion = max(
-        (t for p in prs if p.get("state") == "merged" if (t := _t(p.get("at")))), default=None
-    )
+    integrado = [p for p in prs if p.get("state") == "merged"]
+    integrado += [{**d, "mergeSha": d.get("sha")} for d in g.get("directos", []) if d]
+    ult_fusion = max((t for p in integrado if (t := _t(p.get("at")))), default=None)
     cand: list[tuple[str, datetime | None]] = []
 
     for b in g.get("branches", []):
@@ -132,20 +132,18 @@ def calcular(
         elif clave not in abiertas:
             cand.append(("sin-pr", _t(b.get("tipAt"))))
 
-    hubo_fusion = False
     for p in prs:
         if p.get("state") == "open":
             run = ci(p["sha"]) if p.get("sha") else None
             fase = estado_ci(run) or "pr-abierto"
             desde = _t((run or {}).get("at")) or _t(p.get("at"))
             cand.append((fase, desde))
-        elif p.get("state") == "merged":
-            hubo_fusion = True
-            if p.get("mergeSha") and not desplegado(str(p.get("repo")), p["mergeSha"]):
-                cand.append(("fusionado", _t(p.get("at"))))
+    for p in integrado:
+        if p.get("mergeSha") and not desplegado(str(p.get("repo")), p["mergeSha"]):
+            cand.append(("fusionado", _t(p.get("at"))))
 
     if not cand:
-        return {"fase": "desplegado", "faseDesde": None, "atascada": False} if hubo_fusion else None
+        return {"fase": "desplegado", "faseDesde": None, "atascada": False} if integrado else None
     fase, desde = min(cand, key=lambda c: FASES.index(c[0]))
     minutos = (ahora - desde).total_seconds() / 60 if desde else 0
     return {
@@ -222,6 +220,24 @@ def _log(repo: Path, rev: str) -> list[dict[str, Any]]:
     return rows
 
 
+def _es_ancestro(repo: Path, sha: str, de: str) -> bool:
+    orden = ["git", "-C", str(repo), "merge-base", "--is-ancestor", sha, de]
+    return subprocess.run(orden, capture_output=True).returncode == 0
+
+
+def _del_pr(repo: Path, fusion: str, cabeza: str | None) -> list[dict[str, Any]]:
+    """Los commits que aporta un PR fusionado. Con el botón de GitHub, main es el primer padre de la
+    fusión; si se unió main dentro de la rama y se subió así, es el otro, y `fusion^1..fusion` sería
+    todo lo que main tenía de más."""
+    padres = _git(repo, "rev-parse", f"{fusion}^@").split()
+    if len(padres) > 1 and cabeza:
+        rama = [p for p in padres if p == cabeza]
+        rama = rama or [p for p in padres if _es_ancestro(repo, cabeza, p)]
+        if len(rama) == 1:  # con más de uno no se distingue: vale el orden de GitHub
+            return _log(repo, " ".join([rama[0], *(f"^{p}" for p in padres if p != rama[0])]))
+    return _log(repo, f"{fusion}^1..{fusion}")
+
+
 def _branches(repo: Path, default: str) -> dict[str, dict[str, Any]]:
     """Ramas locales y remotas (sin la principal): nombre → ref local y remota."""
     found: dict[str, dict[str, Any]] = {}
@@ -249,7 +265,9 @@ def collect(
     aliases: dict[str, str] | None = None,
     fases: Fases | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """ID de tarea → {branches, prs, commits (últimos 5), commitCount; con `fases`, la fase}."""
+    """ID de tarea → {branches, prs, commits (últimos 5), commitCount; con `fases`, la fase}.
+
+    `directos` (si hay): sus últimos commits que están en la rama principal sin venir de un PR."""
     aliases = aliases or {}
     repos = list(repos)
     out: dict[str, dict[str, Any]] = {}
@@ -310,15 +328,18 @@ def collect(
                 out.setdefault(tid, _empty())
                 add_commit(tid, slug, c)
 
+        de_pr: set[str] = set()
         for pr in prs(slug):
             nombradas = dict.fromkeys(
                 ids_in(pr.get("title", "")) + ids_for(pr.get("headRefName", ""))
             )
             viajan = []  # las que van dentro: lo dice el asunto de alguno de sus commits
             if fusion := (pr.get("mergeCommit") or {}).get("oid"):
+                suyos = _del_pr(repo, fusion, pr.get("headRefOid"))
+                de_pr |= {fusion, *(c["sha"] for c in suyos)}
                 viajan = [
                     tid
-                    for c in _log(repo, f"{fusion}^1..{fusion}")
+                    for c in suyos
                     for tid in ids_in(_de_quien(c["msg"]))
                     if tid not in nombradas
                 ]
@@ -336,6 +357,15 @@ def collect(
                         "at": pr.get("mergedAt") or pr.get("updatedAt"),
                     }
                 )
+
+        for c in _log(repo, base):
+            if c["sha"] in de_pr:
+                continue
+            for tid in ids_in(_de_quien(c["msg"])):
+                directos = out.setdefault(tid, _empty()).setdefault("directos", [])
+                if len(directos) < MAX_COMMITS:
+                    url = f"https://github.com/{slug}/commit/{c['sha']}"
+                    directos.append({"repo": slug, "sha": c["sha"], "at": c["at"], "url": url})
 
     for tid, por_sha in seen.items():
         ordered = sorted(por_sha.values(), key=lambda c: c["at"], reverse=True)
@@ -489,7 +519,7 @@ def sin_rastro(git: dict[str, Any], ahora: datetime, desplegado: Desplegado) -> 
     prs = [p for p in git.get("prs") or [] if p and p.get("state") != "open"]
     if not prs:
         return {DELETE: True}
-    viejo = ("fase", "faseDesde", "atascada", "syncedAt")
+    viejo = ("fase", "faseDesde", "atascada", "syncedAt", "directos")
     queda = {k: v for k, v in git.items() if k not in viejo} | {"branches": [], "prs": prs}
     return queda | (calcular(queda, ahora, desplegado=desplegado) or {})
 
@@ -538,8 +568,9 @@ def actualizar(cfg: Config, store: Store, ahora: datetime) -> list[str]:
 
 def cerrar_aceptadas(store: Store, ids: Sequence[str], ahora: datetime) -> list[str]:
     """Deja `done` lo que la persona ya aceptó en el Feed y esperaba a publicarse
-    (`resultados.cerrar` con `publicando`): solo con algo fusionado y nada por desplegar. Si ya no
-    queda PR abierto ni fusionado, el cambio se descartó: se quita la respuesta y vuelve al Feed."""
+    (`resultados.cerrar` con `publicando`): solo con algo en main y nada por desplegar. Si ya no
+    queda PR abierto ni fusionado ni nada subido directo, el cambio se descartó: se quita la
+    respuesta y vuelve al Feed."""
     at = ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
     cerradas: list[str] = []
     for tid in ids:
@@ -552,8 +583,10 @@ def cerrar_aceptadas(store: Store, ids: Sequence[str], ahora: datetime) -> list[
             continue
         if not aceptada(t) or sin_desplegar(t.get("git")) is not None:
             continue
-        prs = (t.get("git") or {}).get("prs") or []
-        publicada = any(p and p.get("state") == "merged" for p in prs)
+        git = t.get("git") or {}
+        publicada = bool(git.get("directos")) or any(
+            p and p.get("state") == "merged" for p in git.get("prs") or []
+        )
         cambios: dict[str, Any] = {"veredicto": {DELETE: True}, "updatedAt": at}
         if publicada:
             cambios = {

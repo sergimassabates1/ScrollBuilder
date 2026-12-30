@@ -32,6 +32,11 @@ HEADER_MAX = 12
 PREGUNTA_MAX = 600
 LABEL_MAX = 120
 NOVEDAD_MAX = 300  # `novedad`: una frase
+# Un proceso va dentro de la tarjeta (`pasos`), no en un HTML aparte: se lee y se copia ahí mismo.
+PASOS_N_MAX = 8
+PASO_TEXTO_MAX = 600
+COMANDO_MAX = 600
+VALOR_MAX = 4000  # un correo o un formulario entero, con sus saltos de línea
 DESCRIPCION_MAX = 500
 IMAGEN_RUTA_MAX = 4096
 # Límites de la tarjeta con contexto (caben en la hoja del móvil).
@@ -104,9 +109,11 @@ DESCRIPCION = i18n.t(
     "`si_no` es qué pasa si no contesta, un hecho y no una amenaza («Nada se "
     "rompe: …» si no pasa nada; sin «urgente» ni plazos que no existan). "
     "`desbloquea` y `si_no`, máximo {4} caracteres. La `description` de la "
-    "opción recomendada empieza por el porqué (máximo {5}). Si una imagen, un "
-    "boceto o un HTML autocontenido ayuda a decidir, pon su ruta en `visual` "
-    "(png, jpg, webp, svg o html); nunca decorativo. Una decisión se pregunta "
+    "opción recomendada empieza por el porqué (máximo {5}). Si hay un proceso "
+    "(pasos a seguir, texto para copiar y pegar), va entero en `pasos`, dentro "
+    "de la tarjeta: nunca en un HTML ni en otro adjunto. Si una imagen o un "
+    "boceto de diseño ayuda a decidir, pon su ruta en `visual` (png, jpg, webp o "
+    "svg); nunca decorativo. Una decisión se pregunta "
     "una vez y por un solo canal: si la tarea ya espera su respuesta (en el "
     "tablero o en otra tarjeta) y no hay nada nuevo, la herramienta no la envía; "
     "con un dato nuevo, explícalo en `novedad`. `informativo: true` es para "
@@ -172,12 +179,47 @@ ESQUEMA: dict[str, Any] = {
                             )
                         ),
                     },
+                    "pasos": {
+                        "type": "array",
+                        "maxItems": PASOS_N_MAX,
+                        "description": i18n.t(
+                            "Opcional: el proceso, paso a paso y en orden, dentro de la tarjeta. "
+                            "Todo lo que haya que leer o pegar va aquí, no en un HTML."
+                        ),
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "texto": {
+                                    "type": "string",
+                                    "maxLength": PASO_TEXTO_MAX,
+                                    "description": i18n.t(
+                                        "Qué hacer, en una frase. Opcional si `comando` basta."
+                                    ),
+                                },
+                                "comando": {
+                                    "type": "string",
+                                    "maxLength": COMANDO_MAX,
+                                    "description": i18n.t(
+                                        "El comando de terminal, tal cual y en una línea."
+                                    ),
+                                },
+                                "valor": {
+                                    "type": "string",
+                                    "maxLength": VALOR_MAX,
+                                    "description": i18n.t(
+                                        "El texto entero para copiar y pegar (un correo, un "
+                                        "formulario), con sus saltos de línea."
+                                    ),
+                                },
+                            },
+                        },
+                    },
                     "visual": {
                         "type": "string",
                         "description": (
                             i18n.t(
-                                "Opcional: ruta de una imagen, boceto (png, jpg, webp, svg) o HTML "
-                                "autocontenido que ayuda a decidir."
+                                "Opcional: ruta de una imagen o boceto (png, jpg, webp, svg) que "
+                                "ayuda a decidir. Un proceso o un texto para copiar va en `pasos`."
                             )
                         ),
                     },
@@ -525,6 +567,40 @@ def _opciones_informativa(p: dict[str, Any], donde: str, multi: bool) -> list[di
     return [{**OPCION_INFORMATIVA, "label": i18n.t(OPCION_INFORMATIVA["label"])}]
 
 
+def _pasos(valor: Any, donde: str) -> list[dict[str, str]]:
+    """Los pasos de un proceso: cada uno con `texto`, `comando` y/o `valor` (lo que se pega)."""
+    if not isinstance(valor, list) or len(valor) > PASOS_N_MAX:
+        raise PreguntaInvalida(
+            i18n.t("{0} debe ser una lista de hasta {1} pasos").format(donde, PASOS_N_MAX)
+        )
+    out = []
+    for i, p in enumerate(valor):
+        aqui = f"{donde}[{i}]"
+        if not isinstance(p, dict):
+            raise PreguntaInvalida(i18n.t("{0} debe ser un objeto").format(aqui))
+        paso: dict[str, str] = {}
+        for campo, maximo in (
+            ("texto", PASO_TEXTO_MAX),
+            ("comando", COMANDO_MAX),
+            ("valor", VALOR_MAX),
+        ):
+            if p.get(campo) in (None, ""):
+                continue
+            texto = _texto(p[campo], f"{aqui}.{campo}", maximo)
+            # Se copia y se pega: ni caracteres invisibles. Solo `valor` puede tener varias líneas.
+            _una_linea(
+                texto.replace("\n", " ").replace("\t", " ") if campo == "valor" else texto,
+                f"{aqui}.{campo}",
+            )
+            paso[campo] = texto
+        if not paso or ("comando" in paso and "valor" in paso):
+            raise PreguntaInvalida(
+                i18n.t("{0} lleva `texto`, `comando` o `valor` (no los dos últimos)").format(aqui)
+            )
+        out.append(paso)
+    return out
+
+
 def _pregunta(
     p: Any, donde: str, exigir_contexto: bool = False, avisos: list[str] | None = None
 ) -> dict[str, Any]:
@@ -564,6 +640,8 @@ def _pregunta(
         "multiSelect": multi,
         "options": opciones,
     }
+    if p.get("pasos"):
+        out["pasos"] = _pasos(p["pasos"], f"{donde}.pasos")
     if informativo:
         out["informativo"] = True
     elif p.get("reversible") is True:  # solo así puede vencer sola (vencimientos.py)

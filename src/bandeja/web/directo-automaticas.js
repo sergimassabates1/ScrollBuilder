@@ -251,17 +251,18 @@
   }
 
   const LIMITE_MS = 20000; // una petición que no contesta no deja la cola parada para siempre
+  const RELECTURA_MS = 4000; // la de después de un corte: la cola no espera otros 20 s
 
-  // Lo que se dice cuando no se ha podido; `nombre`, el proyecto del que era. Con la petición cortada por tiempo no se
-  // sabe si llegó: se avisa y después se vuelve a leer.
+  // Lo que se dice cuando no se ha podido; `nombre`, el proyecto del que era. Con la red cortada o la petición pasada de
+  // tiempo no se sabe si llegó, ni qué ha cambiado otra pantalla: se avisa y se vuelve a leer.
   async function fallo(e, clave, nombre) {
-    if (e.limitado) {
-      avisar(clave, e.message); pintar();
-      await cargarUna();
-      return e.message;
-    }
-    if (e.status === 0 || e.status >= 502) return nombre ? `Sin conexión con el PC: no se ha guardado lo de ${nombre}` : "Sin conexión con el PC: no se ha guardado";
-    return e.message || "No se pudo guardar.";
+    if (!(e.limitado || e.status === 0 || e.status >= 502)) return e.message || "No se pudo guardar.";
+    const de = nombre ? ` lo de ${nombre}` : "";
+    const duda = e.limitado ? e.message : `Sin conexión con el PC: no sé si se ha guardado${de}`;
+    avisar(clave, duda); pintar(); // antes de releer: con el PC colgado el aviso no espera
+    if (!(await cargarUna(RELECTURA_MS)) || e.limitado) return duda;
+    if (window.SBN.refrescarSecciones) window.SBN.refrescarSecciones("directo"); // por si sí llegó
+    return `Sin conexión al guardar${de}: ya ves cómo ha quedado`;
   }
 
   // Los guardados van uno detrás de otro: ninguno se descarta. `enviar` devuelve el aviso, si lo hay; el aviso de uno
@@ -290,17 +291,20 @@
     }, nombre);
   }
 
-  async function cargarUna() {
+  // Dice si lo que hay en pantalla es lo recién leído
+  async function cargarUna(limiteMs = LIMITE_MS) {
     const vez = S.vez;
     try {
-      const d = await api("/api/automaticas", { limiteMs: LIMITE_MS });
-      if (vez !== S.vez) return; // se guardó mientras: no pisa lo nuevo
+      const d = await api("/api/automaticas", { limiteMs });
+      if (vez !== S.vez) return false; // se guardó mientras: no pisa lo nuevo
       S.sinRuta = !d.disponible;
       S.datos = d.disponible ? d : null;
       S.error = "";
+      return true;
     } catch (e) {
       if (e.status === 404) S.sinRuta = true; // un núcleo sin esta ruta: no sale
       else if (!S.datos) S.error = e.status === 0 ? "Sin conexión con el PC." : "No se pudieron leer las tareas automáticas.";
+      return false;
     }
   }
   async function cargar() { await cargarUna(); pintar(); }
