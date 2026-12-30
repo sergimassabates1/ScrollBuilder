@@ -11,6 +11,7 @@ from test_automaticas import Mundo, _mundo
 
 from bandeja import (
     automaticas,
+    bandeja,
     bloqueos,
     ciclo,
     git_tareas,
@@ -371,3 +372,75 @@ def test_recupera_una_vez_lo_ya_pedido(store: Store) -> None:
     assert _cartas(store) == ["HECHA-HOY"]
     _entregada(store, "DESPUES", **sin, status="frontier")
     assert resultados.recuperar(store, AHORA) == []
+
+
+A, B, C = "a" * 32, "b" * 32, "c" * 32
+FICHAS = {A: {"origen": "captura"}, B: {"origen": "captura"}, C: {"origen": "generada"}}
+
+
+def _ensenada(store: Store, *ids: str) -> None:
+    """Una conversación que enseñó esas imágenes, cada una como publicación suelta."""
+    at = "2026-12-25T08:30:00Z"
+    pasos = [
+        {"visual": {"clase": "imagen", "id": v, "titulo": v[0], "origen": "captura"}} for v in ids
+    ]
+    store.set(
+        "runs", "r1", {"session": "s1", "status": "done", "endedAt": at, "steps": pasos}, None
+    )
+    sesion = {"scope": "demo", "title": "Charla", "lastRun": {"id": "r1", "endedAt": at}}
+    store.set("sessions", "s1", sesion, None)
+
+
+def _feed(store: Store) -> tuple[list[str], list[str]]:
+    """(resultados, imágenes sueltas) que salen a la vez en el Feed."""
+    cartas = resultados.tarjetas(store, None, AHORA, FICHAS.get, lambda: lambda _t: False)
+    sueltas = bandeja.items(store, None, AHORA, FICHAS.get)["visuales_por_juzgar"]
+    return [c["id"] for c in cartas], [v["id"] for v in sueltas]
+
+
+def _con_visuales(store: Store, *ids: str, **extra: Any) -> None:
+    entrega = {"at": "2026-12-25T09:00:00Z", "done": ["Hecho"], "visuales": list(ids)}
+    _entregada(store, "T", deliverable=entrega, **extra)
+
+
+@pytest.mark.parametrize("accion", ["aceptar", "rehacer"])
+def test_la_imagen_de_un_resultado_no_sale_ademas_suelta(store: Store, accion: str) -> None:
+    piezas.marcar(store, True)
+    _ensenada(store, A, B)
+    assert _feed(store) == ([], [A, B])
+    _con_visuales(store, A)
+    assert _feed(store) == (["T"], [B])  # la otra imagen no es de esa entrega: sigue
+    cuerpo = {"accion": accion, "entrega": "2026-12-25T09:00:00Z", "comentario": "x"}
+    resultados.cerrar(store, "T", cuerpo, ahora=AHORA)
+    assert _feed(store) == ([], [B])  # contestada una vez, no vuelve suelta
+
+
+def test_lo_que_el_resultado_no_ensena_sigue_saliendo_suelto(store: Store) -> None:
+    piezas.marcar(store, True)
+    _ensenada(store, A, B)
+    otras = [x * 32 for x in "def"]
+    fichas = {**FICHAS, **{o: {"origen": "captura"} for o in otras}}
+    _con_visuales(store, *otras, A)  # la carta enseña tres: A no cabe
+    sueltas = bandeja.items(store, None, AHORA, fichas.get)["visuales_por_juzgar"]
+    assert [v["id"] for v in sueltas] == [A, B]
+
+
+@pytest.mark.parametrize(
+    ("ids", "juzgadas", "extra", "sale"),
+    [
+        ([A], {A: "esta"}, {}, False),
+        ([A, C], {A: "esta"}, {}, False),  # el concepto ya no se enseña con la captura
+        ([A, B], {A: "esta"}, {}, True),  # hay una que no ha visto
+        ([A], {A: "ajustar"}, {}, True),  # pidió cambiarla
+        ([C], {C: "esta"}, {}, True),  # un concepto no es lo construido
+        ([A], {A: "esta"}, {"status": "running", "lane": {"entregada": "x"}}, True),  # cierra
+        ([], {}, {}, True),
+    ],
+)
+def test_un_resultado_ya_visto_y_valorado_no_se_vuelve_a_preguntar(
+    store: Store, ids: list[str], juzgadas: dict[str, str], extra: dict[str, Any], sale: bool
+) -> None:
+    for vid, tipo in juzgadas.items():
+        store.set("veredictos", vid, {"tipo": tipo}, None)
+    _con_visuales(store, *ids, **extra)
+    assert _feed(store)[0] == (["T"] if sale else [])

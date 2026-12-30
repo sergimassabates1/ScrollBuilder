@@ -144,3 +144,49 @@ def test_con_otro_lanzador_no_se_ofrece_darsela_a_claude(tmp_path: Path) -> None
             extra=["es", "390", "ajeno"],
         )
     assert res == {"errores": [], "hecho": 1, "claude": 0}
+
+
+def test_un_encargo_de_varias_lineas_no_se_sale_de_su_caja(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La caja medía siempre una línea y el resto se pintaba encima de los otros pasos."""
+    store = Store(tmp_path / "t.db")
+    cfg = Config.model_validate(
+        {
+            "data_dir": tmp_path,
+            "auth_path": tmp_path / "auth.json",
+            "proyectos": {"demo": {"repo": str(tmp_path), "name": "Tienda online"}},
+        }
+    )
+    encargo = "Arregla estos tres fallos:\n" + "\n".join(
+        f"{i}) `_ejemplo_{i}`: " + "una explicación larga " * 6 for i in range(1, 4)
+    )
+    encargo = encargo.strip()
+    corto = "Entrega los cambios.\nDi en palabras llanas qué hay."
+    ayuda = {
+        "quien": "persona",
+        "tipo": "pasos",
+        "titulo": "Arreglar con ayuda tres fallos",
+        "porque": "Claude lo intentó solo sin entregarlo.",
+        "falta": "",
+        "pasos": [
+            {"texto": "Abre una sesión de Claude en el proyecto.", "copiar": ""},
+            {"texto": "Pega este encargo y envíalo.", "copiar": encargo},
+            {"texto": "Responde a lo que te pregunte.", "copiar": ""},
+            {"texto": "Pide que entregue los cambios.", "copiar": corto},
+        ],
+    }
+    store.set("scopes", "demo", {"name": "Tienda online", "type": "company"}, None)
+    store.set("config", "main", {"focus": ["demo"]}, None)
+    tarea = {"scope": "demo", "owner": "yo", "status": "frontier", "title": "Arreglar fallos"}
+    store.set("tasks", "D-1", {**tarea, "createdAt": VIEJA}, None)
+    monkeypatch.setattr(Ayudante, "de", lambda _s, _tid, _t, _f: (False, ayuda))
+    registro = Registro([extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res = guion("esperan_varias_navegador.js", url, carpeta_capturas(tmp_path), timeout=120)
+    assert res["errores"] == []
+    assert res["copiado"] == encargo
+    for ancho, cajas in res["cajas"].items():
+        assert len(cajas) == 2, ancho
+        for c in cajas:
+            assert c["dentro"] and 34 < c["alto"] <= 134, (ancho, c)

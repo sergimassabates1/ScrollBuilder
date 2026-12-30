@@ -5,7 +5,8 @@ Sale la entrega (`deliverable`) de una tarea que pidió la persona: la que creó
 conversación suya (`pedida`), la de un encargo por voz o la que ella le volvió a dar (`dadaAt`). No
 salen las que Claude se crea solo ni nada entregado antes de tener esta carta. Con las tareas
 automáticas encendidas en el proyecto, sale cuando ya está revisada (`done`); sin ellas, al
-entregarla.
+entregarla. Una entrega cuyas imágenes ya valoró una a una no sale: sería contestar lo mismo dos
+veces. Y las de una que sí sale no salen además sueltas (`imagenes_en_resultado`).
 
 - `POST /api/resultados/{id}/cerrar` `{accion, entrega, comentario?}`: `aceptar` (👍; la que
   seguía sin revisar queda `done`; con su cambio sin publicar, se acepta igual y se cierra sola
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
 CONFIG, DOC = "config", "feed_resultados"  # desde cuándo salen
 ACCIONES = ("aceptar", "rehacer", "abandonar")
 LOG_ENTREGAS = 5
+MEDIOS_MAX = 3  # las imágenes que enseña la carta
 _QUIEN = "usuario"  # el `source` de un encargo por voz empieza así
 
 
@@ -240,6 +242,65 @@ def _textos(valor: Any, maximo: int = 3) -> list[str]:
     return [str(x)[:200] for x in valores if isinstance(x, str) and x.strip()][:maximo]
 
 
+def _medios(
+    d: dict[str, Any], ficha_de: Callable[[str], dict[str, Any] | None]
+) -> list[dict[str, Any]]:
+    """Las imágenes de una entrega que enseña su carta, en orden."""
+    ids = d.get("visuales")
+    medios = [
+        {**f, "id": str(v)}
+        for v in (ids if isinstance(ids, list) else [])
+        if (f := ficha_de(str(v)))
+    ]
+    # La entrega guarda el concepto y la captura; con la captura, el concepto ya no se enseña.
+    if any(m.get("origen") == "captura" for m in medios):
+        medios = [m for m in medios if m.get("origen") != "generada"]
+    return medios
+
+
+def _ya_contestada(
+    t: dict[str, Any], medios: list[dict[str, Any]], veredictos: dict[str, Any]
+) -> bool:
+    """¿La persona ya valoró, una a una, todas las imágenes de esta entrega? Volver a enseñárselas
+    es preguntarle lo mismo. Sin revisar no: aceptarla la cierra. Con una que pidió cambiar,
+    tampoco; ni si solo hay conceptos, que no son lo construido."""
+    return (
+        t.get("status") == "done"
+        and any(m.get("origen") != "generada" for m in medios)
+        and all(veredictos.get(m["id"]) == "esta" for m in medios)
+    )
+
+
+def imagenes_en_resultado(
+    store: Store, ficha_de: Callable[[str], dict[str, Any] | None], fuera: set[str]
+) -> set[str]:
+    """Las imágenes que ya se ven (o ya se contestaron) en una carta «Resultado»: no salen además
+    como publicación suelta. `fuera`: los proyectos quitados, cuyas cartas no se ven."""
+    marca = store.get(CONFIG, DOC)
+    desde = _instante(marca["data"].get("desde")) if marca else None
+    if desde is None or not piezas.activas(store):
+        return set()
+    revisados = set(automaticas.leer(store).proyectos)
+    out: set[str] = set()
+    for doc in store.list("tasks"):
+        t = doc["data"]
+        if t.get("scope") in fuera:
+            continue
+        veredicto = t.get("veredicto")
+        contestada = veredicto.get("entrega") if isinstance(veredicto, dict) else None
+        previas = t.get("deliverableLog")
+        entregas = [t.get("deliverable"), *(previas if isinstance(previas, list) else [])]
+        vistas = [d for d in entregas if contestada and isinstance(d, dict)]
+        vistas = [d for d in vistas if d.get("at") == contestada]
+        if d := pendiente(t, desde, t.get("scope") in revisados):
+            vistas.append(d)
+        for d in vistas:
+            ids = d.get("visuales")
+            sin_sitio = {m["id"] for m in _medios(d, ficha_de)[MEDIOS_MAX:]}
+            out |= {str(v) for v in (ids if isinstance(ids, list) else [])} - sin_sitio
+    return out
+
+
 def tarjetas(
     store: Store,
     scope: str | None,
@@ -258,6 +319,7 @@ def tarjetas(
         for d in store.list("mazo")
         if d["data"].get("estado") == "pospuesta"
     }
+    veredictos = {d["id"]: d["data"].get("tipo") for d in store.list("veredictos")}
     out: list[dict[str, Any]] = []
     cogera: Callable[[str], bool] | None = None  # solo se calcula si hay alguna carta
     for doc in store.list("tasks"):
@@ -271,11 +333,9 @@ def tarjetas(
         hasta = pospuestas.get(clave)
         if hasta is not None and hasta > ahora:
             continue
-        ids = d.get("visuales")
-        medios = [f for v in (ids if isinstance(ids, list) else []) if (f := ficha_de(str(v)))]
-        # La entrega guarda el concepto y la captura; con la captura, el concepto ya no se enseña.
-        if any(m.get("origen") == "captura" for m in medios):
-            medios = [m for m in medios if m.get("origen") != "generada"]
+        medios = _medios(d, ficha_de)
+        if _ya_contestada(t, medios, veredictos):
+            continue
         hecho = _textos(d.get("done"))
         previas = t.get("deliverableLog")
         impacto = t.get("impacto")
@@ -292,7 +352,7 @@ def tarjetas(
                 "hecho": hecho[1:],
                 "enlace": enlace_de(d)
                 or next((m["url"] for m in medios if en_vivo(m.get("url") or "")), None),
-                "visuales": medios[:3],
+                "visuales": medios[:MEDIOS_MAX],
                 "cifras": [m for m in (metricas or []) if isinstance(m, dict)][:3],
                 "ronda": (len(previas) if isinstance(previas, list) else 0) + 1,
                 # si se manda rehacer, ¿Claude la coge sola? El aviso no promete lo que no pasa
