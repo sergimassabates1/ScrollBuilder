@@ -171,6 +171,8 @@ Toda la app tiene que verse premium: limpia, con aire y de una sola pieza. Estas
 - **Volver (`volver.js`, `.sb-volver`):** todo lo que se abre desde otra pantalla se cierra igual: «‹» arriba a la izquierda (26 px, gris, 44 px de toque), atrás del sistema o del navegador, y arrastrar desde el borde izquierdo (28 px) con la pantalla siguiendo al dedo (un tercio del ancho o un gesto rápido; 180 ms; sin animación con `prefers-reduced-motion`). Se vuelve a lo de antes y a la misma altura. Una vista con niveles propios los declara con `nivel()` y `ponerNivel()` y vuelve con `SBT.volver` («‹») o `SBT.subir` (un «‹ Nombre del padre»). Hojas desde abajo (Más, menús) conservan su ✕. En Safari del iPhone o iPad el gesto lo pone el navegador. Con algo escrito sin guardar en lo que cerraría, el gesto no cierra; y lo escrito en «Comentar» de una carta o en la descripción de una tarea se conserva al cerrar.
 - **Aviso de límite** (`.t-lim`): caja dentro del hilo (1 px, `--radio-tarjeta`), título con el logo de Claude, una frase y a lo sumo un `.btn.pri`; las de turnos anteriores quedan en una línea gris. Brief: `docs/diseno/aviso-limite-concepto.md`.
 
+- **Página pública del alojamiento** (denuncia, acuse, web retirada, textos legales y panel; `docs/diseno/alojamiento-estilo.css`): para quien no tiene la app. Cabecera de 48 px con el logo de 22 px y «Scroll Builder», columna de 640 px, título de 28 px, texto y campos de 16 px, un botón principal de 44 px y los enlaces legales al pie. Los tokens del §3, claro y oscuro según el sistema; sin scripts, fuentes ni imágenes externas. Brief: `docs/diseno/alojamiento-brief.md`.
+
 ## 6. Movimiento
 Mínimo y funcional: transiciones de 150-240 ms, sin rebote. **Excepción declarada:** la salida de un post del Feed (§5, «El Feed») encadena dos tramos de 200 ms, unos 400 ms en total. Respeta `prefers-reduced-motion`. El pulso y el «emerger» solo viven en las pocas piezas donde ya están (onda al enviar en el chat y el Mazo de cartas: ver «Estilo del Feed» en el §5) y no se extienden a otras vistas sin cambiar este fichero.
 
@@ -192,6 +194,7 @@ Estilo de la portada de la web: tinta `#111214` sobre papel `#f4f3f0`, y negro `
 Las vistas que nacieron antes de esta base pueden usar lenguajes propios (tipografías propias, colores fijos de gráficos, mono y bordes duros). Ninguna es un fallo: se realinean vista a vista, una por PR y con captura antes y después, y no se imitan en una vista nueva. 
 
 ## Historial
+- 2026-12-30 · Componente «Página pública del alojamiento» (vía b del §8, sin tocar lo existente; boceto en `docs/diseno/alojamiento-maqueta.html`).
 - 2026-12-30 · Componente «Volver»: un solo «‹» arriba a la izquierda y gesto desde el borde (pedido por el dueño, vía a del §8).
 - 2026-12-30 · Componente «Buscador de carpetas» (elegido por el dueño entre tres imágenes, vía a del §8).
 - 2026-12-30 · «Ver más» al final del propio texto y el detalle solo al desplegar; la imagen se queda ese sitio (pedido por el dueño, vía a del §8).
