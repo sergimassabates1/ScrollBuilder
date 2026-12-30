@@ -154,7 +154,7 @@ def _design_md(cfg: Config, sid: str) -> tuple[str | None, bool]:
     return None, False
 
 
-def _identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
+def identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
     almacen = Adjuntos(nucleo.cfg.adjuntos)
     x = doc["data"].get("identidad")
     x = x if isinstance(x, dict) else {}
@@ -200,7 +200,7 @@ async def detalle(nucleo: Nucleo, sid: str) -> dict[str, Any]:
         "color": d.get("color"),
         "versiones": {"scope": doc["version"]},
         **proyecto_nuevo.leer(nucleo.store, nucleo.cfg, sid, d),
-        "identidad": _identidad(nucleo, sid, doc),
+        "identidad": identidad(nucleo, sid, doc),
         "git": await _git(nucleo, sid),
     }
     if (mas := _propio(nucleo).detalle) is not None:

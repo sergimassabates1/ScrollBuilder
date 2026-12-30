@@ -72,12 +72,10 @@
  ],
  "automaticas.py": [
   "03c547502e",
-  "09384bc7ae",
   "11b1357c4b",
   "1ba3127659",
   "4725cc1dd8",
   "70c2400935",
-  "9ab5fd3dae",
   "9b3eb80de5",
   "a3e608a98a",
   "d560bb5367",
@@ -439,9 +437,6 @@
  "logo_dibujado.py": [
   "12fcd43c82",
   "d01a2737b2"
- ],
- "modelo_tarea.py": [
-  "6088737882"
  ],
  "objetivos_cambiar.py": [
   "2d726a6e8e",

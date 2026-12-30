@@ -280,9 +280,7 @@ Read this before installing: **this app lets Claude run commands on your compute
   your subscription. With `ANTHROPIC_API_KEY` set it does not run.
   Turn it off with `leer_cuota = false` in `config.toml` (then restart; there is no switch in Settings). With it off,
   the figure only arrives when Claude works and goes stale after 15 minutes: without a recent one the quota limits
-  cannot be checked and automatic tasks **do not start** (Settings and the task say so). “Stop what’s running when
-  you hit the limit” does not act on a stale figure either, and anything paused by the limit does not resume on its
-  own until there is a new figure. In practice they only start
+  cannot be checked and automatic tasks **do not start** (Settings and the task say so). In practice they only start
   in the 15 minutes after Claude has worked. Other things that look at the quota (cleanup, advisor, summaries) carry
   on as if there were some left.
 - **Where your subscription goes.** The “Usage” view (under “More”) splits the week's quota by model, project, task
