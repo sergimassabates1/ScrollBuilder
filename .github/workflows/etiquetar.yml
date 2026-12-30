@@ -63,7 +63,7 @@ jobs:
             git -c user.name=release -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
               -c gpg.format=ssh -c user.signingkey="$clave" tag -s -m "v$version" "v$version"
           else
-            git tag "v$version"
+            git tag -f "v$version" # una local de un intento sin subir no estorba
           fi
           git push origin "refs/tags/v$version"
           gh workflow run installers.yml --repo "$GITHUB_REPOSITORY" --ref "v$version" \

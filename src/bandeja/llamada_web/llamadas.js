@@ -118,7 +118,7 @@
 
   // Quién usa la bandeja lo dice el núcleo en el detalle (`usuario {nombre, tipo}`): sus turnos llevan ese `tipo`.
   const yo = () => (S.detalle && S.detalle.usuario) || { nombre: "Tú", tipo: "usuario" };
-  const nombreDe = (tipo) => ({ [yo().tipo]: yo().nombre, ia: "Scroll Builder", herramienta: "Herramienta", error: "Error", mejora: "Mejora", uso: "Tokens", turno_fin: `Fin de ${yo().nombre}`, primer_audio: "Primer audio", inicio: "Inicio", fin: "Fin", interrupcion: "Interrupción", reconexion: "Reconexión", goaway: "goAway", audio_modo: "Modo de audio", hablar: "Hablar", corte_voz: "Corte con la voz", evento_store: "Aviso de Scroll Builder" }[tipo] || tipo);
+  const nombreDe = (tipo) => ({ [yo().tipo]: yo().nombre, ia: "Scroll Builder", herramienta: "Herramienta", error: "Error", mejora: "Mejora", uso: "Tokens", turno_fin: `Fin de ${yo().nombre}`, primer_audio: "Primer audio", inicio: "Inicio", fin: "Fin", interrupcion: "Interrupción", reconexion: "Reconexión", goaway: "goAway", audio_modo: "Modo de audio", hablar: "Hablar", corte_voz: "Corte con la voz", evento_store: "Aviso de Scroll Builder", consulta_tarde: "Consulta que llegó tarde", sin_respuesta: "Turno sin respuesta" }[tipo] || tipo);
 
   function textoEvento(ev) {
     if (ev.tipo === yo().tipo || ev.tipo === "ia") return ev.texto || "";
@@ -126,6 +126,8 @@
     if (ev.tipo === "error") return ev.mensaje || ev.texto || "";
     if (ev.tipo === "mejora") return ev.texto || "";
     if (ev.tipo === "evento_store") return ev.texto || "";
+    if (ev.tipo === "consulta_tarde") return /*tr*/`tardó ${num(Math.round((ev.ms || 0) / 1000))} s`;
+    if (ev.tipo === "sin_respuesta") return /*tr*/`${num(Math.round((ev.ms || 0) / 1000))} s callada: se le recordó que contestara`;
     if (ev.tipo === "uso" && ev.uso) return /*tr*/`entrada ${num(ev.uso.entrada_audio)} audio + ${num(ev.uso.entrada_texto)} texto · salida ${num(ev.uso.salida_audio)} audio + ${num(ev.uso.salida_texto)} texto`;
     if (ev.tipo === "inicio") return `${ev.modelo || ""} · ${ev.voz || ""} · ${ev.idioma || ""} · prompt ${ev.instrucciones_hash || ""}`;
     if (ev.tipo === "audio_modo") return ev.texto || "";

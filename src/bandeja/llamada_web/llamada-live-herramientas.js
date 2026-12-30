@@ -12,6 +12,8 @@
 // (devuelve el plan, como la del Feed); `verbos` son los de sus acciones («Cambio», «Pauso»…) y `campos` lo que sus
 // acciones del Feed leen además de los de serie.
 (function (root) {
+  const TOPE_PINTAR_MS = 1500;
+  const TARDE = Symbol("tarde");
   const NOMBRES = ["mazo", /*id*/"tarea", "abrir_conversacion", "preferencia", "conversaciones", "integraciones"];
   const DESHACER_VENTANA_MS = 30000; // lo último que se hizo se puede deshacer unos segundos
   const CONFIRMAR_VENTANA_MS = 20000; // la pregunta «¿lo hago?» de un audio dudoso caduca sola
@@ -82,7 +84,7 @@
   function crear(d) {
     const timer = d.timer || { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t) };
     const ahora = d.ahora || (() => Date.now());
-    const E = { pendiente: null, ultimo: null, duda: null, enCurso: null, nombrada: null, cola: Promise.resolve() };
+    const E = { pendiente: null, ultimo: null, duda: null, enCurso: null, nombrada: null, ordenes: 0, cola: Promise.resolve() };
     const ext = () => d.ext() || {};
     const extras = () => (d.extras ? d.extras() : []);
     const cartas = () => { try { return (d.cartas && d.cartas()) || null; } catch (_) { return null; } };
@@ -97,7 +99,14 @@
     };
     // La pantalla de la llamada repinta lo pendiente (la opción marcada y su cuenta atrás) en cuanto cambia.
     const cambio = () => { try { if (d.alCambiarPendiente) d.alCambiarPendiente(); } catch (_) { /* nada */ } };
-    const refrescar = async () => { try { if (ext().cargarBandeja) await ext().cargarBandeja(); } catch (_) { /* la próxima recarga lo trae */ } };
+    // Repintar la pantalla nunca deja muda a la voz: se espera como mucho `TOPE_PINTAR_MS` y la recarga sigue sola. Una recarga
+    // lenta en el móvil dejó una «siguiente» en cola detrás de lo anterior y sin contestar (SB-823).
+    const conTope = (promesa) => new Promise((ok) => {
+      const tm = setTimeout(() => ok(TARDE), TOPE_PINTAR_MS);
+      Promise.resolve(promesa).then((v) => { clearTimeout(tm); ok(v); }, () => { clearTimeout(tm); ok(false); });
+    });
+    const recargar = async () => { try { if (ext().cargarBandeja) await ext().cargarBandeja(); } catch (_) { /* la próxima recarga lo trae */ } };
+    const refrescar = () => conTope(recargar()); // la voz no espera más; la carta contestada sí (`despues: recargar`)
 
     // La pantalla va a la pestaña «Mazo» y abre esa carta en su montón (también si la voz no puede resolverla: queda a la vista).
     // El Mazo es uno: la voz abre y recorre cartas con `SBCARTAS` y nunca mueve la pestaña «Bandeja».
@@ -118,16 +127,25 @@
       if (r && r.ok) {
         E.ultimo = { deshacer: r.deshacer || null, key: r.key || null, at: ahora(), ruta };
         // la tarjeta de delante se ve decidida (sello y salida) antes de recargar; si no está delante, se recarga sin más.
-        let vista = false;
+        let vista = false, pintando = null;
         try {
           const c = ruta === "mazo" && r.key ? cartas() : null;
           const accion = compromiso && compromiso.accion;
           // Tras el envío la carta sigue 30 s con «Enviada: B · Voz local»; solo lleva «Deshacer» si lo hecho se puede deshacer (una
           // respuesta a una pregunta no: por eso se retiene antes). Es el único «Deshacer»: el de la llamada.
-          if (c && c.resuelta) vista = await c.resuelta(r.key, { accion, hasta: r.hasta, texto: sinSiguiente(r), despues: refrescar, enviada: textoEnviado(accion, compromiso && compromiso.opcion, etiqueta), alDeshacer: r.deshacer ? () => { deshacer().catch(() => null); } : null });
+          if (c && c.resuelta) vista = await conTope(pintando = Promise.resolve(c.resuelta(r.key, { accion, hasta: r.hasta, texto: sinSiguiente(r), despues: recargar, enviada: textoEnviado(accion, compromiso && compromiso.opcion, etiqueta), alDeshacer: r.deshacer ? () => { deshacer().catch(() => null); } : null })));
         } catch (_) { /* nada */ }
         if (!vista) await refrescar();
-        if (r.siguiente) { mostrar(r.siguiente); E.nombrada = r.siguiente; }
+        if (r.siguiente) {
+          mostrar(r.siguiente);
+          E.nombrada = r.siguiente;
+          const n = E.ordenes;
+          // La recarga iba lenta: la siguiente puede no estar aún en la pantalla, así que se abre otra vez al llegar.
+          if (vista === TARDE && pintando) pintando.then(() => {
+            const c = cartas(), abierto = !(c && c.estado && (c.estado() || {}).abierto === false);
+            if (E.ordenes === n && E.nombrada === r.siguiente && abierto) mostrar(r.siguiente); // ni otra orden ni se ha ido
+          }, () => null);
+        }
       } else if (r && r.key) mostrar(r.key);
       return r || { ok: false, texto: "No he podido hacerlo." };
     }
@@ -318,6 +336,7 @@
     }
 
     async function mazoUna(args) {
+      E.ordenes++;
       const accion = String((args && args.accion) || "");
       if (accion === "deshacer") return deshacer();
       if (accion === "confirmar") return confirmar();
