@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Cola de publicación (apagada de serie):** la enciendes por proyecto en «Ajustes › Por proyecto». Junta lo que otra conversación ha revisado, lo prueba en tu equipo, aparta lo que falla (te sale en el Feed) y lo sube a `main` sin PR. Linux y WSL.
+- **Al volver a un comentario del Feed mientras acaba tu dictado, lo que escribes va detrás.** Antes podía ponerse delante de lo que ya habías escrito.
 - **«Proyectos» y «Tus proyectos» enseñan arriba los que tienen tokens asignados**, de más a menos, y debajo, bajo «Sin tokens asignados», los demás. Si cambias el reparto o un límite, el orden cambia solo.
 - **Habla con Claude también desde el Feed del ordenador.** Encima de «Tus proyectos» hay un bloque para pedir hablando: lo tocas y se abre ahí mismo el panel del móvil, con la onda de tu voz, pausar y enviar (o Intro).
 - **«Publicar»: tu web sale a internet con un toque.** Claude deja preparada una carpeta ya lista, el Feed te pregunta y tú ves a dónde va, qué ficheros salen y si llevan datos que parecen personales. Lo apruebas una vez; después, «Publicar los cambios» o volver a una versión anterior es un toque. Si cambia el destino o la carpeta, o aparece un tipo de fichero nuevo, vuelve a preguntarte; un fichero privado o una clave no salen nunca. Vale para Cloudflare Pages, un servidor tuyo o una carpeta de tu equipo. De momento viene apagado: se enciende con `"bandeja.publicar_ext:extension"` en `extensiones`.
