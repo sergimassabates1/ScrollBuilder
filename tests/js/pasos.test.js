@@ -42,3 +42,8 @@ test("«Copiar todo» encadena con && los comandos seguidos y no sale si algo a 
   assert.equal(c("solo uno"), "");
   for (const raro of ["a &", "a # nota", "a || b", "a; b"]) assert.equal(c(raro, "z"), "", raro);
 });
+
+test("un proceso con texto se copia entero; con comandos, no", () => {
+  assert.strictEqual(S.entero([{ texto: "Abre la web" }, { texto: "Pega", valor: "Hola\nAdiós" }]), "1. Abre la web\n\n2. Pega\nHola\nAdiós");
+  assert.strictEqual(S.entero([{ comando: "git pull" }, { valor: "x" }]), "");
+});

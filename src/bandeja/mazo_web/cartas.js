@@ -549,7 +549,7 @@
     // «Acción en tu PC»: se distingue de una pregunta por el icono del ordenador y por sus pasos (pasos.js).
     const pastillaPc = (tipo) => h("span", { class: "cj-pill cj-pill-pc" }, window.SBPASOS.iconoPc(13), tipo.nombre);
     const ENL = (t) => window.SBPASOS.enlazar(t); // las direcciones se tocan
-    const manualDom = (c) => (c.tipo === "accion" ? window.SBPASOS.dom(c.manual || []) : null);
+    const manualDom = (c) => window.SBPASOS.dom(c.manual || []); // los pasos de un proceso, dentro de la tarjeta
 
     // Como en una red social: logo, proyecto y hace cuánto. El tipo solo se ve en una «Acción en tu PC» (se hace fuera de aquí) y la
     // urgencia solo si es P1; lo demás lo oye el lector de pantalla.
@@ -616,7 +616,8 @@
       const { filas: todas, sueltas } = P.partirDetalle(c);
       const filas = todas.filter((f) => !c.aLaVista || f.k !== c.aLaVista.k); // lo que ya está a la vista no se repite en la lámina
       const hnd = tablaDom(filas);
-      const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
+      // una descripción con sus líneas (pasos, un correo) se lee y se copia como está escrita
+      const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(sueltas.some((s) => s.includes("\n")) ? "\n\n" : " · "))) : null;
       const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
       // «El equipo no ha contado qué hizo», sin nada más, no merece un «Ver más»
       const detalle = filas.every((f) => f.vacio) && !extra && !ficha ? [] : [hnd, extra, ficha].filter(Boolean);
@@ -701,7 +702,7 @@
       const enlaces = h("div", { class: "cj-post-enlaces" }, cuerpo ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
       const alto = P.conMiniatura(c, medios)
-        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces, lamina), portadas), vista, metas]
+        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, manual, cuerpo, enlaces, lamina), portadas), vista, metas]
         : [titulo, manual, cuerpo, enlaces, lamina, vista, portadas, metas];
       // crear un proyecto: se ve entero lo que se va a ejecutar antes de decir que sí
       v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
@@ -1174,7 +1175,8 @@
       const sub = c.texto ? h("p", { class: `cj-sub-carta${pasos.some((p) => p.entero) ? " entero" : ""}` }, ENL(c.texto)) : null;
       const { filas, sueltas } = P.partirDetalle(c);
       const hnd = tablaDom(filas);
-      const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
+      // una descripción con sus líneas (pasos, un correo) se lee y se copia como está escrita
+      const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(sueltas.some((s) => s.includes("\n")) ? "\n\n" : " · "))) : null;
       const medio = P.mediosDePost(c).length ? medioDom(c, null) : null;
       // respuestas
       const resp = h("div", { class: `cj-resp t-${c.tipo}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
