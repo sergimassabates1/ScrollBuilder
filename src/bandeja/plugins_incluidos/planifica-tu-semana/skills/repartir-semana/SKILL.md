@@ -33,4 +33,4 @@ Son dos repartos distintos: **sus horas** y **la cuota de Claude**. Ordena así:
 ## 4. Responde
 Una tabla corta: proyecto, % de sus horas, % de Claude, lo primero que hacer y por qué. Cada columna de % suma 100. Debajo, una línea con lo que te haría cambiar de consejo. Sé franco si un proyecto no merece la semana.
 
-El reparto de las tareas automáticas lo cambia ella en Ajustes › «Tareas automáticas» › «Reparto entre proyectos» (sale con dos o más proyectos encendidos). No lo escribas tú.
+El reparto de las tareas automáticas lo cambia ella en «En directo» › «Más ajustes» › «Reparto entre proyectos» (sale con dos o más proyectos encendidos). No lo escribas tú.

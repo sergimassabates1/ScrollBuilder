@@ -107,7 +107,7 @@ and they do not work the same in every engine:
 
 ## Automatic tasks
 
-In **Settings → Models → Automatic tasks**, off by default. For each project turned on, Claude
+In **Live**, with the switch on each project, off by default. Opening its row gives “Priority only”, “Pause” and “Focus or off-limits”; the rest is under “More settings” below the rows; stopping everything is the Automode. For each project turned on, Claude
 works on its own on the ready tasks (with an AI owner, with no blockers or open questions) and another
 conversation reviews each delivery. It uses your subscription.
 
@@ -132,7 +132,7 @@ reminders are not handed over.
   used up or without a recent usage figure. Always with Claude, not with Codex or OpenCode.
 - **Split between projects** (with two or more turned on): the percentage of each one. The next slot goes to the one that is furthest behind in spending for the week (only automatic tasks and their reviews count).
   Without a choice, equal parts. If one has nothing ready, its share is used by the others; at 0 % nothing of its starts, and one just turned on gets an equal share anyway.
-  0 % always applies: if turning off another leaves all the turned-on ones at 0 %, nothing starts and Settings says so. With only one project turned on, the share does not apply. “Ask me every week” (off by default)
+  0 % always applies: if turning off another leaves all the turned-on ones at 0 %, nothing starts and “More settings” says so. With only one project turned on, the share does not apply. “Ask me every week” (off by default)
   puts a card in the Feed to confirm or change it; it uses no subscription.
 - **Why nothing happens:** Settings lists, per project, the tasks that do not start and their reason; “Live” says the brake or, with no list, how many there are of each cause; the card of a delivery not yet reviewed says why (“Not reviewed. …”).
 - **Spread the limit over the week** (off by default): when on, it also starts nothing if you have already

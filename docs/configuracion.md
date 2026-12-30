@@ -110,7 +110,7 @@ de arena, y no valen igual en todos los motores:
 
 ## Tareas automáticas
 
-En **Ajustes → Modelos → Tareas automáticas**, apagadas de serie. Por cada proyecto encendido, Claude
+En **En directo**, con el interruptor de cada proyecto, apagadas de serie. Al abrir su fila están «Solo lo prioritario», «Pausar» y «Foco o veto»; el resto, en «Más ajustes», bajo las filas; parar todo, en el Automode. Por cada proyecto encendido, Claude
 trabaja solo las tareas listas (con responsable de IA, sin bloqueos ni preguntas abiertas) y otra
 conversación revisa cada entrega. Gasta tu suscripción.
 
@@ -140,7 +140,7 @@ recordatorios no se dan.
   es del que va más atrasado en gasto de la semana (solo cuentan las tareas automáticas y sus revisiones).
   Sin elegir, a partes iguales. Si a uno no le queda nada listo, su parte la usan los demás; con 0 % no
   arranca nada suyo, y uno recién encendido se lleva una parte igual. El 0 % vale siempre: si al apagar
-  otro se quedan todos los encendidos a 0 %, no arranca nada y Ajustes lo dice. Con un solo proyecto
+  otro se quedan todos los encendidos a 0 %, no arranca nada y «Más ajustes» lo dice. Con un solo proyecto
   encendido el reparto no se aplica. «Preguntármelo cada semana» (apagado
   de serie) saca una carta en el Feed para validarlo o cambiarlo; no gasta suscripción.
 - **Por qué no pasa nada:** Ajustes lista, por proyecto, las tareas que no arrancan y su motivo; «En
