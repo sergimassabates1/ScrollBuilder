@@ -38,7 +38,13 @@ def _datos(store: Store) -> None:
             ahora=datetime.now(UTC) - timedelta(days=30),
             if_version=None,
         )
-    marcha = {"title": "Cobros", "scope": "p1", "status": "running", "goal": "g1"}
+    marcha = {
+        "title": "Cobros",
+        "scope": "p1",
+        "status": "running",
+        "goal": "g1",
+        "owner": "claude",
+    }
     store.set("tasks", "T-1", {**marcha, "lane": {"beatAt": _iso(0)}}, None)
     _preguntar(store, "s1", "p0", 5.0)
     _preguntar(store, "s2", "p1", 1.0)
@@ -117,7 +123,13 @@ def test_al_bajar_no_corta_lo_que_se_escribe_ni_deja_contestar_otra(tmp_path: Pa
     async def marcha(r: Request) -> PlainTextResponse:
         """Arranca (`si`) o termina (`no`) un trabajo en el proyecto parado."""
         previa = store.get("tasks", "T-2")
-        tarea = {"title": "Web", "scope": "p0", "goal": "g0", "lane": {"beatAt": _iso(0)}}
+        tarea = {
+            "title": "Web",
+            "scope": "p0",
+            "goal": "g0",
+            "owner": "claude",
+            "lane": {"beatAt": _iso(0)},
+        }
         estado = "running" if r.path_params["si"] == "si" else "frontier"
         store.set("tasks", "T-2", {**tarea, "status": estado}, previa and previa["version"])
         return PlainTextResponse("ok")
