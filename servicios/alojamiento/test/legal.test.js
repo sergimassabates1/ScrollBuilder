@@ -136,6 +136,9 @@ describe("legal", () => {
     await e.panel({ accion: "bloquear", instalacion: id, origen: "orden", reservar: "1", hechos: "Orden", base: "Norma" });
     assert.equal((await e.api(otra, "GET", "/v1/sitios/callada")).datos.estado, "no_disponible");
     assert.equal((await e.web("callada")).status, 404);
+    for (const [m, ruta] of [["DELETE", "/v1/sitios/callada"], ["POST", "/v1/sitios/callada/volver"], ["POST", "/v1/sitios/callada/versiones"], ["DELETE", "/v1/instalacion"]]) {
+      assert.equal((await e.api(otra, m, ruta, {})).datos.error, "no_disponible", `${m} ${ruta}`);
+    }
     await e.panel({ accion: "reservar", sitio: "callada" });
     await e.panel({ accion: "reservar", sitio: "callada" });
     const s = await e.db.prepare("SELECT reserva - retirada AS d FROM sitios WHERE nombre = 'callada'").first();
@@ -156,6 +159,10 @@ describe("legal", () => {
     assert.equal((await e.api(otra, "GET", `/v1/sitios/dos-veces/versiones/${v}/zip`)).status, 200);
     const r = await e.panel({ accion: "retirar", sitio: "dos-veces", categoria: "terrorismo", origen: "orden", hechos: "Orden", base: "Reglamento 2021/784" });
     assert.ok(r.texto.includes("orden apuntada"));
+    const s = (await e.api(otra, "GET", "/v1/sitios/dos-veces")).datos.retirada;
+    assert.deepEqual([s.origen, s.categoria, s.hechos], ["orden", "terrorismo", "Orden"]);
+    await e.db.prepare("UPDATE sitios SET retirada = retirada - ? WHERE nombre = 'dos-veces'").bind(85 * DIA).run();
+    assert.ok((await e.panel({ accion: "reservar", sitio: "dos-veces" })).texto.includes("No se puede"));
     assert.equal((await e.api(otra, "GET", `/v1/sitios/dos-veces/versiones/${v}/zip`)).status, 403);
     assert.ok((await e.panel({ accion: "purgar", sitio: "dos-veces" })).texto.includes("no se borra antes"));
   });
@@ -166,6 +173,9 @@ describe("legal", () => {
     const antes = await e.objetos();
     await e.panel({ accion: "retirar", sitio: "sin-dueno", hechos: "Estafa", base: "Condiciones" });
     await e.api(otra, "DELETE", "/v1/instalacion");
+    await e.panel({ accion: "conservar", sitio: "sin-dueno" });
+    assert.ok((await e.panel({ accion: "restaurar", sitio: "sin-dueno", hechos: "Reclamación", base: "Condiciones" })).texto.includes("no se restaura"));
+    await e.db.prepare("UPDATE sitios SET conservar = NULL WHERE nombre = 'sin-dueno'").run();
     await e.panel({ accion: "restaurar", sitio: "sin-dueno", hechos: "Reclamación", base: "Condiciones" });
     await (await e.mf.getWorker()).scheduled({ cron: "17 3 * * *" });
     await new Promise((r) => setTimeout(r, 300));

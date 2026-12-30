@@ -51,7 +51,11 @@ async function quien(request, env) {
   const i = m && (await fila(env.DB, "SELECT id, revocada FROM instalaciones WHERE hash = ?", await sha(m[1])));
   if (!i) throw new Fallo(401, "credencial");
   // Bloqueada: ya no cambia nada, pero puede leer el motivo y llevarse sus ficheros.
-  if (i.revocada && request.method !== "GET") throw new Fallo(403, "instalacion_bloqueada");
+  if (i.revocada && request.method !== "GET") {
+    // Con una retirada reservada, tampoco el bloqueo la delata.
+    const callada = await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE instalacion = ? AND estado = 'retirada' AND reserva > ?", i.id, Date.now());
+    throw new Fallo(403, callada ? "no_disponible" : "instalacion_bloqueada");
+  }
   return i.id;
 }
 
@@ -71,8 +75,9 @@ async function descargable(env, nombre) {
 async function motivoDe(env, s) {
   if (s.estado !== "retirada" || reservada(s)) return undefined;
   // La que la retiró (la primera desde la última restauración): contestar después otras denuncias no la cambia.
+  // Si ha llegado una orden de autoridad, la última: quien publicó tiene derecho a conocerla y recurrirla.
   const d = await fila(env.DB, `SELECT id AS referencia, categoria, alcance, origen, hechos, base, actuada AS fecha FROM decisiones WHERE sitio = ?1 AND decision = 'retirada'
-    AND rowid > COALESCE((SELECT MAX(rowid) FROM decisiones WHERE sitio = ?1 AND decision = 'restaurada'), 0) ORDER BY rowid LIMIT 1`, s.nombre);
+    AND rowid > COALESCE((SELECT MAX(rowid) FROM decisiones WHERE sitio = ?1 AND decision = 'restaurada'), 0) ORDER BY origen != 'orden', CASE WHEN origen = 'orden' THEN -rowid ELSE rowid END LIMIT 1`, s.nombre);
   return { ...d, reclamar: env.ABUSO_CORREO || null, plazo_dias: 30 };
 }
 

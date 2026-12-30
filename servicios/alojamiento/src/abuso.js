@@ -70,7 +70,7 @@ const pendienteDeRetirada = (env, id, sitio) => fila(env.DB, `SELECT 1 AS x FROM
   AND EXISTS (SELECT 1 FROM sitios WHERE nombre = ?2 AND estado = 'retirada') AND NOT EXISTS (SELECT 1 FROM decisiones WHERE denuncia = ?1)`, id, sitio);
 
 const RESERVA_MS = 42 * DIA_MS; // seis semanas; cada prórroga de la autoridad, otras seis
-const reservar = async (env, sitio, ahora) => (await correr(env.DB, "UPDATE sitios SET reserva = MIN(MAX(COALESCE(reserva, 0), ?1) + ?2, retirada + 2 * ?2) WHERE nombre = ?3 AND estado = 'retirada'", ahora, RESERVA_MS, sitio)).meta.changes > 0;
+const reservar = async (env, sitio, ahora) => (await correr(env.DB, "UPDATE sitios SET reserva = MIN(MAX(COALESCE(reserva, 0), ?1) + ?2, retirada + 2 * ?2) WHERE nombre = ?3 AND estado = 'retirada' AND retirada + 2 * ?2 > ?1 AND COALESCE(reserva, 0) < retirada + 2 * ?2", ahora, RESERVA_MS, sitio)).meta.changes > 0;
 
 const COLUMNAS = ["referencia", "denuncia", "recibida", "actuada", "web", "direccion", "categoria", "decision", "alcance", "origen", "hechos", "base"];
 async function csv(env) {
@@ -106,6 +106,8 @@ async function hacer(env, ctx, d, ahora) {
       await decidir(env, ctx, d, sitio, "sin_retirada", "web", ahora);
       return `Apuntado sin retirar: ${sitio}`;
     case "restaurar": {
+      // Con la cuenta borrada, restaurar borraría los ficheros: no mientras una autoridad mande guardarlos.
+      if (await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE nombre = ? AND conservar IS NOT NULL AND (instalacion IS NULL OR instalacion IN (SELECT id FROM instalaciones WHERE hash LIKE 'borrada:%'))", sitio)) return "Una autoridad manda conservarla y su cuenta está borrada: no se restaura.";
       const r = await correr(env.DB, `UPDATE sitios SET estado = CASE WHEN version IS NULL OR instalacion IS NULL
         OR instalacion IN (SELECT id FROM instalaciones WHERE hash LIKE 'borrada:%') THEN 'borrada' ELSE 'activa' END,
         version = CASE WHEN instalacion IS NULL OR instalacion IN (SELECT id FROM instalaciones WHERE hash LIKE 'borrada:%') THEN NULL ELSE version END, retirada = NULL, conservar = NULL, reserva = NULL WHERE nombre = ? AND estado = 'retirada'`, sitio);
@@ -125,7 +127,7 @@ async function hacer(env, ctx, d, ahora) {
       if (!(await correr(env.DB, "UPDATE sitios SET conservar = 1 WHERE nombre = ? AND estado = 'retirada'", sitio)).meta.changes) return "Retírala antes.";
       return `Se conserva: ${sitio}`;
     case "reservar":
-      return (await reservar(env, sitio, ahora)) ? `Sin avisar seis semanas más: ${sitio}` : "Retírala antes.";
+      return (await reservar(env, sitio, ahora)) ? `Sin avisar seis semanas más: ${sitio}` : "No se puede: no está retirada o ya se han agotado las seis semanas y su prórroga.";
     case "bloquear": {
       if (!campo(d, "hechos", 1000) || !campo(d, "base", 500)) return "Escribe los hechos y la base.";
       const r = await correr(env.DB, "UPDATE instalaciones SET revocada = ? WHERE id = ?", ahora, id);
