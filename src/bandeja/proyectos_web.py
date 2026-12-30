@@ -1,6 +1,7 @@
 """Rutas para añadir proyectos desde la web, con el login y el CSRF del núcleo.
 
 - `GET /api/proyectos/candidatos`: repos git del equipo que aún no son proyectos.
+- `GET /api/proyectos/candidatos/logo?ruta=`: el logo que trae esa carpeta (404 si no trae).
 - `POST /api/proyectos` `{ruta, nombre?}`: añade la carpeta (`proyectos.py`).
 - `POST /api/proyectos/nuevo` `{nombre, origen, tipo, unidoA?, idea?, madre?, carpeta?}`: el
   proyecto entero, todo o nada (`proyecto_nuevo`). `origen: "cero"` crea la carpeta `nombre`
@@ -38,6 +39,21 @@ def _at() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+_TIPOS = {
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+}
+# Un SVG de una carpeta es de quien la escribió: abierto a solas no ejecuta nada.
+_AISLADO = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, max-age=300",
+}
+
 Handler = Callable[[Request], Awaitable[Response]]
 
 
@@ -54,6 +70,18 @@ def rutas(
     async def candidatos(request: Request) -> Response:
         lista, incompleto = await asyncio.to_thread(proyectos.candidatos, cfg, config_ruta)
         return JSONResponse({"candidatos": lista, "incompleto": incompleto})
+
+    @protegido(False)
+    async def logo(request: Request) -> Response:
+        try:
+            hallado = await asyncio.to_thread(
+                proyectos.logo_de, cfg, request.query_params.get("ruta", ""), config_ruta
+            )
+        except ValueError:
+            hallado = None
+        if hallado is None:
+            return JSONResponse({"error": "no_existe"}, status_code=404)
+        return Response(hallado.crudo, media_type=_TIPOS[hallado.extension], headers=_AISLADO)
 
     @protegido(True)
     async def nuevo(request: Request) -> Response:
@@ -148,6 +176,7 @@ def rutas(
         Route("/api/proyectos/{id}", quitar, methods=["DELETE"]),
         Route("/api/proyectos/plugins", plugins, methods=["POST"]),
         Route("/api/proyectos/candidatos", candidatos),
+        Route("/api/proyectos/candidatos/logo", logo),
         Route("/api/proyectos/nuevo", entero, methods=["POST"]),
         Route("/api/proyectos", nuevo, methods=["POST"]),
     ]

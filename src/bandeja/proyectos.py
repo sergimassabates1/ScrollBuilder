@@ -27,7 +27,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from bandeja import codex, i18n
+from bandeja import analisis, codex, i18n
 from bandeja.config import (
     Config,
     cargar_config,
@@ -409,20 +409,70 @@ def repos_git(casa: Path, tiempo_s: float = TIEMPO_MAX_S) -> tuple[list[tuple[fl
 
 def candidatos(
     cfg: Config, config_ruta: Path | None = None, *, tiempo_s: float = TIEMPO_MAX_S
-) -> tuple[list[dict[str, str]], bool]:
-    """Los repos git bajo la carpeta personal que aún no son proyectos, el más reciente primero."""
+) -> tuple[list[dict[str, Any]], bool]:
+    """Los repos git bajo la carpeta personal que aún no son proyectos, el más reciente primero.
+    `cambiado`: segundos desde 1970; `logo`: si trae uno que enseñar (`logo_de`)."""
     casa = _resolver(Path.home())
     hallados, incompleto = repos_git(casa, tiempo_s)
-    out: list[dict[str, str]] = []
-    for _, repo in sorted(hallados, key=lambda x: (-x[0], str(x[1]))):
+    out: list[dict[str, Any]] = []
+    for fecha, repo in sorted(hallados, key=lambda x: (-x[0], str(x[1]))):
         try:
             validar_ruta(cfg, str(repo), config_ruta)
         except ValueError:
             continue
-        out.append({"ruta": str(repo), "nombre": repo.name, "corta": corta(repo, casa)})
+        out.append(
+            {
+                "ruta": str(repo),
+                "nombre": repo.name,
+                "corta": corta(repo, casa),
+                "cambiado": int(fecha),
+                "logo": bool(_logos_posibles(repo)),
+            }
+        )
         if len(out) == CANDIDATOS_MAX:
             break
     return out, incompleto
+
+
+# Donde suele estar el logo: se miran solo estas, para no recorrer cada carpeta entera.
+_DONDE_LOGO = (
+    "",
+    "public",
+    "static",
+    "assets",
+    "src/assets",
+    "web",
+    "img",
+    "images",
+    "docs",
+    "app",
+    "icons",
+    "public/icons",
+    "assets/images",
+)
+
+
+def _logos_posibles(repo: Path) -> list[str]:
+    hallados: list[str] = []
+    for sub in _DONDE_LOGO:
+        carpeta = repo / sub
+        try:
+            if not carpeta.resolve().is_relative_to(repo):
+                continue
+            with os.scandir(carpeta) as entradas:
+                for e in entradas:
+                    rel = f"{sub}/{e.name}" if sub else e.name
+                    if analisis.puede_ser_logo(rel) and e.is_file(follow_symlinks=False):
+                        hallados.append(rel)
+        except (OSError, RuntimeError):
+            continue
+    return hallados
+
+
+def logo_de(cfg: Config, texto: str, config_ruta: Path | None = None) -> analisis.Logo | None:
+    """El logo que trae una carpeta, solo de las que se pueden mirar."""
+    real, _ = _para_mirar(cfg, texto, config_ruta)
+    return analisis.logo(real, _logos_posibles(real))
 
 
 def editable(config_ruta: Path | None) -> bool:

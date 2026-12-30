@@ -480,6 +480,16 @@ def _logo(repo: Path, rutas: Sequence[str]) -> Logo | None:
     return None
 
 
+def puede_ser_logo(rel: str) -> bool:
+    base = rel.rsplit("/", 1)[-1]
+    return base.lower().endswith((".svg", *_RASTER)) and bool(_LOGO.search(base)) and _admitido(rel)
+
+
+def logo(repo: Path, rutas: Sequence[str]) -> Logo | None:
+    """El mejor logo entre esas rutas (relativas): imagen de verdad y de tamaño contenido."""
+    return _logo(repo, rutas)
+
+
 def marca(repo: Path, rutas: Sequence[str], nombre: str) -> Marca:
     colores: Counter[str] = Counter()
     letras: Counter[str] = Counter()

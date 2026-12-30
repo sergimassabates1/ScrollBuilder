@@ -70,7 +70,7 @@ def test_sale_sin_recargar_y_se_le_pone_carpeta(
     assert res["antes"] == NOMBRES[:3]
     assert res["despues"][0] == "Club de Lectura"
     assert res["titulo"] == "¿Dónde trabaja «Club de Lectura»?"
-    assert "club-lectura" in res["primera"]
+    assert "Club lectura" in res["primera"]
     assert res["trasCerrar"] == ["Tienda"]  # sin carpeta no se elige
     assert res["elegido"] == ["Club de Lectura"]
     assert res["texto"] == "lo que iba a pedir"
