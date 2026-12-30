@@ -21,6 +21,7 @@ const { chromium } = require(PW);
   const desborda = (p) => p.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll("#content")].some((c) => c.scrollWidth > c.clientWidth));
   const ir = async (p) => { await p.evaluate(() => window.BandejaExt.irA("proyectos")); await p.waitForSelector(".pr-bloque"); };
   const bloque = (p) => p.locator('.pr-bloque[data-proyecto="p0"]');
+  const solo = (p) => p.locator('.pr-solo[data-proyecto="p0"]');
 
   // --- ordenador ---
   const pc = await entrar({ viewport: { width: 1280, height: 800 } });
@@ -34,30 +35,33 @@ const { chromium } = require(PW);
   await pc.waitForSelector(".pr-bloque");
   res.bloques = await pc.locator(".pr-bloque").count();
   res.lado_fuera_del_feed = await pc.locator(".pr-lado").count();
-  res.medida = await bloque(pc).locator(".pr-med span").textContent();
-  res.tramos = [await bloque(pc).locator(".pr-tramos i").count(), await bloque(pc).locator(".pr-tramos i.on").count()];
+  res.avance = await bloque(pc).locator(".pr-avance span").textContent();
   await foto(pc, "1280-2-proyectos");
-  await bloque(pc).locator(".pr-obj").click();
-  await pc.waitForSelector(".pr-volver");
+
+  // La portada: objetivo en grande, lo que espera y las cuatro puertas; cada una en su pantalla y se vuelve
+  await bloque(pc).locator(".pr-meta").click();
+  await pc.waitForSelector('.pr-puerta[data-puerta="trabajo"] .pr-cifra');
+  res.medida = await solo(pc).locator(".pr-med span").textContent();
+  res.tramos = [await solo(pc).locator(".pr-tramos i").count(), await solo(pc).locator(".pr-tramos i.on").count()];
   res.te_espera = await pc.locator(".pr-parte .pr-fila").first().textContent();
-  await foto(pc, "1280-3-detalle");
-  await pc.locator(".pr-volver").click();
+  res.puertas = await pc.locator(".pr-puerta-n").allTextContents();
 
   // Cambiar texto y fecha, y que aguante una recarga
-  await bloque(pc).locator(".pr-med .pr-link").click();
-  await bloque(pc).locator("textarea").fill("Vender 200 cajas");
-  await bloque(pc).locator("input[type=date]").fill("2030-03-15");
+  await solo(pc).locator(".pr-med .pr-link").click();
+  await solo(pc).locator("textarea").fill("Vender 200 cajas");
+  await solo(pc).locator("input[type=date]").fill("2030-03-15");
   await foto(pc, "1280-4-cambiar");
-  await bloque(pc).locator("button[type=submit]").click();
+  await solo(pc).locator("button[type=submit]").click();
   await pc.waitForSelector(".pr-editar", { state: "detached" });
   await pc.reload();
   await pc.waitForFunction(() => window.BandejaExt && document.querySelector("#content"));
   await ir(pc);
-  res.tras_recargar = [await bloque(pc).locator(".pr-obj").textContent(), await bloque(pc).locator(".pr-med span").textContent()];
+  await bloque(pc).locator(".pr-nombre").click();
+  res.tras_recargar = [await solo(pc).locator(".pr-obj").textContent(), await solo(pc).locator(".pr-med span").textContent()];
 
   // Alguien lo cambia en otro sitio con el editor abierto: no se pisa sin avisar
-  await bloque(pc).locator(".pr-med .pr-link").click();
-  await bloque(pc).locator("textarea").fill("Lo mío");
+  await solo(pc).locator(".pr-med .pr-link").click();
+  await solo(pc).locator("textarea").fill("Lo mío");
   const desdeFuera = () => pc.evaluate(async () => {
     const { proyectos } = await window.BandejaExt.api("/api/proyectos-estado");
     const o = proyectos[0].objetivo;
@@ -65,8 +69,8 @@ const { chromium } = require(PW);
   });
   await desdeFuera();
   await pc.waitForTimeout(900); // que llegue el aviso de cambios: el editor no se repinta
-  res.sigue_escrito = await bloque(pc).locator("textarea").inputValue();
-  await bloque(pc).locator("button[type=submit]").click();
+  res.sigue_escrito = await solo(pc).locator("textarea").inputValue();
+  await solo(pc).locator("button[type=submit]").click();
   await pc.waitForSelector(".pr-fallo");
   res.aviso = await pc.locator(".pr-fallo").textContent();
   res.guardado = await pc.evaluate(async () => (await window.BandejaExt.api("/api/proyectos-estado")).proyectos[0].objetivo.titulo);
@@ -86,11 +90,11 @@ const { chromium } = require(PW);
   await ir(movil);
   res.movil_desborda = await desborda(movil);
   await foto(movil, "375-2-proyectos");
-  await bloque(movil).locator(".pr-obj").click();
-  await movil.waitForSelector(".pr-volver");
+  await bloque(movil).locator(".pr-meta").click();
+  await movil.waitForSelector('.pr-puerta[data-puerta="trabajo"] .pr-cifra');
   res.movil_desborda = res.movil_desborda || await desborda(movil);
-  await foto(movil, "375-3-detalle");
-  await movil.locator(".pr-bloque .pr-med .pr-link").click();
+  await foto(movil, "375-3-portada");
+  await solo(movil).locator(".pr-med .pr-link").click();
   res.movil_desborda = res.movil_desborda || await desborda(movil);
   await foto(movil, "375-4-cambiar");
   await b.close();
