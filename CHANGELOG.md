@@ -7,6 +7,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 - **Crear un proyecto hablando, detalles:** un objetivo repetido con las cifras en letra o con otras mayúsculas o tildes no se apunta dos veces; la letra de una marca que tarda llega, o se dice que no ha salido; escribir la ruta de la carpeta queda tras «Escribir dónde está»; y sin sesión de Claude el paso 2 cabe en móviles pequeños.
 - Si guardas algo en Ajustes justo cuando llega la marca de un proyecto recién creado, se queda lo tuyo. Y si la marca llega tarde, se respeta la letra de tu carpeta, o se dice que no ha salido ninguna.
+- **«Ponerle carpeta» a un proyecto que no la tiene**, desde su detalle en «En directo» y desde Ajustes. Conserva sus tareas y su límite.
 - **En el móvil, la pantalla de elegir carpeta ya no se corta al escribir solo un nombre:** el título, las carpetas y «Crear la carpeta» se ven enteros.
 - **Deshacer, solo con el ↶ de arriba.** Ya no sale abajo la barra con «Deshacer» que tapaba la pantalla.
 - **El dictado vuelve a funcionar en instalaciones nuevas.** El modelo de voz se volvió a publicar el 25-12 con otros ficheros y la descarga fallaba. Si ya lo tenías, no se baja nada. Además, los números dictados ya no salen pegados a la palabra de antes («vender20»), y al dictar un proyecto nuevo en el móvil se lee lo dicho a todo el ancho.
