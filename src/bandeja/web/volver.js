@@ -11,6 +11,7 @@
   /* ---------- Lo que hay encima, de arriba abajo, con el botón que lo cierra ---------- */
   const CAPAS = [
     [".vis-full", ".vis-cerrar"],
+    [".rd-velo", ".rd-x"],
     [".pq-hoja", ".ph-x"],
     [".pn", ".pn-cerrar"],
     [".cj-juego", ".cj-x"],
@@ -26,6 +27,13 @@
     return null;
   }
   const hay = () => !!capaDeArriba() || !!(estado() && estado().d > 0);
+  // Con algo escrito sin guardar en lo de arriba, el gesto no lo cierra: un dedo en el borde no tira texto.
+  const CAMPOS = "textarea, input:not([type]), input[type=text], input[type=password], input[type=url], input[type=email]";
+  function aMedias() {
+    const c = capaDeArriba();
+    return !!c && [...c.el.querySelectorAll(CAMPOS)].some((x) => x.value.trim() && x.value !== x.defaultValue);
+  }
+  const puede = () => hay() && !aMedias();
 
   /* ---------- El gesto ---------- */
   // En el navegador de un iPhone o iPad el gesto ya es del sistema: hacerlo aquí también volvería dos veces.
@@ -94,7 +102,7 @@
     if (g) soltar(false);
     if (ev.touches.length !== 1 || delSistema()) return;
     const t = ev.touches[0];
-    if (t.clientX > BORDE || (window.visualViewport && visualViewport.scale > 1.01) || !hay()) return;
+    if (t.clientX > BORDE || (window.visualViewport && visualViewport.scale > 1.01) || !puede()) return;
     if (ev.target.closest && ev.target.closest("[role=slider], input[type=range]")) return;
     // En el nodo tocado: si se repinta a mitad del gesto, sus eventos ya no llegan a la ventana.
     const en = ev.target;
@@ -113,7 +121,7 @@
   const delBorde = new Set();
   window.addEventListener("pointerdown", (ev) => {
     delBorde.delete(ev.pointerId);
-    if (ev.pointerType !== "touch" || ev.clientX > BORDE || delSistema() || !hay()) return;
+    if (ev.pointerType !== "touch" || ev.clientX > BORDE || delSistema() || !puede()) return;
     delBorde.add(ev.pointerId);
     ev.stopPropagation();
   }, true);
@@ -169,22 +177,29 @@
   }
 
   /* ---------- Una pantalla superpuesta sin entrada propia ---------- */
-  let capas = 0;
+  // Tras recargar, la entrada de una capa sigue ahí: se cuenta desde ella y, si no queda ninguna viva, se aprovecha.
+  let capas = (history.state && history.state.sbCapa) || 0;
+  let vivas = 0;
   function capa(cerrar) {
+    const sobra = !vivas && !!(history.state && history.state.sbCapa);
     const n = ++capas;
-    let puesta = false;
+    vivas += 1;
+    let puesta = false, viva = true;
+    const fuera = () => { if (viva) { viva = false; vivas -= 1; } };
     const alVolver = () => {
       if (history.state && history.state.sbCapa >= n) return;
       window.removeEventListener("popstate", alVolver);
       puesta = false;
+      fuera();
       cerrar();
     };
-    try { history.pushState({ ...(history.state || {}), sbCapa: n }, ""); puesta = true; } catch (_) { /* sin historial */ }
+    try { history[sobra ? "replaceState" : "pushState"]({ ...(history.state || {}), sbCapa: n }, ""); puesta = true; } catch (_) { /* sin historial */ }
     window.addEventListener("popstate", alVolver);
     return {
       // La cierra quien la abrió: se gasta su entrada. La promesa, para quien va a navegar justo después.
       soltar() {
         window.removeEventListener("popstate", alVolver);
+        fuera();
         if (!puesta || !(history.state && history.state.sbCapa === n)) return Promise.resolve();
         puesta = false;
         return new Promise((listo) => {

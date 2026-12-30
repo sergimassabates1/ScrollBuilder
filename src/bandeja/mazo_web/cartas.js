@@ -985,6 +985,7 @@
       J.cerrar = (desdeAtras, alTerminar) => {
         if (J.cerrada) return;
         J.cerrada = true;
+        guardarEscrito(J);
         document.removeEventListener("keydown", tecla, true);
         document.removeEventListener("keydown", alTeclado, true);
         document.removeEventListener("pointerdown", alDedo, true);
@@ -1066,8 +1067,18 @@
     }
 
     // --- la carta -------------------------------------------------------------------------------------------------
+    // Lo escrito en una carta abierta y aún sin enviar sobrevive a cerrarla (con «‹», atrás o el gesto).
+    const escrito = new Map();
+    function guardarEscrito(J) {
+      cerrarHoja(J); // lo del cuadro abierto pasa antes al estado de su carta
+      for (const [key, st] of J.sel) {
+        const algo = st.nota || st.ajuste || st.comentario || (st.otra || []).some(Boolean) || (st.adj || []).length;
+        if (algo) escrito.set(key, { nota: st.nota, ajuste: st.ajuste, comentario: st.comentario, otra: [...(st.otra || [""])], adj: [...(st.adj || [])] });
+        else escrito.delete(key);
+      }
+    }
     const estadoDe = (J, c) => {
-      if (!J.sel.has(c.key)) J.sel.set(c.key, { paso: 0, elegidas: [new Set()], otra: [""], adj: [] });
+      if (!J.sel.has(c.key)) J.sel.set(c.key, { paso: 0, elegidas: [new Set()], otra: [""], adj: [], ...escrito.get(c.key) });
       return J.sel.get(c.key);
     };
 

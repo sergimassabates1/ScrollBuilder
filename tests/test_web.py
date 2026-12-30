@@ -643,7 +643,7 @@ def test_atras_del_movil_y_del_navegador_vuelve_a_la_vista_anterior() -> None:
     # La flecha de volver del chat en el móvil va atrás; una conversación abierta desde otra vista
     # no deja dos entradas.
     assert "onclick: salirDelHilo" in app and "SBT.volver(cerrarConversacion)" in app
-    assert "abrirSesion(propias[0].id, true)" in app
+    assert "abrirSesion(propias[0].id, ya)" in app
     assert "conversacion, irAConversacion" in app
     # Atrás con el teclado abierto repinta, y la conversación recién enviada
     # sustituye la entrada «nueva».

@@ -1083,6 +1083,7 @@ async function pausarTarea(id,pausar){
 }
 /* ---------- Editar mis tareas ----------*/
 let descEdit=null, descDraft="", sheetStale=false;
+const descBorradores=new Map(); /* la descripción a medias de cada ficha: cerrarla no la tira */
 const colaEd=Object.create(null), genEd=Object.create(null), pendEd=Object.create(null);
 /* Se ve al momento y se manda en cola, una tras otra. Si una falla, las que esperaban se descartan
    y la tarea vuelve a lo que tiene el servidor: nunca queda a la vista un cambio que no se guardó. */
@@ -1158,6 +1159,7 @@ function renderSheet(){
   const noArranca=sal.motivo?"No arranca: "+sal.motivo:sal.espera||""; /* solo en «Estado»: el pie sigue diciendo cómo editarla */
   const sinRevisar=sal.sinRevisar?"Sin revisar. "+sal.sinRevisar:"";
   if(descEdit&&descEdit!==t.id) descEdit=null;
+  if(!descEdit&&canEdit(t)&&descBorradores.has(t.id)){descEdit=t.id;descDraft=descBorradores.get(t.id);}
   /* El repintado de la misma ficha no la devuelve arriba: se puede estar contestando abajo. */
   const antes=host.querySelector&&host.querySelector(".sh-body"), alto=antes&&fichaPintada===t.id?antes.scrollTop:0;
   fichaPintada=t.id;
@@ -1237,7 +1239,7 @@ function renderRoleSheet(host){
 /* Una ficha abierta desde otra se apila: «‹» vuelve a la anterior. */
 function openTaskSheet(id){openRole=null;openTask=id;renderSheet();navPush();}
 function openRoleSheet(id){openTask=null;openRole=id;renderSheet();navPush();}
-function closeSheet(){const ae=document.activeElement; if(esFecha(ae)) ae.blur(); /* con «atrás», que la fecha escrita no se pierda */ descEdit=null;sheetStale=false;openTask=null;openRole=null;$("#sheet-host").innerHTML="";}
+function closeSheet(){const ae=document.activeElement; if(ae&&ae.dataset&&ae.dataset.tf) ae.blur(); /* con «atrás», que la fecha escrita no se pierda */ descEdit=null;sheetStale=false;openTask=null;openRole=null;$("#sheet-host").innerHTML="";}
 /* Cerrar con «‹», el fondo o Escape es lo mismo que atrás. */
 function cerrarFicha(){navVolver(closeSheet);}
 function copyText(txt){
@@ -1322,9 +1324,9 @@ document.addEventListener("click",e=>{
     if(act==="tset"&&openTask){const v=a.dataset.f==="priority"?+a.dataset.v:a.dataset.v;if(D.tasks[openTask][a.dataset.f]!==v)editTask(openTask,{[a.dataset.f]:v});return;}
     if(act==="tmove"&&openTask){const m=MOVES[+id];if(m)editTask(openTask,moveTask(D.tasks[openTask],m[1]));return;}
     if(act==="tlater"&&openTask){editTask(openTask,{later:!D.tasks[openTask].later});return;}
-    if(act==="tdesc"&&openTask){descEdit=openTask;descDraft=D.tasks[openTask].desc||"";renderSheet();const x=$("#ed-desc");if(x)x.focus();return;}
-    if(act==="tdescno"){descEdit=null;renderSheet();return;}
-    if(act==="tdescok"&&openTask){const v=descDraft;descEdit=null;editTask(openTask,{desc:v});return;}
+    if(act==="tdesc"&&openTask){descEdit=openTask;descBorradores.delete(openTask);descDraft=D.tasks[openTask].desc||"";renderSheet();const x=$("#ed-desc");if(x)x.focus();return;}
+    if(act==="tdescno"){descBorradores.delete(openTask);descEdit=null;renderSheet();return;}
+    if(act==="tdescok"&&openTask){const v=descDraft;descBorradores.delete(openTask);descEdit=null;editTask(openTask,{desc:v});return;}
     if(act==="tquien"&&openTask){cambiarQuien(openTask,a.dataset.v==="claude");return;}
     if(act==="dxprimera"){window.BandejaExt.borrador(/*tr*/"Apunta en el tablero las tareas de mi proyecto.");return;}
     if(act==="tmodelo"&&openTask){fijarModelo(openTask,a.dataset.v||null);return;}
@@ -1349,7 +1351,7 @@ document.addEventListener("keydown",e=>{
     if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();masSel+=e.key==="ArrowDown"?1:-1;marcarMas(true);return;}
     if(e.key==="Enter"){e.preventDefault();const f=document.querySelectorAll("#mas-host .mas-fila")[masSel];if(f)f.click();return;}
   }
-  if(e.key==="Escape"){ if(masAbierta){cerrarMas();return;} const ae=document.activeElement; if(ae&&ae.dataset&&ae.dataset.tf) ae.blur(); /* el blur guarda lo escrito */ if(descEdit){descEdit=null;if(document.activeElement)document.activeElement.blur();renderSheet();return;} if(openTask||openRole) cerrarFicha();
+  if(e.key==="Escape"){ if(masAbierta){cerrarMas();return;} const ae=document.activeElement; if(ae&&ae.dataset&&ae.dataset.tf) ae.blur(); /* el blur guarda lo escrito */ if(descEdit){descBorradores.delete(descEdit);descEdit=null;if(document.activeElement)document.activeElement.blur();renderSheet();return;} if(openTask||openRole) cerrarFicha();
     /* El panel, al final y solo si nadie más usó esta tecla (una hoja o un visor de la propia vista). */
     else if(flota&&!e.defaultPrevented&&!document.querySelector(".vis-full,.pq-hoja,dialog[open]")) setTimeout(()=>{if(flota&&!e.defaultPrevented)cerrarPanel();},0);
     return; }
@@ -1387,7 +1389,7 @@ document.addEventListener("mousemove",e=>{ if(!masAbierta||!e.target.closest) re
 /* Tab da la vuelta dentro del buscador. */
 document.addEventListener("keydown",e=>{ if(e.key!=="Tab"||!masAbierta) return; const x=[...document.querySelectorAll("#mas-host input,#mas-host button,#mas-host a[href]")].filter(n=>n.offsetParent), i=x.indexOf(document.activeElement), fin=e.shiftKey?i<=0:i===x.length-1||i<0; if(fin&&x.length){e.preventDefault();x[e.shiftKey?x.length-1:0].focus();} });
 document.addEventListener("focusout",()=>{ if(sheetStale) scheduleRender(); });
-document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("ttl-in")){fitTtl(e.target);return;} if(e.target.id==="mas-q"){masQ=e.target.value;masSel=0;const cu=$("#mas-host .mas-cuerpo");if(cu){cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=0;marcarMas(false);}return;} if(e.target.id==="ed-desc"){descDraft=e.target.value;return;} if(e.target.id==="q"){q=e.target.value;if(!e.isComposing)filtrar(e.target);} });
+document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("ttl-in")){fitTtl(e.target);return;} if(e.target.id==="mas-q"){masQ=e.target.value;masSel=0;const cu=$("#mas-host .mas-cuerpo");if(cu){cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=0;marcarMas(false);}return;} if(e.target.id==="ed-desc"){descDraft=e.target.value;if(descEdit) descBorradores.set(descEdit,descDraft);return;} if(e.target.id==="q"){q=e.target.value;if(!e.isComposing)filtrar(e.target);} });
 /* A media composición (un acento) no se repinta: rehacer el campo dejaría «caf´é». */
 document.addEventListener("compositionend",e=>{ if(e.target.id==="q"){q=e.target.value;filtrar(e.target);} });
 function filtrar(campo){const pos=campo.selectionStart;render(true);const n=$("#q");if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(x){}}}
@@ -1522,6 +1524,8 @@ async function boot(){
   if(view==="directo"&&SBN.refrescarSecciones) SBN.refrescarSecciones("directo");
   if(openTask===null&&location.hash) fromHash();
   const ant=history.state;
+  /* Recargada dentro de un nivel (un proyecto, una puerta): se vuelve a él, que es lo que dice su entrada. */
+  if(ant&&ant.sb&&ant.v===view&&ant.p&&SBN.ponerNivel) SBN.ponerNivel(view,ant.p);
   if(ant&&ant.sb&&ant.h&&ant.d>0&&!location.hash) history.back(); /* recargada con la hoja abierta: su entrada sobra */
   else navPush(true);
   if(ESP.aviso){toast(ESP.aviso,8000);ESP.aviso="";}

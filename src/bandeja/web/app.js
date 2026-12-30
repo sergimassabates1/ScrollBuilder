@@ -2284,7 +2284,7 @@
     nuevaConversacion(null);
     S.chat.nueva.scope = scope;
     pintarNueva();
-    if (window.SBT) SBT.setView("chat", { reemplazar: true });
+    if (window.SBT) SBT.setView("chat", { reemplazar: SBT.vista() === "chat" });
   }
 
   // Las entradas «Modelos» y «Permisos» de «Más»: Ajustes, ya en ese sitio. Los dos van en la sección de modelos y lo de
@@ -2693,8 +2693,10 @@
   async function abrirChatDeTarea(taskId, scope, titulo) {
     await cargarSesiones().catch(() => null);
     const propias = S.chat.sesiones.filter((s) => s.data.task === taskId);
-    if (propias.length) abrirSesion(propias[0].id, true); // vienen ordenadas: la más reciente, primero
-    else { nuevaConversacion({ id: taskId, scope, titulo }, true); if (window.SBT) SBT.setView("chat", { reemplazar: true }); }
+    // Solo se sustituye la entrada si ya se está en el chat (desde la ficha): desde el Feed se apila, y atrás vuelve a él.
+    const ya = !window.SBT || SBT.vista() === "chat";
+    if (propias.length) abrirSesion(propias[0].id, ya); // vienen ordenadas: la más reciente, primero
+    else { nuevaConversacion({ id: taskId, scope, titulo }, ya); if (window.SBT) SBT.setView("chat", { reemplazar: ya }); }
   }
   // Desde la ficha del tablero (justo después, tablero.js cambia a la vista Chat).
   function hablarDeTarea(taskId, scope, titulo) { abrirChatDeTarea(taskId, scope, titulo); }
@@ -2707,10 +2709,11 @@
     await cargarSesiones().catch(() => null);
     const propias = S.chat.sesiones.filter((s) => s.data[o.campo] === o.id);
     camposLigados.add(o.campo);
-    if (propias.length) abrirSesion(propias[0].id, true);
+    const ya = !window.SBT || SBT.vista() === "chat"; // como `abrirChatDeTarea`
+    if (propias.length) abrirSesion(propias[0].id, ya);
     else {
-      nuevaConversacion({ id: o.id, scope: o.scope, titulo: o.titulo, ext: { campo: o.campo, ruta: o.ruta, cabecera: o.cabecera || "Conversación", vacio: o.vacio || "" } }, true);
-      if (window.SBT) SBT.setView("chat", { reemplazar: true });
+      nuevaConversacion({ id: o.id, scope: o.scope, titulo: o.titulo, ext: { campo: o.campo, ruta: o.ruta, cabecera: o.cabecera || "Conversación", vacio: o.vacio || "" } }, ya);
+      if (window.SBT) SBT.setView("chat", { reemplazar: ya });
     }
   }
   const LIMITES_CODEX = "Puede leer y cambiar ficheros; no puede hacer commits, usar internet ni preguntarte con botones.";
