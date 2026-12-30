@@ -103,15 +103,12 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await dormir(1500);
     out.pregunto = await p.locator(".vz-hoja").count();
 
-    // Contestar en el Feed: «Deshacer» no pisa el botón.
+    // Contestar en el Feed: nada flota sobre el botón (se deshace con el ↶ de arriba).
     await irAFeed();
     await p.locator(".cj-post .cj-op, .cj-post .cj-r").first().click();
-    await p.waitForSelector(".cj-feed-aviso:not([hidden])");
+    await p.waitForSelector(".cj-undo.cuenta:visible");
     await dormir(700);
-    out.avisoTapa = await p.evaluate(() => {
-      const a = document.querySelector(".cj-feed-aviso").getBoundingClientRect(), m = document.querySelector(".bb-mic").getBoundingClientRect();
-      return Math.max(0, Math.round(Math.min(a.bottom, m.bottom) - Math.max(a.top, m.top)));
-    });
+    out.barraAbajo = await p.locator(".cj-feed-aviso:visible").count();
     await foto("deshacer");
 
     // «Más»: sin «Objetivos», el interruptor bajo lo de cada día y su punto redondo.
