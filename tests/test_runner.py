@@ -2872,3 +2872,24 @@ def test_la_regla_de_la_rama_depende_de_si_hay_git_y_remoto(
     )
     puesta = argv[argv.index("--append-system-prompt") + 1]
     assert puesta.startswith(getattr(mod, regla))
+
+
+def test_dos_cartas_contestadas_antes_de_arrancar_van_una_detras_de_otra(
+    cfg: Config, store: Store, tmp_path: Path, argv_log: Path
+) -> None:
+    """Si las dos siguen al mismo turno, lo que enseñe la primera se pierde del Feed."""
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+
+    async def turnos() -> list[str]:
+        cero = await runner.start(sid, "hola")
+        await runner.wait(cero)
+        uno = await runner.start(sid, "Azul", responde_a="toolu_1")
+        dos = await runner.start(sid, "Verde", responde_a="toolu_2")
+        await runner.wait(uno)
+        await runner.wait(dos)
+        return [cero, uno, dos]
+
+    cero, uno, dos = asyncio.run(turnos())
+    tras = [(store.get("runs", r) or {})["data"].get("tras") for r in (uno, dos)]
+    assert tras == [cero, uno]
