@@ -35,6 +35,10 @@
   // Una web privada vive en este Scroll Builder: su dirección es la de donde se está mirando.
   const privada = (d) => !!d && d.tipo === "privada";
   const suya = (f) => `${location.origin}/w/${encodeURIComponent(f.id)}/`;
+  // Mirada desde este ordenador, su dirección no sirve en el móvil: se enseña y se copia la de fuera, si la hay.
+  const ESTE_EQUIPO = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
+  const paraCompartir = (f) => (ESTE_EQUIPO && f.fuera ? `${f.fuera}/w/${encodeURIComponent(f.id)}/` : suya(f));
+  const esPrivada = (f) => !!f.receta && privada(f.receta.destino);
   const APAGADO = "Con tu ordenador apagado no se abre.";
   const lugar = (d) => (d.tipo === "cloudflare" ? LUGAR.cloudflare : `${LUGAR[d.tipo]} · ${d.tipo === "servidor" ? d.servidor : d.ruta}`);
   const version = (f, id) => f.versiones.find((v) => v.id === id) || null;
@@ -75,28 +79,28 @@
   const abrir = (f, clase) => (url(f) ? h("a", { class: clase, href: url(f), target: "_blank", rel: "noopener noreferrer" }, "Abrir mi web ↗") : null);
   const detalle = (f) => enlace("Ver detalle", () => abrirDetalle(f));
   // Abre un chat del proyecto con el encargo escrito; lo envía la persona.
-  const arreglar = (f, motivo) => () => BandejaExt.borrador(`La publicación de mi web no sale: ${motivo} Arréglalo.`, f.id);
+  const arreglar = (f, motivo) => () => BandejaExt.borrador(esPrivada(f) ? `Mi web privada no se puede preparar: ${motivo} Arréglalo.` : `La publicación de mi web no sale: ${motivo} Arréglalo.`, f.id);
   const ARREGLAR = "Que lo arregle Claude";
   const logo = (d) => (d.tipo === "cloudflare" ? h("img", { class: "pub-logo", src: "/ext/publicar/cloudflare.svg", alt: "" }) : null);
 
-  async function copiar(f, donde) {
-    try { await navigator.clipboard.writeText(suya(f)); donde.textContent = "Enlace copiado"; }
-    catch (_) { donde.textContent = corta(suya(f)); }
-  }
   function copia(f) {
-    const b = h("button", { class: "btn", type: "button", onclick: () => copiar(f, b) }, "Copiar enlace");
+    const b = h("button", { class: "tlink pub-enlace pub-copiar", type: "button", onclick: async () => {
+      try { await navigator.clipboard.writeText(paraCompartir(f)); b.textContent = "Copiado"; }
+      catch (_) { b.textContent = "No se pudo"; } // el enlace está a la vista, al lado
+    } }, "Copiar");
     return b;
   }
 
-  function destino(f, nuevo) {
+  // `conCopia`: solo donde el enlace ya abre algo.
+  function destino(f, nuevo, conCopia) {
     const d = f.receta.destino;
-    if (privada(d)) return fila("Enlace", [`${corta(suya(f))}/`, nuevo ? h("b", {}, " (nuevo)") : null], "Solo se abre con tu sesión");
+    if (privada(d)) return fila("Enlace", [...`${corta(paraCompartir(f))}/`.split(/(?<=\/)/).flatMap((t) => [t, h("wbr")]), nuevo ? h("b", {}, " (nuevo)") : null], ESTE_EQUIPO && !f.fuera ? "Solo en este ordenador" : "Solo se abre si has entrado en tu Scroll Builder", conCopia ? copia(f) : null);
     return fila("A dónde", [corta(d.url), nuevo ? h("b", {}, " (nuevo)") : null], [logo(d), lugar(d)]);
   }
   function sale(f, c) {
     const v = f.vista, nuevos = new Set(c ? c.tipos : []);
     const tipos = v.tipos.flatMap((t, i) => [i ? ", " : "", nuevos.has(t) ? h("b", {}, `${tipo(t)} (nuevo)`) : tipo(t)]);
-    return fila("Qué sale", [`La carpeta «${f.receta.carpeta}»`, c && c.que.includes("carpeta") ? h("b", {}, " (nueva)") : null],
+    return fila(esPrivada(f) ? "Qué lleva" : "Qué sale", [`La carpeta «${f.receta.carpeta}»`, c && c.que.includes("carpeta") ? h("b", {}, " (nueva)") : null],
       [`${v.ficheros === 1 ? "1 fichero" : `${v.ficheros} ficheros`} · ${peso(v.bytes)} · `, ...tipos]);
   }
   function hallazgos(f, c) {
@@ -157,6 +161,8 @@
     sin: (f) => [...titulo("Sin preparar", "Todavía no sé qué carpeta es tu web ni dónde va."),
       pie(pri("Que la prepare Claude", () => BandejaExt.borrador("Prepara la publicación de mi web con publicar_web.", f.id)))],
     publicando: (f) => {
+      // Una privada solo guarda una copia: ni sube nada ni tarda.
+      if (esPrivada(f)) return titulo("Preparando tu web…", "Guardando una copia en tu ordenador");
       const va = Math.max(0, PASOS.findIndex(([id]) => id === f.fase));
       return [...titulo("Publicando…", "Puede tardar unos minutos. Puedes salir: sigue solo."),
         h("div", { class: "pub-caja", role: "status" }, ...PASOS.map(([id, texto], i) => h("div", { class: `pub-f${i === va ? " va" : ""}`, "data-paso": id },
@@ -164,13 +170,13 @@
     },
     bloqueo: (f) => {
       const motivos = f.vista ? f.vista.bloqueos : [f.fallo];
-      return [...titulo("No se puede publicar", `No ha salido nada. ${sigue(f)}`.trim(), "r"), caja(...motivos.slice(0, 8).map((m) => fila("", m))),
+      return [...titulo(esPrivada(f) ? "No se ha podido preparar" : "No se puede publicar", `No ha salido nada. ${sigue(f)}`.trim(), "r"), caja(...motivos.slice(0, 8).map((m) => fila("", m))),
         motivos.length > 8 ? h("p", { class: "pub-sub" }, `Y ${motivos.length - 8} más.`) : null,
         pie(pri(ARREGLAR, arreglar(f, `${motivos.slice(0, 5).join("; ")}.`)), abajo(f, detalle(f)))];
     },
     nada: (f) => {
       const falta = `La carpeta «${f.receta.carpeta}» no existe o está vacía.`;
-      return [...titulo("No hay nada que publicar", `${falta} ${sigue(f)}`.trim(), "r"), pie(pri(ARREGLAR, arreglar(f, falta)), abajo(f, null))];
+      return [...titulo(esPrivada(f) ? "Tu web no tiene nada dentro" : "No hay nada que publicar", `${falta} ${sigue(f)}`.trim(), "r"), pie(pri(ARREGLAR, arreglar(f, falta)), abajo(f, null))];
     },
     clave: (f) => {
       const campo = h("input", { class: "pub-campo", type: "password", autocomplete: "off", placeholder: "Pegar la clave", "aria-label": "Clave de Cloudflare" });
@@ -192,21 +198,24 @@
     cambio: (f) => mirar(f, titulo("Míralo otra vez", `${queCambio(f.cambio)} ${sigue(f)}`.trim()), f.cambio),
     datos: (f) => [...titulo("Antes de publicar", "Parecen datos personales y se verán en tu web."), hallazgos(f, f.cambio),
       pie(limite(f), pri("Aprobar y publicar", () => aprobarYPublicar(f)), enlace("Atrás", () => { S.datos = false; pintar(); }))],
-    dudoso: (f) => [...titulo("Sin comprobar", f.fallo || `Se ha enviado, pero ${corta(url(f))} aún no enseña la versión nueva.`, "q"),
-      pie(pri("Publicar otra vez", () => publicar(f)), f.anterior ? boton(volverA(version(f, f.anterior).at), () => volver(f, f.anterior)) : null, abajo(f, null))],
-    nosalio: (f) => [...titulo("No ha salido", `Tu web sigue con la versión de antes: ${cuando(version(f, f.actual).at)}.`, "r"), caja(fila("", f.fallo)),
+    dudoso: (f) => [...titulo("Sin comprobar", f.fallo || (esPrivada(f) ? "La copia se quedó a medias." : `Se ha enviado, pero ${corta(url(f))} aún no enseña la versión nueva.`), "q"),
+      pie(pri(esPrivada(f) ? "Poner los cambios" : "Publicar otra vez", () => publicar(f)), f.anterior ? boton(volverA(version(f, f.anterior).at), () => volver(f, f.anterior)) : null, abajo(f, null))],
+    nosalio: (f) => [...titulo(esPrivada(f) ? "No se ha podido preparar" : "No ha salido", `Tu web sigue con la versión de antes: ${cuando(version(f, f.actual).at)}.`, "r"), caja(fila("", f.fallo)),
       pie(pri("Probar otra vez", () => publicar(f)), abrir(f, "btn"), dos(enlace(ARREGLAR, arreglar(f, f.fallo)), detalle(f)))],
     vuelta: (f) => {
-      const ultima = f.versiones[f.versiones.length - 1];
-      return [...titulo("Publicado", `${cuando(version(f, f.actual).at)} · la última está guardada`, ""), caja(destino(f)),
-        pie(privada(f.receta.destino) ? limite(f) : null, abrir(f, "btn pri"), privada(f.receta.destino) ? copia(f) : null, ultima.puedeVolver ? boton("Volver a la última", () => volver(f, ultima.id)) : null, boton("Publicar los cambios", () => publicar(f)), detalle(f))];
+      const ultima = f.versiones[f.versiones.length - 1], p = esPrivada(f);
+      return [...titulo(p ? "Tu web privada" : "Publicado", `${cuando(version(f, f.actual).at)} · la última está guardada`, ""), caja(destino(f, false, true)),
+        pie(p ? limite(f) : null, abrir(f, "btn pri"), ultima.puedeVolver ? boton("Volver a la última", () => volver(f, ultima.id)) : null, boton(p ? "Poner los cambios" : "Publicar los cambios", () => publicar(f)), detalle(f))];
     },
-    publicado: (f) => [...titulo("Publicado", `${cuando(version(f, f.actual).at)} · ${privada(f.receta.destino) ? "solo para ti" : corta(url(f))}`, ""), caja(destino(f), sale(f)),
-      pie(privada(f.receta.destino) ? limite(f) : null, abrir(f, "btn pri"), privada(f.receta.destino) ? copia(f) : null, boton("Publicar los cambios", () => publicar(f)), f.anterior ? boton(volverA(version(f, f.anterior).at), () => volver(f, f.anterior)) : null, detalle(f))],
-    fallo: (f) => [...titulo("No se ha publicado", "No ha salido nada.", "r"), caja(fila("", f.fallo)),
+    publicado: (f) => {
+      const p = esPrivada(f);
+      return [...titulo(p ? "Tu web privada" : "Publicado", `${cuando(version(f, f.actual).at)} · ${p ? "solo para ti" : corta(url(f))}`, ""), caja(destino(f, false, true), sale(f)),
+        pie(p ? limite(f) : null, abrir(f, "btn pri"), boton(p ? "Poner los cambios" : "Publicar los cambios", () => publicar(f)), f.anterior ? boton(volverA(version(f, f.anterior).at), () => volver(f, f.anterior)) : null, detalle(f))];
+    },
+    fallo: (f) => [...titulo(esPrivada(f) ? "No se ha podido preparar" : "No se ha publicado", "No ha salido nada.", "r"), caja(fila("", f.fallo)),
       pie(pri("Probar otra vez", () => publicar(f)), dos(enlace(ARREGLAR, arreglar(f, f.fallo)), f.receta.destino.tipo === "cloudflare" ? enlace("Cambiar la clave", cambiarClave) : detalle(f)))],
     listo: (f) => (privada(f.receta.destino)
-      ? [...titulo("Listo para publicar", `Solo la verás tú. ${f.actual ? sigue(f) : ""}`.trim()), caja(destino(f), sale(f)), pie(limite(f), pri("Publicar", () => publicar(f)), abajo(f, enlace("Ahora no", ahoraNo)))]
+      ? [...titulo("Tu web privada", `Solo la verás tú. ${f.actual ? sigue(f) : ""}`.trim()), caja(destino(f), sale(f)), pie(limite(f), pri("Crear mi enlace", () => publicar(f)), abajo(f, enlace("Ahora no", ahoraNo)))]
       : [...titulo("Listo para publicar", `Aprobada. Sale a ${corta(f.receta.destino.url)}.`), caja(destino(f), sale(f)), pie(pri("Publicar", () => publicar(f)), detalle(f))]),
   };
 
@@ -214,10 +223,10 @@
 
   function abrirDetalle(f) {
     const versiones = [...f.versiones].reverse().map((v) => fila("", cuando(v.at), "",
-      v.id === f.actual ? h("span", { class: "pub-d" }, f.publicada ? "Publicada" : "Sin comprobar") : v.puedeVolver ? enlace("Volver a esta", () => volver(f, v.id)) : null));
+      v.id === f.actual ? h("span", { class: "pub-d" }, f.publicada ? (privada(v.destino) ? "En uso" : "Publicada") : "Sin comprobar") : v.puedeVolver ? enlace("Volver a esta", () => volver(f, v.id)) : null));
     poner(hoja, h("div", { class: "pub-hoja-d" },
       h("header", {}, h("h2", {}, "Detalle"), h("button", { class: "btn pub-x", type: "button", "aria-label": "Cerrar", onclick: () => hoja.close() }, "✕")),
-      caja(destino(f), f.vista ? sale(f) : null, f.receta.destino.tipo === "cloudflare" ? fila("Clave", f.clave || "Sin clave", "", enlace("Cambiar", cambiarClave)) : null),
+      caja(destino(f, false, !!(url(f) && esPrivada(f))), f.vista ? sale(f) : null, f.receta.destino.tipo === "cloudflare" ? fila("Clave", f.clave || "Sin clave", "", enlace("Cambiar", cambiarClave)) : null),
       versiones.length ? h("p", { class: "pub-sub" }, "Versiones") : null, versiones.length ? caja(...versiones) : null,
       versiones.length > 1 && !f.versiones.some((v) => v.puedeVolver) ? h("p", { class: "pub-sub" }, "Para volver atrás, aprueba primero.") : null,
       f.aprobada && !privada(f.receta.destino) ? caja(fila("", "Retirar la aprobación", "Volverá a preguntarte.", enlace("Retirar", () => { hoja.close(); hacer("retirar", () => mandar(f, "retirar")); }))) : null,
@@ -229,8 +238,9 @@
   // --- la lista -----------------------------------------------------------------------------------------
 
   const ESTADO = { publicada: ["", "Publicada"], aprobar: ["q", "Falta tu sí"], lista: ["q", "Lista para publicar"], publicando: ["q", "Publicando…"], dudoso: ["q", "Sin comprobar"], fallo: ["r", "No ha salido"], sin: [null, "Sin preparar"] };
+  const ESTADO_PRIVADA = { publicada: ["", "Privada"], lista: ["q", "Falta crear el enlace"], publicando: ["q", "Preparando tu web…"], fallo: ["r", "No se ha podido preparar"] };
   function filaDe(p) {
-    const [punto, texto] = ESTADO[p.estado], l = BandejaExt.logoScope(p.id);
+    const [punto, texto] = (p.privada && ESTADO_PRIVADA[p.estado]) || ESTADO[p.estado], l = BandejaExt.logoScope(p.id);
     return h("button", { class: "pub-f pub-ir", type: "button", "data-web": p.id, onclick: () => elegir(p.id) },
       l ? h("img", { class: "pub-logo g", src: l, alt: "" }) : null,
       h("span", { class: "pub-v" }, p.nombre, h("small", {}, punto === null ? null : h("i", { class: `pub-p ${punto}`, "aria-hidden": "true" }), p.estado === "publicada" && p.at ? `${texto} · ${cuando(p.at)}` : texto)),

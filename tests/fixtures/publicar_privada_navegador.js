@@ -12,7 +12,51 @@ const { chromium } = require(playwright);
   await sin.waitForSelector(".marco-aviso");
   res.sinSesion = await sin.innerText("body");
   res.sinMarco = await sin.locator("iframe").count();
+  // Entrar desde una página de dentro acaba en esa página.
+  await sin.goto(`${url}/w/web/blog/`);
+  await sin.click(".marco-aviso a");
+  await sin.waitForFunction(() => location.pathname === "/" && document.readyState === "complete"); // el botón de entrar ya escucha
+  await sin.fill('input[name="usuario"]', "ana");
+  await sin.fill('input[name="password"]', "una-contraseña-larga");
+  await sin.press('input[name="password"]', "Enter");
+  await sin.waitForFunction(() => location.pathname === "/w/web/blog/" && document.readyState === "complete");
+  await sin.frameLocator("#marco iframe").locator("p").waitFor();
+  res.vuelveA = new URL(sin.url()).pathname;
+  // Una dirección de fuera no se sigue.
+  res.noSigue = [];
+  for (const v of ["https://evil.invalid/x", "//evil.invalid/w/x/", "/\\evil.invalid/w/x/", "/w/web/../../api/yo", "javascript:alert(1)"]) {
+    await sin.goto(`${url}/?volver=${encodeURIComponent(v)}`);
+    await sin.waitForSelector("html[data-sb-listo]");
+    res.noSigue.push(new URL(sin.url()).host === new URL(url).host && new URL(sin.url()).pathname === "/");
+  }
+  // «Reintentar» vuelve a pedir la página.
+  let cortado = true, pedidasEstado = 0;
+  await sin.route("**/w/web/_estado", (r) => { pedidasEstado++; return cortado ? r.abort() : r.continue(); });
+  await sin.goto(`${url}/w/web/`);
+  await sin.waitForSelector(".marco-aviso button");
+  res.sinRed = await sin.innerText("body");
+  cortado = false;
+  await sin.click(".marco-aviso button");
+  await sin.frameLocator("#marco iframe").locator("h1").waitFor();
+  res.reintentos = pedidasEstado;
+  // La página que falta tiene salida.
+  await sin.goto(`${url}/w/web/no-esta`);
+  await sin.waitForSelector(".marco-aviso button");
+  res.falta = await sin.innerText(".marco-aviso");
+  await sin.click(".marco-aviso button");
+  await sin.frameLocator("#marco iframe").locator("h1").waitFor();
+  res.trasFalta = new URL(sin.url()).pathname;
+  res.barraSinInstalar = await sin.locator(".marco-barra").count();
+  // Instalada como app: hay por dónde volver.
+  await sin.addInitScript(() => Object.defineProperty(navigator, "standalone", { get: () => true }));
+  await sin.goto(`${url}/w/web/`);
+  await sin.frameLocator("#marco iframe").locator("h1").waitFor();
+  await sin.screenshot({ path: `${carpeta}/web-privada-instalada-390.png` });
+  await sin.click(".marco-barra a");
+  await sin.waitForFunction(() => location.pathname === "/");
+  res.volvioALaApp = true;
   await sin.close();
+  await ctx.clearCookies();
 
   const pg = await ctx.newPage();
   await pg.goto(url);

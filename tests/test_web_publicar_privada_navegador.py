@@ -43,6 +43,10 @@ def test_web_privada(tmp_path: Path) -> None:
     with servidor(tmp_path, store, registro=Registro([extension(cfg)]), cfg=cfg) as url:
         res = guion("publicar_privada_navegador.js", url, carpeta_capturas(tmp_path), timeout=90)
     assert "Entra para verla" in res["sinSesion"] and res["sinMarco"] == 0
+    assert res["vuelveA"] == "/w/web/blog/" and res["noSigue"] == [True] * 5
+    assert "no contesta" in res["sinRed"] and res["reintentos"] == 2
+    assert "Ir al inicio de tu web" in res["falta"] and res["trasFalta"] == "/w/web/"
+    assert res["barraSinInstalar"] == 0 and res["volvioALaApp"]
     assert res["color"] == "rgb(0, 128, 0)" and res["script"] == "si"
     assert res["titulo"] == "Mi taller"
     assert res["direccion"] == "/w/web/blog/" and res["atras"] == "/w/web/"

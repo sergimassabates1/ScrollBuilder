@@ -116,6 +116,7 @@ def test_se_publica_sin_aprobar_se_abre_solo_con_sesion_y_no_sale_nada(
     assert p.lista()[0]["estado"] == "lista" and p.web_privada("web") is None
     carta = p.pendientes(None, p.reloj())
     assert len(carta) == 1 and carta[0]["url"] == ""
+    assert carta[0]["titulo"] == "Tu web privada está lista" and p.lista()[0]["privada"]
     f = p.publicar("web")
     assert f["publicada"] and f["aprobada"] and not p.pendientes(None, p.reloj())
 
@@ -133,7 +134,9 @@ def test_se_publica_sin_aprobar_se_abre_solo_con_sesion_y_no_sale_nada(
     assert csp.startswith("sandbox allow-scripts;") and "allow-same-origin" not in csp
     assert "connect-src 'none'" in csp and "http" not in csp  # nada de fuera
     assert r.headers["cache-control"] == "private, no-store"
-    assert c.get("/w/web/_pagina?f=no-esta").status_code == 404
+    falta = c.get("/w/web/_pagina?f=no-esta")
+    assert falta.status_code == 404 and '{sb:"falta"}' in falta.text
+    assert "allow-same-origin" not in falta.headers["content-security-policy"]
     assert c.get("/w/otro/_estado").status_code == 404
 
 

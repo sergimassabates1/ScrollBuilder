@@ -2239,6 +2239,10 @@ def crear_app(
         registro=registro_,
     )
     nucleo.extra["voz"] = voz  # las extensiones (Reunión) piden el Whisper al mismo gestor
+    # «Publicar»: el enlace de una web privada que sirve desde otro aparato.
+    nucleo.extra["direccion_publica"] = lambda: cuentas_web.direccion_publica(
+        acceso_.host_movil(), base_hosts
+    )
 
     def _version_valida(ruta: str, v: str) -> bool:
         """`/static/x?v=…` vale si `v` es la huella actual del fichero (la de `index.html`);

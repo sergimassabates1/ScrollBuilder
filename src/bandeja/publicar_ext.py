@@ -54,17 +54,22 @@ MARCO = """<!doctype html>
 """
 
 
-def _aviso(texto: str, estado: int) -> Response:
-    """Lo que se ve dentro del marco cuando no hay página."""
+def _aviso(cual: str, texto: str, estado: int) -> Response:
+    """Cuando no hay página: avisa a nuestro marco, que pone su aviso con salida. El texto es por
+    si se abre suelta."""
     return HTMLResponse(
         f'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-        f'<p style="font:16px/1.5 system-ui;margin:24px">{texto}</p>',
+        f'<p style="font:16px/1.5 system-ui;margin:24px">{texto}</p>'
+        f'<script>parent.postMessage({{sb:"{cual}"}},"*")</script>',
         estado,
         headers={**publicar_privada.CABECERAS, "Content-Security-Policy": CSP_AVISO},
     )
 
 
-CSP_AVISO = "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+CSP_AVISO = (
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+    "style-src 'unsafe-inline'; frame-ancestors 'self'"
+)
 
 
 def _privadas(n: Nucleo, p: publicar.Publicaciones) -> list[BaseRoute]:
@@ -92,11 +97,12 @@ def _privadas(n: Nucleo, p: publicar.Publicaciones) -> list[BaseRoute]:
         ruta = unquote(request.query_params.get("f", ""))
         cual = publicar_privada.pagina_de(copia, ruta) if copia else None
         if copia is None or cual is None:
-            return _aviso(i18n.t("Esta página no está en tu web."), 404)
+            return _aviso("falta", i18n.t("Esta página no está en tu web."), 404)
         try:
             html = await asyncio.to_thread(publicar_privada.montar, copia, cual)
         except publicar_privada.Demasiado:
             return _aviso(
+                "pesa",
                 i18n.t("Esta página pesa demasiado para abrirla aquí (más de {0} MB).").format(
                     publicar_privada.TOPE // 1024 // 1024
                 ),
@@ -146,7 +152,12 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     @protegido(False)
     async def ver(request: Request) -> Response:
         pid = request.path_params["id"]
-        return JSONResponse(await _hacer(p.estado, pid))
+        fila = await _hacer(p.estado, pid)
+        # Por dónde se abre desde otro aparato: el enlace de una privada mirada en este equipo.
+        fuera = n.extra.get("direccion_publica")
+        if fuera and fila["receta"] and publicar.es_privada(fila["receta"]["destino"]):
+            fila["fuera"] = await asyncio.to_thread(fuera)
+        return JSONResponse(fila)
 
     def _volver(pid: str, cuerpo: dict[str, Any]) -> dict[str, Any]:
         version = cuerpo.get("version")

@@ -408,7 +408,13 @@ class Publicaciones:
         """Una publicación por proyecto a la vez; un segundo toque no espera: se le dice."""
         candado = self._candados[pid]
         if not candado.acquire(blocking=False):
-            raise ErrorPublicar(i18n.t("Ya se está publicando."), "a_la_vez")
+            privada = es_privada((self._doc(pid).get("receta") or {}).get("destino"))
+            motivo = (
+                i18n.t("Tu web ya se está preparando.")
+                if privada
+                else i18n.t("Ya se está publicando.")
+            )
+            raise ErrorPublicar(motivo, "a_la_vez")
         try:
             yield
         except (ErrorPublicar, OSError) as exc:
@@ -534,8 +540,15 @@ class Publicaciones:
         filas = []
         for pid, scope in self.cfg.scopes.items():
             doc = self._doc(pid)
-            fila = {"id": pid, "nombre": scope.name, "estado": self._corto(pid, doc)}
-            filas.append({**fila, "at": (doc.get("actual") or "")[:15] or None})
+            filas.append(
+                {
+                    "id": pid,
+                    "nombre": scope.name,
+                    "estado": self._corto(pid, doc),
+                    "privada": es_privada((doc.get("receta") or {}).get("destino")),
+                    "at": (doc.get("actual") or "")[:15] or None,
+                }
+            )
         return filas
 
     def pendientes(self, scope: str | None, ahora: datetime) -> list[dict[str, Any]]:
@@ -559,7 +572,9 @@ class Publicaciones:
                     "key": key,
                     "id": pid,
                     "scope": pid,
-                    "titulo": i18n.t("¿Publico tu web?"),
+                    "titulo": i18n.t("Tu web privada está lista")
+                    if privada
+                    else i18n.t("¿Publico tu web?"),
                     "url": "" if privada else doc["receta"]["destino"]["url"],
                     "since": doc.get("preparada") or "",
                 }

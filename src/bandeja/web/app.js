@@ -537,6 +537,29 @@
     cerrarFuente();
   }
 
+  // Una web privada que pidió entrar (`privada.js`) llega con `?volver=`: con la sesión abierta se vuelve a ella. Se guarda
+  // porque entrar con la cuenta sale de esta página. Solo rutas propias bajo `/w/`: nunca una dirección de fuera.
+  const VOLVER = "sb-volver";
+  const rutaDeWeb = (v) => {
+    try {
+      const u = new URL(v, location.origin);
+      return u.origin === location.origin && /^\/w\/[^/]+\//.test(u.pathname) ? u.pathname + u.search + u.hash : "";
+    } catch (_) { return ""; }
+  };
+  let pedidaAlLlegar = "";
+  try { pedidaAlLlegar = rutaDeWeb(new URLSearchParams(location.search).get("volver") || ""); } catch (_) { /* sin URL: nada */ }
+  if (pedidaAlLlegar) try { sessionStorage.setItem(VOLVER, JSON.stringify([pedidaAlLlegar, Date.now()])); } catch (_) { /* nada */ }
+  function volverAWeb() {
+    let ruta = pedidaAlLlegar;
+    try {
+      const [guardada, cuando] = JSON.parse(sessionStorage.getItem(VOLVER) || "[]");
+      sessionStorage.removeItem(VOLVER);
+      if (!ruta && Date.now() - cuando < 10 * 60000) ruta = rutaDeWeb(guardada);
+    } catch (_) { /* nada */ }
+    if (ruta) location.replace(ruta);
+    return !!ruta;
+  }
+
   // Entrar mientras el primer `/api/yo` sigue en camino: se le espera, o su 401 cerraría lo recién abierto.
   let entrada = null, reintento = 0;
   const fallaEntrada = (texto) => {
@@ -587,6 +610,7 @@
       if (turno !== turnoSesion) return; // ya se entró con otra
       fallaEntrada("");
       S.csrf = yo.csrf;
+      if (volverAWeb()) return;
       comprobarVersion(yo, true);
       pintarSinArrancar(yo.sinArrancar);
       S.modelos = Array.isArray(yo.modelos) ? yo.modelos.map(String) : [];

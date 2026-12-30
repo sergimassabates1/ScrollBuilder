@@ -48,7 +48,7 @@ def _resumen(f: dict[str, Any]) -> str:
     lineas = [i18n.t("{0}: receta {1}").format(f["nombre"], f["receta"])]
     privada = publicar.es_privada(f["receta"]["destino"])
     lineas.append(
-        i18n.t("Privada: la persona la publica en la app y se abre en /w/{0}/.").format(f["id"])
+        i18n.t("Privada: la persona crea su enlace en la app y se abre en /w/{0}/.").format(f["id"])
         if privada
         else i18n.t("Aprobada: la persona puede publicar en la app.")
         if f["aprobada"]

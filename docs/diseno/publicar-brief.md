@@ -96,11 +96,17 @@ El 409 de un `POST` se resuelve pidiendo `GET` y aplicando la tabla.
   aprobado» y se confunde con esta pantalla: renombrarlo a «Subir cambios solo».
 
 ## Web privada (SB-870)
+**Revisión del 30-12: iterar. Los 8 cambios de `publicar-privada-revision.md` están aplicados** (SB-870-PULIDO).
+
 Destino `privada`: no sale del equipo; se abre en `/w/<proyecto>/` de su Scroll Builder, solo con su sesión. No pide el sí
 previo (solo la ve ella): los estados son `sin`, `listo`, `publicando`, `publicado`, `vuelta`, `fallo` y `bloqueo`.
-- «A dónde» pasa a ser «Enlace»: la dirección desde la que se está mirando + `/w/<proyecto>/`, y «Solo se abre con tu sesión».
+En ellos no se dice «publicar»: «Tu web privada», «Crear mi enlace», «Preparando tu web…», «Poner los cambios».
+- «A dónde» pasa a ser «Enlace»: `/w/<proyecto>/` con la dirección desde la que se mira; desde este equipo, con la de
+  fuera si la hay y, si no, «Solo en este ordenador». «Copiar» va en la misma fila cuando el enlace ya abre.
 - En lugar de `limite`: «Con tu ordenador apagado no se abre.»
-- `publicado`: subtítulo «… · solo para ti», «Abrir mi web», «Copiar enlace», «Publicar los cambios». Sin «Retirar la aprobación».
+- `publicado`: subtítulo «… · solo para ti», «Abrir mi web», «Poner los cambios». Sin «Retirar la aprobación».
+- El marco (`privada.js`): sin sesión, entrar vuelve a la página pedida (`/?volver=`, solo rutas `/w/`); sin conexión,
+  «Reintentar»; la página que falta o pesa demasiado, con salida; instalada como app, barra «‹ Scroll Builder».
 - «Hacer pública» no se enseña: aún no hay dónde.
 - Un enlace de fuera dentro de la web no se abre solo: el marco enseña la dirección con «Abrir» y «Cancelar».
 
