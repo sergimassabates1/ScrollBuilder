@@ -395,7 +395,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post>*{flex:none} /* solo encoge el medio */
 .cj-post.abierto,.cj-post.suelto,.cj-post.entero{max-height:none}
 /* con los objetivos desplegados o comentados, el post crece: si no, sus opciones quedaban debajo del siguiente */
-.cj-post:has(.pz-metas.abierta,.pz-meta-d:not([hidden]),.pz-notas-pie:not([hidden])){max-height:none}
+.cj-post:has(.pz-metas.abierta,.pz-linea[aria-expanded="true"],.pz-meta-d:not([hidden]),.pz-notas-pie:not([hidden])){max-height:none}
 .cj-post.midiendo{content-visibility:visible}
 .cj-post:has(.cj-hoja){content-visibility:visible} /* la hoja es fija a la pantalla: sin contención no se recorta ni cambia de referencia */
 .cj-feed-lista>.cj-post:nth-child(1 of :not(.sale)){border-top:0;padding-top:var(--e2)}

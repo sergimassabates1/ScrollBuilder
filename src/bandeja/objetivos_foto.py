@@ -1,5 +1,6 @@
-"""La foto de los objetivos que acompaña a una pregunta sobre ellos: cómo queda la semana de cada
-proyecto en marcha y qué cambió en los últimos 7 días, en titulares.
+"""La foto de los objetivos que acompaña a una pregunta sobre ellos: lo que le queda a cada proyecto
+en marcha y qué cambió en los últimos 7 días, en titulares. Lo cumplido no sale ahí: tiene su propia
+carta en el Feed, una por proyecto (`cumplidos`), que se quita al darla por vista.
 
 Quien pregunta la pide con `objetivos: true` (`preguntas.py`). Se calcula al leer la Bandeja, del
 tablero y sin modelo: enseña lo que hay ahora, no lo que había al preguntar.
@@ -7,19 +8,21 @@ tablero y sin modelo: enseña lo que hay ahora, no lo que había al preguntar.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Mapping
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from bandeja import i18n
 from bandeja import objetivos_modelo as modelo
+from bandeja.bandeja import MAZO
 from bandeja.objetivos_arbol import Arbol
-from bandeja.objetivos_vista import DIAS_CAMBIOS, en_foco
+from bandeja.objetivos_vista import DIAS_CAMBIOS, en_foco, terminada
 from bandeja.store import Store
 from bandeja.tareas import estado as estado_tarea
 
-PROYECTOS_MAX = 6
+PROYECTOS_MAX = 12
 METAS_MAX = 20
 TAREAS_MAX = 3  # las abiertas que se nombran en el detalle de un objetivo
 NIVELES = ("semana", "mes")  # sin objetivos de semana, un proyecto enseña los del mes
@@ -41,8 +44,6 @@ def _cambio(g: dict[str, Any], desde: str) -> str | None:
         if isinstance(e, dict) and str(e.get("at") or "") >= desde
     ]
     a = {m[1] for t in textos for m in _ESTADO.finditer(t)}
-    if estado == "logrado":
-        return "logrado" if "logrado" in a else None
     if estado != "activo":
         return "fuera" if a & {"abandonado", "sustituido"} else None
     if "activo" in a or any(t.startswith(i18n.prefijos(_CREADO)) for t in textos):
@@ -79,29 +80,104 @@ def _detalle(a: Arbol, i: str) -> dict[str, Any]:
     return {k: v for k, v in datos.items() if v}
 
 
+def _con_kpi(a: Arbol, i: str) -> bool:
+    kpi = a.progreso(i).kpi
+    return bool(kpi and isinstance(kpi.get("target"), int | float) and kpi["target"])
+
+
+def cumplido(a: Arbol, i: str) -> bool:
+    """Logrado, o activo y al 100 %: su cifra si la tiene; si no, todas sus tareas hechas."""
+    estado = modelo.estado(a.goals[i])
+    if estado != "activo":
+        return estado == "logrado"
+    pr = a.progreso(i)
+    return pr.cumplido if _con_kpi(a, i) else pr.total > 0 and pr.hechas == pr.total
+
+
+def _cuando(a: Arbol, i: str) -> str:
+    """Desde cuándo está cumplido: cuando se dio por logrado o se cerró su última tarea."""
+    log = [e for e in a.goals[i].get("log") or [] if isinstance(e, dict)]
+    if modelo.estado(a.goals[i]) == "logrado":
+        dichos = [e for e in log if "logrado" in _ESTADO.findall(str(e.get("cambio") or ""))]
+        return max((str(e.get("at") or "") for e in dichos), default="")
+    ids = {i, *a.descendientes(i)}
+    fines = [f for t in a.tasks.values() if t.get("goal") in ids and (f := terminada(t))]
+    return max(fines).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if fines else ""
+
+
+def cumplidos(store: Store, scope: str | None, ahora: datetime) -> list[dict[str, Any]]:
+    """Una carta por proyecto con sus objetivos cumplidos que la persona aún no ha visto. Un logrado
+    de hace más de una semana ya no es noticia; uno activo al 100 % sale hasta que se ve."""
+    goals = {d["id"]: d["data"] for d in store.list("goals")}
+    tasks = {d["id"]: {"id": d["id"], **d["data"]} for d in store.list("tasks")}
+    vistos = {d["id"] for d in store.list(MAZO) if d["data"].get("estado") == "descartada"}
+    desde = (ahora - timedelta(days=DIAS_CAMBIOS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = []
+    for sid in sorted({str(g["scope"]) for g in goals.values() if g.get("scope")}):
+        if scope and sid != scope:
+            continue
+        a = Arbol(goals, tasks, sid)
+        suyos = [
+            (cuando, i)
+            for i in a.goals
+            if f"l:{i}" not in vistos
+            and cumplido(a, i)
+            and ((cuando := _cuando(a, i)) >= desde or modelo.estado(a.goals[i]) == "activo")
+        ]
+        if not suyos:
+            continue
+        suyos.sort(reverse=True)
+        ids = [i for _, i in suyos]
+        huella = hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()[:12]
+        metas = [{**_meta(a, i, None, ""), "estado": "logrado"} for i in ids]
+        out.append(
+            {
+                "key": f"l:{sid}:{huella}",  # con otro cumplido más, es otra carta
+                "id": f"{sid}:{huella}",
+                "tipo": "cumplido",
+                "scope": sid,
+                "title": metas[0]["titulo"]
+                if len(metas) == 1
+                else i18n.t("{0} objetivos cumplidos").format(len(metas)),
+                "since": suyos[0][0],
+                "version": 0,
+                "metas": metas,
+                "vistos": [f"l:{i}" for i in ids],  # lo que se apunta al darla por vista
+            }
+        )
+    return out
+
+
+def _meta(a: Arbol, i: str, cambio: str | None, hoy: str) -> dict[str, Any]:
+    g = a.goals[i]
+    estado = modelo.estado(g)
+    pr = a.progreso(i)
+    due = g.get("due") if isinstance(g.get("due"), str) else None
+    return {
+        "id": i,
+        "titulo": str(g.get("short") or g.get("title") or i),
+        "estado": estado if estado in (*modelo.VIVOS, "logrado") else "fuera",
+        "hechas": pr.hechas,
+        "total": pr.total,
+        **({"pct": pr.pct} if _con_kpi(a, i) else {}),  # con cifra propia, manda ella
+        "due": due,
+        "vencido": estado == "activo" and bool(due) and str(due)[:10] < hoy,
+        "cambio": cambio,
+        "detalle": _detalle(a, i),
+    }
+
+
 def _metas(a: Arbol, nivel: str, desde: str, hoy: str) -> list[dict[str, Any]]:
     out = []
     for i in sorted(a.goals, key=lambda i: (a.efectivo(i), i)):
         g = a.goals[i]
         estado = modelo.estado(g)
         cambio = _cambio(g, desde)
-        if modelo.horizonte(g) != nivel or (estado not in modelo.VIVOS and cambio is None):
+        if modelo.horizonte(g) != nivel or cumplido(a, i):
             continue
-        pr = a.progreso(i)
-        due = g.get("due") if isinstance(g.get("due"), str) else None
-        out.append(
-            {
-                "id": i,
-                "titulo": str(g.get("short") or g.get("title") or i),
-                "estado": estado if estado in (*modelo.VIVOS, "logrado") else "fuera",
-                "hechas": pr.hechas,
-                "total": pr.total,
-                "due": due,
-                "vencido": estado == "activo" and bool(due) and str(due)[:10] < hoy,
-                "cambio": cambio,
-                "detalle": _detalle(a, i),
-            }
-        )
+        if estado not in modelo.VIVOS and cambio is None:
+            continue
+        out.append(_meta(a, i, cambio, hoy))
     return out[:METAS_MAX]
 
 
