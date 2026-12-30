@@ -32,7 +32,7 @@ They come with new installs. If you had it from before, add to `extensiones` in
   first line of what its delivery says, how many things are waiting for your answer and their titles, and the
   goals with their progress and whether they are open or achieved. Tokens and your conversations are not included.
   “Ask in a chat” also sends the whole report to that conversation.
-- **Paused:** with “Pause everything”, the full shutdown or the project paused, the automatic ones wait.
+- **Paused:** with the Automode off (soft or full) or the project paused, the automatic ones wait.
   On resuming, at most one of each kind comes out, the one for the last finished period: never the late ones.
   “Run one now” does work while paused, because you ask for it. The view says how many tokens the last one spent.
 - **Asking:** “Ask in a chat” opens a conversation about that report; Claude receives it with

@@ -1,4 +1,4 @@
-"""Ajustes → «Pausa y foco» en un navegador real. Playwright para Node; sin él, se salta."""
+"""«En directo» → la fila del proyecto: pausa, reanudar y veto, en un navegador real. Playwright para Node; sin él, se salta."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,7 +12,7 @@ from bandeja.store import Store
 pytestmark = requiere_playwright
 
 
-def test_en_ajustes_se_pausa_un_proyecto_y_se_pone_y_quita_un_veto(tmp_path: Path) -> None:
+def test_en_directo_se_pausa_un_proyecto_y_se_pone_y_quita_un_veto(tmp_path: Path) -> None:
     store = Store(tmp_path / "t.db")
     cfg = config(tmp_path)
     store.set("scopes", "demo", {"name": "Demo"}, None)
@@ -24,7 +24,7 @@ def test_en_ajustes_se_pausa_un_proyecto_y_se_pone_y_quita_un_veto(tmp_path: Pat
             "pausa_foco_navegador.js", url, carpeta_capturas(tmp_path), timeout=120
         )
     assert res["errores"] == [] and res["desborda"] is False
-    assert "En pausa" in res["pausado"] and "Legal" in res["veto"]
+    assert "en pausa" in res["pausado"] and "Legal" in res["veto"]
     bloqueado = store.get("config", "bloqueos")
     assert bloqueado and bloqueado["data"]["scopes"] == []
     assert [d["data"]["estado"] for d in store.list("directivas")] == ["retirada"]

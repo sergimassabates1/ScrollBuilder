@@ -8,4 +8,13 @@ const quitar = async (donde, ruta, manejador) => {
   await donde.unroute(ruta, manejador);
 };
 
-module.exports = { quitar };
+// Todas las filas de «En directo» a la vista: sin dato de uso van tras «Elegir proyectos» y, con él, tras «Ver los N».
+const abrirFilas = (p) => p.waitForFunction(() => {
+  const hilo = document.querySelector('.hilo[aria-label="La suscripción por proyecto"], .hilo[aria-label="The subscription by project"]');
+  const b = hilo && hilo.querySelector("[data-mas]");
+  if (!b) return !!(hilo && hilo.querySelector("[data-sw]"));
+  if (b.getAttribute("aria-expanded") !== "true") b.click();
+  return true;
+});
+
+module.exports = { quitar, abrirFilas };
