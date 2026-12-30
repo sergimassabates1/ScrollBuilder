@@ -55,9 +55,9 @@ const res = { errores: [], anchos: {}, altos: {} };
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(400);
   await post.locator('.cj-resp button:has-text("Hecho")').click();
-  await p.waitForSelector(".cj-feed-aviso:not([hidden])");
-  res.aviso = (await p.textContent(".cj-feed-aviso .cj-aviso-t")).trim();
-  await p.click(".cj-feed-aviso .cj-deshacer");
+  await p.waitForSelector(".cj-undo.cuenta:visible");
+  res.aviso = await p.locator(".cj-undo.cuenta:visible").getAttribute("aria-label");
+  await p.click(".cj-undo:visible");
   // la misma acción en la Bandeja (la tarjeta del chat es la misma): título limpio y sus comandos para copiar
   await p.setViewportSize({ width: 1280, height: 844 });
   await p.evaluate(() => { window.__sbBandejaEnEscritorio = true; SBT.setView("bandeja"); });
