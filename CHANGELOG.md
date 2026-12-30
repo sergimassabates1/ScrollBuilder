@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Claude aplica más método en cada área.** En Producto, cuánto prueba cada cosa que has visto y qué preguntas de entrevista sirven; antes de algo caro, ataca la propuesta; en derecho español, lee el BOE vigente; en código, comprueba que los tests fallan cuando deben. Y si le dices qué va primero, lo apunta en tus objetivos.
 - **Al volver a un comentario del Feed mientras acaba tu dictado, lo que escribes va detrás.** Antes podía ponerse delante de lo que ya habías escrito.
 - **«Proyectos» y «Tus proyectos» enseñan arriba los que tienen tokens asignados**, de más a menos, y debajo, bajo «Sin tokens asignados», los demás. Si cambias el reparto o un límite, el orden cambia solo.
 - **Habla con Claude también desde el Feed del ordenador.** Encima de «Tus proyectos» hay un bloque para pedir hablando: lo tocas y se abre ahí mismo el panel del móvil, con la onda de tu voz, pausar y enviar (o Intro).

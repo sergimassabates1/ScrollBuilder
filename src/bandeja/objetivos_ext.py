@@ -70,7 +70,9 @@ REGLA = (
     "arbol --scope <proyecto>`. Al crear una tarea, pon en `goal` el id del objetivo activo al que "
     "sirve (mejor el de semana o día), si hay. Los crea y cambia `bandeja objetivos cambiar` "
     "(deja su historial): uno de mes o destino que no te hayan pedido va como `propuesto`, y lo "
-    "acepta o cambia la persona. Los suyos (`decidedBy: yo`) no los cambies sin que te lo diga."
+    "acepta o cambia la persona. Los suyos (`decidedBy: yo`) no los cambies sin que te lo diga. "
+    "Si afirma qué quiere lograr o qué va primero (no si pregunta u opina), apúntalo en ese "
+    "mismo turno en el objetivo que lo recoja, además de lo que pida."
 )
 
 
