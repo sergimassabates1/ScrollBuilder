@@ -97,3 +97,24 @@ def test_lo_nuevo_se_reconoce_aunque_se_apuntara_en_ingles(tmp_path: Path) -> No
         foto = objetivos_foto.foto(store, HOY, {})
         assert foto is not None
         assert foto["proyectos"][0]["metas"][0]["cambio"] == "nuevo"
+
+
+def test_al_desplegar_un_objetivo_sale_su_detalle_y_solo_lo_que_hay(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    _cambiar(store, "mes", 30, scope="web", title="Vivir de la tienda", horizon="mes")
+    kpi = {"value": 3, "target": 10, "unit": "ventas"}
+    _semana(store, "ventas", 30, short="Vender", parent="mes", kpi=kpi)
+    _semana(store, "vacio", 30)
+    for tid, estado in (("T-1", "frontier"), ("T-2", "running"), ("T-3", "done")):
+        tarea = {"title": f"Paso {tid}", "scope": "web", "status": estado, "goal": "ventas"}
+        store.set("tasks", tid, tarea, None)
+    foto = objetivos_foto.foto(store, HOY, {})
+    assert foto is not None
+    metas = {m["id"]: m["detalle"] for m in foto["proyectos"][0]["metas"]}
+    assert metas["ventas"] == {
+        "entero": "ventas",
+        "medida": "3 de 10 ventas",
+        "tareas": ["Paso T-2", "Paso T-1"],  # lo que está en marcha, primero; lo hecho no sale
+        "sirve": "Vivir de la tienda",
+    }
+    assert metas["vacio"] == {}
