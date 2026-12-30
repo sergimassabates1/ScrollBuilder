@@ -1113,3 +1113,177 @@ def test_el_logo_dibujado_llega_con_los_colores_de_la_persona(casa: Path, antes:
     entregas = Plugins(equipo.cfg.data_dir).datos("lanza-tu-marca")["entregas"]
     logos = [e["datos"]["marca"].get("logo") for e in entregas]
     assert [x for x in logos if x] == ["faro-logo.svg"]
+
+
+def test_la_letra_de_otra_marca_que_tarda_llega_aunque_se_corrijan_los_colores(casa: Path) -> None:
+    equipo, motor, modelo = _motor(casa)
+    mios = ["#123123", "#000000", "#ffffff"]
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await motor.esperar_marca()
+        modelo.colores = [marca_dicha(OTROS).replace("Inter", "Lora")]
+        modelo.logos = [svg("#00ff00")]
+        modelo.parar("colores")
+        motor.marca(bid, "otra", motor.leer()["marca"]["id"])  # type: ignore[index]
+        await asyncio.sleep(0.05)
+        motor.marca(bid, "seguir")
+        motor.cambiar({"colores": mios})
+        await asyncio.to_thread(motor.crear, False, bid)
+        modelo.soltar("colores")
+        await motor.esperar_marca()
+
+    asyncio.run(ir())
+    identidad = equipo.store.get("scopes", "faro")["data"]["identidad"]  # type: ignore[index]
+    assert identidad["colores"] == mios
+    assert identidad["texto"] == marca.texto_identidad(mios, "Lora")
+
+
+def test_una_letra_que_no_sale_tras_un_reinicio_se_dice_y_se_puede_reintentar(casa: Path) -> None:
+    equipo, motor, modelo = _motor(casa)
+    modelo.parar("colores")
+    ficheros = equipo.cfg.data_dir / "proyecto_nuevo"
+
+    async def ir() -> None:
+        bid = await _listo(motor)  # con colores dichos: de lo que falta, solo la letra
+        motor.marca(bid, "crear")
+        await _girar(motor, lambda _: _estados(motor)["logo"] == "listo")
+        await asyncio.to_thread(motor.crear, False, bid)
+        for t in list(motor._haciendo):
+            t.cancel()
+        await motor.esperar_marca()
+        otro = Pintor()
+        otro.colores = ["x"] * 20
+        nuevo = Borrador(equipo.store, equipo.cfg, otro, equipo.ruta)
+        avisos = []
+        for _ in range(marca.RETOMAR_MAX + 2):
+            avisos += nuevo.pendientes()
+            await nuevo.esperar_marca()
+        assert avisos == ["Faro"]
+        assert marca.sin_salir(equipo.store, "faro") == ("letra", "no_valido")
+        otro.colores = [marca_dicha(OTROS).replace("Inter", "Lora")]
+        await nuevo.reintentar_pendiente("faro")
+
+    asyncio.run(ir())
+    assert marca.sin_salir(equipo.store, "faro") is None
+    assert "Lora" in equipo.ver("faro")["identidad"]["texto"]
+    assert not list(ficheros.glob("*"))
+
+
+def test_lo_apuntado_de_un_creado_viejo_sin_deudas_se_borra(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    equipo, motor, _ = _motor(casa)
+
+    async def crear() -> str:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await motor.esperar_marca()
+        await asyncio.to_thread(motor.crear, False, bid)
+        return bid
+
+    bid = asyncio.run(crear())
+    doc = lambda x: equipo.store.get("proyecto_nuevo", f"creado-{x}")  # noqa: E731
+    # Uno al que aún se le debe algo y otro de antes de apuntar la fecha.
+    debido = {**doc(bid)["data"], "at": 0.0}  # type: ignore[index]
+    debido["marca"] = {**debido["marca"], "esperaLogo": "x"}
+    equipo.store.set("proyecto_nuevo", "creado-debe", debido, None)
+    sin_fecha = {k: v for k, v in doc(bid)["data"].items() if k != "at"}  # type: ignore[index]
+    equipo.store.set("proyecto_nuevo", "creado-antes", sin_fecha, None)
+    carpeta = equipo.cfg.scopes["faro"].repo
+    antes = sorted(carpeta.rglob("*"))
+
+    motor._intentos.add("x")  # que no lo retome aquí
+    motor.pendientes()
+    assert doc(bid) and motor.crear(False, bid)["id"] == "faro"  # reciente: se puede repetir
+    assert motor.completar(bid)["faltan"] == []
+    ahora = marca.time.time()
+    monkeypatch.setattr(marca.time, "time", lambda: ahora + marca.GUARDAR_HECHO_S + 1)
+    motor.pendientes()
+    assert doc(bid) is None and doc("antes") is None and doc("debe")
+    assert sorted(carpeta.rglob("*")) == antes
+
+
+@pytest.mark.parametrize("fuente", [None, "no vale; <x>"])
+def test_una_letra_nula_o_no_valida_no_cierra_la_deuda(casa: Path, fuente: str | None) -> None:
+    equipo, motor, modelo = _motor(casa)
+    mala = json.dumps({"colores": OTROS, "fuente": fuente, "objetivos": []})
+    modelo.colores = [mala]
+    modelo.parar("colores")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await _girar(motor, lambda _: _estados(motor)["logo"] == "listo")
+        await asyncio.to_thread(motor.crear, False, bid)
+        modelo.soltar("colores")
+        await motor.esperar_marca()
+        assert _apuntado(equipo, bid)["marca"]["esperaFuente"]
+        modelo.colores = [mala] * 10
+        avisos = []
+        for _ in range(marca.RETOMAR_MAX + 1):
+            avisos += motor.pendientes()
+            await motor.esperar_marca()
+        assert avisos == ["Faro"]
+        assert marca.sin_salir(equipo.store, "faro") == ("letra", "no_valido")
+        modelo.colores = [marca_dicha(OTROS).replace("Inter", "Lora")]
+        await motor.reintentar_pendiente("faro")
+
+    asyncio.run(ir())
+    assert marca.sin_salir(equipo.store, "faro") is None
+    assert "Lora" in equipo.ver("faro")["identidad"]["texto"]
+
+
+@pytest.mark.parametrize("reinicio", [False, True])
+def test_la_letra_de_su_carpeta_manda_sobre_la_que_llega_tarde(casa: Path, reinicio: bool) -> None:
+    suya = casa / "mio"
+    suya.mkdir()
+    (suya / "index.html").write_text(
+        "<link href='https://fonts.googleapis.com/css2?family=Merriweather' rel=stylesheet>"
+        "<style>body{font-family:'Merriweather',serif}</style>"
+    )
+    ficha = leido(nombre="Faro", idea="Un boletín", origen="empezado", colores=COLORES)
+    equipo, motor, modelo = _motor(casa, Pintor(ficha))
+    modelo.parar("colores")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.cambiar({"carpeta": str(suya)})
+        motor.marca(bid, "crear")
+        await _girar(motor, lambda _: _estados(motor)["logo"] == "listo")
+        await asyncio.to_thread(motor.crear, False, bid)
+        if not reinicio:
+            modelo.soltar("colores")
+            await motor.esperar_marca()
+            return
+        for t in list(motor._haciendo):
+            t.cancel()
+        await motor.esperar_marca()
+        nuevo = Borrador(equipo.store, equipo.cfg, Pintor(), equipo.ruta)
+        nuevo.pendientes()
+        await nuevo.esperar_marca()
+
+    asyncio.run(ir())
+    texto = equipo.ver("faro")["identidad"]["texto"]
+    assert "Merriweather" in texto and "Inter" not in texto
+
+
+@pytest.mark.parametrize("at", ["ayer", None, float("nan")])
+def test_una_fecha_que_no_es_un_numero_cuenta_como_sin_fecha(casa: Path, at: object) -> None:
+    equipo, motor, _ = _motor(casa)
+
+    async def crear() -> str:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await motor.esperar_marca()
+        await asyncio.to_thread(motor.crear, False, bid)
+        return bid
+
+    bid = asyncio.run(crear())
+    doc = equipo.store.get("proyecto_nuevo", f"creado-{bid}")
+    assert doc
+    equipo.store.set("proyecto_nuevo", doc["id"], {**doc["data"], "at": at}, doc["version"])
+    motor.pendientes()
+    assert isinstance(_apuntado(equipo, bid)["at"], float)
+    assert _apuntado(equipo, bid)["at"] > 0

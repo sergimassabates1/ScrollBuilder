@@ -216,7 +216,7 @@
         // La página web con la que nació, en el mismo visor aislado que al crearla.
         ide.web ? h("button", { class: "btn sm pp-web", type: "button", onclick: () => window.SBV.abrir({ clase: "html", src: ide.web, aislada: true, titulo: /*tr*/"Página web" }) }, "Ver página web") : null,
         // La marca que se ha dejado de pedir: se dice y se puede volver a pedir.
-        ide.sinSalir ? h("div", { class: "pp-nota pp-sin-marca", role: "status" }, ide.sinSalir === /*id*/"logo" ? "El logo no ha salido." : ide.sinSalir === /*id*/"web" ? "La página web no ha salido." : "Los colores no han salido.", " ",
+        ide.sinSalir ? h("div", { class: "pp-nota pp-sin-marca", role: "status" }, ide.sinSalir === /*id*/"logo" ? "El logo no ha salido." : ide.sinSalir === /*id*/"web" ? "La página web no ha salido." : ide.sinSalir === /*id*/"letra" ? "La letra no ha salido." : "Los colores no han salido.", " ",
           MOTIVOS_MARCA[ide.sinSalirMotivo] ? h("span", {}, MOTIVOS_MARCA[ide.sinSalirMotivo], " ") : null,
           ide.sinSalirMotivo === /*id*/"sin_sesion" ? window.SBPN.comoEntrar() : null,
           h("button", { class: "btn sm", type: "button", disabled: S.pidiendoMarca ? "" : null, onclick: pedirMarca }, S.pidiendoMarca ? "Pidiendo…" : "Reintentar")) : null,

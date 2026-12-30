@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice que no es un pago nuevo, sino uso de tu plan de Claude; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
+- **Crear un proyecto hablando, detalles:** un objetivo repetido con las cifras en letra o con otras mayúsculas o tildes no se apunta dos veces; la letra de una marca que tarda llega, o se dice que no ha salido; escribir la ruta de la carpeta queda tras «Escribir dónde está»; y sin sesión de Claude el paso 2 cabe en móviles pequeños.
 - **En el Feed sale lo que solo puedes hacer tú.** Cada tarea tuya que frena a Claude o vence pronto tiene su carta, con «Hecho» y «Que lo haga Claude»; las demás van juntas, una carta por proyecto, y se abren de una en una.
 - **Las tareas automáticas ya no esperan un día entero por una anotación.** Si un rol de tu proyecto anota una tarea sin reclamarla y en ese proyecto no hay ningún trabajo en marcha desde antes de la nota, se puede coger a los 30 minutos.
 - **«En directo» ya no se queda con cifras viejas** si una petición se cuelga (móvil dormido o cambio de red): a los 20 segundos se abandona y se vuelve a pedir.
