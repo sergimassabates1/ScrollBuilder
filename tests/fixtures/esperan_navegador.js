@@ -52,8 +52,12 @@ const [base, carpeta, idioma, ancho, lanzador] = process.argv.slice(3, 8);
   await en("D-4", "comentar").click();
   await post("D-4").locator(".cj-hoja textarea").fill("Hazlo con el logo azul");
   const comenta = await enviado("/api/esperan/D-4/responder", "POST", () => post("D-4").locator(".cj-hoja .c-enviar").click());
-  // al resolver, entran las siguientes: la que nadie va a hacer y la que puede hacer Claude
-  await post("D-6").waitFor();
+  // al resolver, las siguientes esperan en la píldora de arriba: la que nadie va a hacer y la que puede hacer Claude
+  const entra = async (id) => {
+    for (let k = 0; k < 80 && !(await post(id).count()); k++) { if (await p.locator(".cj-nuevas").isVisible()) await p.locator(".cj-nuevas").click(); await p.waitForTimeout(250); }
+    await post(id).waitFor();
+  };
+  await entra("D-6");
   await p.waitForTimeout(450);
   await en("D-5", "no").click();
   await p.waitForTimeout(200);
@@ -61,7 +65,7 @@ const [base, carpeta, idioma, ancho, lanzador] = process.argv.slice(3, 8);
   const no = await enviado("/api/tareas/D-5/cancelar", "POST", () => post("D-5").locator('[data-que="quitar"]').click());
   await foto("D-6", "claude");
   const claude = await enviado("/api/tareas/D-6/quien", "POST", () => en("D-6", "claude").click());
-  await post("D-7").waitFor();
+  await entra("D-7");
   const luego = await enviado("/api/mazo/posponer", "POST", () => en("D-7", "luego").click());
   console.log(JSON.stringify({ errores, desbordaba, antes, copiado, valor, correo, decide, hecho, comenta, no, claude, luego }));
   await b.close();
