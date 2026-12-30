@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Las tareas automáticas se manejan enteras en «En directo».** Cada proyecto tiene su interruptor junto al punto que arrastras; al abrir su fila eliges «Solo lo prioritario», lo pausas o le pones un foco o un veto, y lo demás está en «Más ajustes». Parar todo es cosa del Automode: «Apagado total» ya no espera a otro cambio que esté viajando, y si el PC no contesta lo dice. El bloque «Tareas automáticas» desaparece de Ajustes. **Al actualizar:** lo que tenías puesto sigue igual; ahora encender guarda al tocar.
+- **Lo que tiene parado un proyecto, lo primero.** En el Feed, las preguntas de un proyecto «Parado» salen arriba y lo dicen: «El proyecto espera tu respuesta para seguir».
 - **Al crear un proyecto hablando, sale su tarjeta en vez de un chat vacío:** su logo, su página web, su primer objetivo y «Empezar por aquí», que se pone con él. Si prefieres contarlo tú, escribes como siempre.
 - **El micrófono del móvil ya no tapa respuestas del Feed:** la muesca se hunde en la barra y por encima solo asoma el botón. Los botones de su línea de estado son más grandes.
 - **El logo de cada proyecto es el mismo en todas partes.** Si nació con logo propio, el Feed ahora lo enseña; antes salía su inicial, y el logo solo en «Proyectos».

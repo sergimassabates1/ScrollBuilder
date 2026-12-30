@@ -1683,6 +1683,7 @@
  "El otro dispositivo no manda audio desde hace {0}.": "The other device hasn’t sent audio for {0}.",
  "El plugin ha cambiado desde que lo miraste. Esto es lo que pide ahora.": "The plugin changed since you looked. This is what it asks for now.",
  "El primer mensaje de su conversación, con todo lo que el usuario ha contado de él: esa conversación no ve esta.": null,
+ "El proyecto espera tu respuesta para seguir": "The project is waiting for your answer to continue",
  "El proyecto no tiene nada guardado todavía.": "The project has nothing saved yet.",
  "El proyecto «{0}» ya está, pero no se le pudo poner el límite y por eso no ha empezado su conversación. El límite se pone en «En directo».": "The project “{0}” is there, but its limit couldn’t be set, so its conversation hasn’t started. You can set the limit in “Live”.",
  "El proyecto «{0}» ya está, pero su primera conversación no ha arrancado. Se abre desde su nombre, encima de donde se escribe.": "The project “{0}” is there, but its first conversation didn’t start. Open it from its name, above the text box.",
