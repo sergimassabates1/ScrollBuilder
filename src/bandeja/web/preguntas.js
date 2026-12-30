@@ -354,15 +354,15 @@
   // carrusel de pasos, una pregunta a la vista, un contador «1/3» con sus puntos y una sola respuesta («Siguiente»
   // hasta la última; «Enviar» envía todas juntas). Con una sola pregunta, la tarjeta es la de siempre.
   // `post`: { scope, nombre, hace } la pinta como un post del Feed (el hilo del chat).
-  function tarjeta({ id, preguntas, enviar, colgadas, total, dias, objetivos, hoja, conAdjuntos, post }) {
+  function tarjeta({ id, sesion, preguntas, enviar, colgadas, total, dias, objetivos, hoja, conAdjuntos, post }) {
     const uid = ++contador;
     // La foto de los objetivos, como en el Feed: una vez, encima de las preguntas (`objetivos` la calcula el servidor)
     const fotoDe = (o) => (o && !hoja && PURO() ? window.SBPIEZAS.metas({ titulo: /*tr*/"Así están los objetivos", ...o }, { fecha: PURO().fechaCorta, color: (s) => PURO().colorProyecto(s).a, notas: notasDe() }) : null);
     // Lo que se comente de cada objetivo va con la respuesta; con una sola pregunta también puede ir solo.
-    const claveNotas = id ? `chat:${id}` : null;
+    const claveNotas = id ? ((preguntas || []).length > 1 ? `chat:${id}` : id) : null;
     let soloNotas = false;
     const notasDe = () => (claveNotas ? {
-      clave: claveNotas, dictado: dictado ? (ta) => dictado(ta) : null, sola: (preguntas || []).length > 1 ? "Van con tu respuesta." : "O elige una respuesta: van con ella.",
+      clave: claveNotas, dictado: dictado ? (ta) => dictado(ta, sesion) : null, sola: (preguntas || []).length > 1 ? "Van con tu respuesta." : "O elige una respuesta: van con ella.",
       enviar: (preguntas || []).length > 1 ? null : () => { soloNotas = true; boton.click(); soloNotas = false; },
     } : null);
     let foto = fotoDe(objetivos);

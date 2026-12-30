@@ -1579,7 +1579,7 @@
     // En el móvil, una pregunta con contexto es una fila corta; la tarjeta entera vive en la hoja.
     if (MOVIL.matches && !it.conImagen && window.SBP.conContexto(it.questions)) return filaCorta(it, npq);
     const c = window.SBP.tarjeta({
-      id: it.id, preguntas: it.questions, colgadas: it.colgadas, total: it.colgadasTotal, dias: it.diasEsperando, objetivos: it.objetivos,
+      id: it.id, sesion: it.session, preguntas: it.questions, colgadas: it.colgadas, total: it.colgadasTotal, dias: it.diasEsperando, objetivos: it.objetivos,
       conAdjuntos: true,
       enviar: enviarChat(it, npq, chat, () => c.el),
     });
@@ -5248,7 +5248,7 @@
       const scope = ((sesion(sid) || {}).data || {}).scope || "";
       const c = window.SBP.tarjeta({
         post: { scope, nombre: nombreScope(scope), hace: this.m.createdAt ? hace(this.m.createdAt) : "" }, // en el hilo, el mismo post que en el Feed
-        id: ev.id, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando, objetivos: viva && viva.objetivos,
+        id: ev.id, sesion: sid, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando, objetivos: viva && viva.objetivos,
         conAdjuntos: true,
         enviar: (texto, respuestas, adjuntos) => responderPregunta(sid, ev.id, texto, respuestas, undefined, adjuntos),
       });

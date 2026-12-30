@@ -48,6 +48,19 @@ const { chromium } = require(PW);
   await p.waitForTimeout(600);
   await p.screenshot({ path: `${OUT}/comentar-6-tras.png` });
   await r; // el Feed deja unos segundos para deshacer
+  // un aviso: apartarlo no tira lo comentado, y «Comentar» lo lleva junto
+  const nota = p.locator('.cj-post[data-tipo="demostracion"]').first();
+  await fila(nota, "Publicar la web").locator(".pz-meta-b").click();
+  await fila(nota, "Publicar la web").locator(".pz-nota").fill("Del aviso");
+  await nota.locator(".cj-menu-b").click();
+  await nota.locator('[data-resp="nomeimporta"], .cj-menu-l .cj-bar-b:has-text("Descartar")').locator("visible=true").first().click();
+  await p.waitForTimeout(600);
+  res.aviso_sigue = await nota.isVisible();
+  await nota.locator(".cj-comentar").click();
+  await p.locator(".cj-hoja .cj-ta").fill("En general, bien");
+  r = espera();
+  await p.locator(".cj-hoja .c-enviar").click();
+  await r;
   for (const [sid, k] of [["s2", 1], ["s3", 2]]) {
     await p.evaluate((s) => window.BandejaExt.abrirSesion(s), sid);
     const q = p.locator(".turno .pq-post").first();

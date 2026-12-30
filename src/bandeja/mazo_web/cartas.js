@@ -540,7 +540,8 @@
     const tablaDom = (filas) => PZ.tabla(filas.map((f) => ({ ...f, v: ENL(f.v) })));
     // La foto de los objetivos (`c.metas`): la misma pieza en cualquier tarjeta que la traiga.
     // En una pregunta del chat cada objetivo se puede comentar: viaja con lo que se conteste, o solo con «Enviar N comentarios».
-    const claveNotas = (c) => (c.metas && c.fuente === "chat" ? c.key : null);
+    // La clave de una sola pregunta es la del chat: lo escrito en un sitio está en el otro.
+    const claveNotas = (c) => (c.metas && c.fuente === "chat" ? (c.parte ? c.key : c.dato.id) : null);
     const notasDe = (c) => (claveNotas(c) ? PZ.notasDe(claveNotas(c)) : "");
     const escribeNota = (el) => !!el && ((el.contains(document.activeElement) && document.activeElement.matches(".pz-nota")) || !!el.querySelector('.pz-nota-caja .voz-caja:not([data-voz="reposo"])'));
     function metasDom(J, c, multiPaso) {
@@ -1336,7 +1337,8 @@
       abrir();
     }
     // Un comentario a la conversación: el ajuste de una imagen o la respuesta a un aviso.
-    function envioDeComentario(c, texto) {
+    function envioDeComentario(c, dicho) {
+      const texto = [dicho, notasDe(c)].filter(Boolean).join("\n"); // con lo que comentó de cada objetivo
       const x = E.c, it = c.dato;
       if (c.fuente === "visual") return { texto: "Ajuste enviado", commit: (s) => x.veredicto(it, "ajustar", texto, s) };
       const datos = (c.pasos || []).map((p) => ({ header: p.header, elegidas: [], otra: texto, nota: "" }));
@@ -1557,7 +1559,7 @@
         const visto = r.id === "visto";
         const deObjetivos = visto ? notasDe(c) : "";
         if (deObjetivos) { // comentó algún objetivo: el aviso se contesta con eso
-          const a = envioDeComentario(c, [String(st.ajuste || "").trim(), deObjetivos].filter(Boolean).join("\n"));
+          const a = envioDeComentario(c, String(st.ajuste || "").trim());
           return VALORACION && st.nota ? { ...a, commit: (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), a.commit, s) } : a;
         }
         if (visto && VALORACION && !VALORACION.opcional && !st.nota) return null;
@@ -1684,6 +1686,7 @@
     // Apartar sin darlo por visto no tira lo escrito en la valoración: se guarda antes de quitar la carta y el aviso lo dice.
     // Si no se puede guardar así (`falta` dice por qué), la carta se queda.
     function conLoEscrito(J, c, a) {
+      if (notasDe(c)) { avisoBreve(J, "Has comentado objetivos: envía los comentarios o bórralos antes."); return null; }
       const st = estadoDe(J, c);
       if (c.tipo !== "demostracion" || !VALORACION || !VALORACION.escrito || !VALORACION.escrito(st)) return a;
       const falta = VALORACION.falta && VALORACION.falta(st);

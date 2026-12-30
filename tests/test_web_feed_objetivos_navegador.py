@@ -164,6 +164,8 @@ def test_cada_objetivo_se_despliega_y_se_comenta_con_la_respuesta_o_solo(tmp_pat
     at = datetime.now(UTC)
     for n, sid in enumerate(("s1", "s2", "s3")):
         _pendiente(store, sid, [_pregunta(f"¿Seguimos {n}?", objetivos=True)], at)
+    aviso = {"question": "Así quedan", "header": "Aviso", "multiSelect": False}
+    _pendiente(store, "s4", [{**aviso, "informativo": True, "objetivos": True}], at)
     cfg = config(tmp_path)
     registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
@@ -176,8 +178,10 @@ def test_cada_objetivo_se_despliega_y_se_comenta_con_la_respuesta_o_solo(tmp_pat
     assert res["foco"] is True and res["desborda"] is False
     assert res["boton"] == "Enviar 1 comentario"
     assert res["solapa_abierta"] is False and res["solapa"] is False  # las opciones se tocan
-    feed, solo, con = (m["respuestas"][0] for m in res["mensajes"])
+    feed, del_aviso, solo, con = (m["respuestas"][0] for m in res["mensajes"])
     assert feed["elegidas"] == ["Cerrarlo"]
     assert "«Primeras ventas»: Mejor 5 ventas que 10" in feed["nota"]
+    assert res["aviso_sigue"] is True
+    assert "En general, bien" in del_aviso["otra"] and "Del aviso" in del_aviso["otra"]
     assert solo["elegidas"] == [] and "«Publicar la web»: Comentario 1" in solo["otra"]
     assert con["elegidas"] == ["Cerrarlo"] and "Comentario 2" in con["nota"]
