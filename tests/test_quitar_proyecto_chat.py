@@ -196,6 +196,26 @@ def test_pulsar_mientras_claude_aun_escribe_lo_hace_igual(
     assert "dos" not in chat.proyectos and "ya está hecho" in chat.prompts[-1]
 
 
+@pytest.mark.parametrize("boton", list(quitar_chat.BOTONES.values()))
+def test_otra_pregunta_con_un_boton_igual_se_contesta(
+    casa: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    boton: str,
+) -> None:
+    """Si se rompe, con una petición sin contestar, una pregunta de Claude con una opción de igual
+    nombre no se puede contestar nunca."""
+    chat = ChatQuitar(casa, monkeypatch)
+    chat.quitar("Dos")
+    pregunta = [{"question": "¿Qué hago?", "header": "Plan", "options": [{"label": boton}]}]
+    chat.pasos.append({"type": "tool", "id": "t-otra", "pregunta": pregunta})
+    chat._guardar()
+    respuesta = {"header": "Plan", "elegidas": [boton], "otra": "", "nota": ""}
+    cuerpo = {"texto": boton, "respondeA": "t-otra", "respuestas": [respuesta]}
+    r = chat.equipo.web.post("/api/sesiones/s-chat/mensajes", json=cuerpo, headers=chat.equipo.csrf)
+    assert r.status_code == 200, r.text
+    assert "dos" in chat.proyectos and chat.prompts[-1] == boton
+
+
 def test_dos_dispositivos_a_la_vez_o_junto_a_otra_pregunta(
     casa: Path,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
