@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Download Scroll Builder</title><meta name="description" content="Install Scroll Builder on Linux, macOS or Windows with WSL2, or try it once without installing.">
+<title>Download Scroll Builder</title><meta name="description" content="Download Scroll Builder for Windows, Mac or Ubuntu, or try it once without installing.">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#f4f3f0"><link rel="icon" href="icono.svg">
 <style>
 @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
@@ -39,23 +39,35 @@ footer{margin-top:64px;border-top:1px solid var(--lin);padding-top:20px;font-siz
 <div class="cab"><h1>Download Scroll Builder</h1>
 <p>Claude does the work. The decisions come to you, in one feed.</p></div>
 
-<div class="paso try" id="try">
-<div class="fila"><h2>Try it first</h2><button type="button" data-copy="c-try" aria-label="Copy the command to try it">Copy</button></div>
+<p class="note" id="movil" hidden>To keep what you chose on your phone, use <a href="#terminal">Install it from a terminal</a>.</p>
+
+<div class="paso" id="win">
+<div class="fila"><h2>Windows</h2><a class="baja" href="https://github.com/sergimassabates1/scrollbuilder/releases/latest/download/ScrollBuilder-Setup.exe">Download .exe</a></div>
+<p>Double-click it: it sets everything up, Ubuntu for Windows included, and may ask you to restart once. If Windows says it protected your PC, click More info, then Run anyway.</p>
+</div>
+
+<div class="paso" id="mac">
+<div class="fila"><h2>Mac</h2><a class="baja" href="https://github.com/sergimassabates1/scrollbuilder/releases/latest/download/Scroll-Builder-mac.dmg">Download .dmg</a></div>
+<p>Drag Scroll Builder to Applications and open it. If macOS blocks it, open System Settings, Privacy &amp; Security, and click Open Anyway.</p>
+</div>
+
+<div class="paso" id="deb">
+<div class="fila"><h2>Ubuntu or Debian</h2><a class="baja" href="https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.1/scrollbuilder_0.12.1_all.deb">Download .deb</a></div>
+<p><a href="https://code.claude.com/docs/en/setup">Install Claude Code</a> and sign in first. This puts Scroll Builder in your apps menu; the first time you open it, a terminal installs the rest.</p>
+</div>
+
+<div class="paso" id="try">
+<div class="fila"><h2>Try it without installing</h2><button type="button" data-copy="c-try" aria-label="Copy the command to try it">Copy</button></div>
 <p>Paste it in a terminal on your computer. Nothing gets installed: close it and the trial is deleted.</p>
 <pre><code id="c-try">curl <span class="n">-LsSf</span> https://<wbr>raw.githubusercontent.com/<wbr>sergimassabates1/<wbr>scrollbuilder/<wbr>main/<wbr>install.sh | <span class="n">sh -s -- --try</span></code></pre>
 </div>
 
 <div class="paso" id="terminal">
-<div class="fila"><h2>Install it</h2><button type="button" data-copy="c-install" aria-label="Copy the command to install it">Copy</button></div>
+<div class="fila"><h2>Install it from a terminal</h2><button type="button" data-copy="c-install" aria-label="Copy the command to install it">Copy</button></div>
 <pre><code id="c-install">curl <span class="n">-LsSf</span> https://<wbr>raw.githubusercontent.com/<wbr>sergimassabates1/<wbr>scrollbuilder/<wbr>main/<wbr>install.sh | <span class="n">sh</span></code></pre>
 </div>
 
-<div class="paso deb" id="deb">
-<div class="fila"><h2>Ubuntu or Debian</h2><a class="baja" href="https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/scrollbuilder_0.12.0_all.deb">Download .deb</a></div>
-<p>Puts Scroll Builder in your apps menu. The first time you open it, a terminal installs the rest.</p>
-</div>
-
-<p class="note">All three need <a href="https://code.claude.com/docs/en/setup">Claude Code</a> signed in with your own account: it is the Claude that runs on your computer, not the chat in your browser, and it needs a paid Claude plan. The two commands also need <code>git</code> and <code>curl</code>.</p>
+<p class="note">All of them use <a href="https://code.claude.com/docs/en/setup">Claude Code</a>, the Claude that runs on your computer, with your own account and a paid Claude plan. The Windows and Mac downloads install it for you; for the .deb and the two commands, install it and sign in first. The commands also need <code>git</code> and <code>curl</code>.</p>
 <p class="note">The trial opens in your browser (on WSL2, the terminal gives you a link), uses your Claude plan and closes with Ctrl+C. Closing it deletes its chats, tasks and goals, and anything created in a chat without a project. Files in your projects stay, Claude Code keeps its own history of the conversations and, if you already have uv, its download cache stays too.</p>
 <details><summary>Already use uv? Try it with this instead</summary>
 <div class="fila"><span>Same trial, with <a href="https://docs.astral.sh/uv/">uv</a>.</span><button type="button" data-copy="c-uv" aria-label="Copy the uv command to try it">Copy</button></div>
@@ -63,9 +75,9 @@ footer{margin-top:64px;border-top:1px solid var(--lin);padding-top:20px;font-siz
 
 <section aria-labelledby="sys"><h2 id="sys">Your computer</h2>
 <dl>
-<div id="linux"><dt>Linux</dt><dd>Use the commands above, or the .deb on Ubuntu and Debian. This is where it is tested. If your system does not open the file, run <code>sudo apt install ./scrollbuilder_0.12.0_all.deb</code> in the folder where you saved it. To check the download, save <a href="https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/SHA256SUMS">SHA256SUMS</a> next to it and run <code>sha256sum -c SHA256SUMS</code>.</dd></div>
-<div id="macos"><dt>macOS</dt><dd>Use the commands above in Terminal. There is no .dmg. Installing passes an automated test on a Mac; the trial is untested there, and nobody has used it day to day yet.</dd></div>
-<div id="windows"><dt>Windows</dt><dd>Not easy yet: only inside WSL2 (Linux inside Windows), and there is no .exe. Run <code class="n">wsl --install</code> in PowerShell as administrator, restart, open Ubuntu, install Claude Code there (the Windows app will not do) and use the commands above. We have not tested it. <a href="https://scrollbuilder.dev/#install">Step by step</a> (choose Windows).</dd></div>
+<div id="linux"><dt>Linux</dt><dd>Use the commands above, or the .deb on Ubuntu and Debian. This is where it is tested. If your system does not open the file, run <code>sudo apt install ./scrollbuilder_0.12.1_all.deb</code> in the folder where you saved it. To check the download, save <a href="https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.1/SHA256SUMS">SHA256SUMS</a> next to it and run <code>sha256sum --ignore-missing -c SHA256SUMS</code>.</dd></div>
+<div id="macos"><dt>macOS</dt><dd>The download installs and opens in an automated test on an Intel Mac, with a simulated Claude. On Apple chips the test is not complete, and installing Apple’s tools, a real sign in and daily use are not tested yet. It is not signed by Apple, so macOS warns you. The trial is not tested on a Mac.</dd></div>
+<div id="windows"><dt>Windows</dt><dd>It runs inside WSL2 (Linux inside Windows). The download installs and opens in an automated test, with a simulated Claude; adding Ubuntu, the restart, a real sign in and daily use are not tested yet. It is not signed, so Windows warns you. The commands above, and Claude Code for them, go inside Ubuntu, not in PowerShell.</dd></div>
 </dl></section>
 
 <section id="mobile"><h2>Your phone</h2>
@@ -78,7 +90,10 @@ footer{margin-top:64px;border-top:1px solid var(--lin);padding-top:20px;font-siz
 const estado = document.getElementById("estado");
 // `#pc=`: lo elegido en el móvil (usuario e idioma, sin secretos). La orden de instalar lo lleva; `install.sh` lo valida.
 const deMovil = /^#pc=([A-Za-z0-9_-]{1,2000})$/.exec(location.hash);
-if (deMovil) document.getElementById("c-install").append(` -s -- --setup=${deMovil[1]}`);
+if (deMovil) {
+  document.getElementById("c-install").append(` -s -- --setup=${deMovil[1]}`);
+  document.getElementById("movil").hidden = false;
+}
 for (const b of document.querySelectorAll("button[data-copy]")) b.onclick = async () => {
   const code = document.getElementById(b.dataset.copy);
   estado.textContent = "";
