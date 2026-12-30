@@ -127,11 +127,16 @@ def ci_verde(repo: str, sha: str, pedir: Callable[[str], Any] = _github) -> bool
     for padre in (p["sha"] for p in commit.get("parents", [])):
         if pedir(f"{r}/git/commits/{padre}")["tree"]["sha"] == commit["tree"]["sha"]:
             mismo.append(padre)
-    return any(
-        e.get("context") == "ci-local" and e.get("state") == "success"
+    locales = {
+        e.get("state")
         for c in mismo
         for e in pedir(f"{r}/commits/{c}/status").get("statuses", [])
-    ) or _fusionado_con_ci_local(r, sha, mismo, pedir)
+        if e.get("context") == "ci-local"
+    }
+    if "success" in locales:
+        return True
+    # Una prueba en rojo sobre este código manda sobre la nota de la fusión.
+    return not locales & {"failure", "error"} and _fusionado_con_ci_local(r, sha, mismo, pedir)
 
 
 def _fusionado_con_ci_local(
