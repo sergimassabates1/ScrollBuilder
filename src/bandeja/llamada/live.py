@@ -82,7 +82,7 @@ VISTAS_FIJAS: list[tuple[str, str]] = [
     ("chat", "Chat"),
     ("ajustes", "Ajustes"),
     ("directo", "En directo"),
-    ("todas", "Todas"),
+    ("todas", "Tareas"),
 ]
 CONSULTAS = (
     "mazo",
