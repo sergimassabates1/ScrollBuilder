@@ -126,8 +126,46 @@ def test_main_solo_con_las_comprobaciones_en_verde(
             return {"tree": {"sha": "t"}, "parents": [{"sha": PADRE}]}
         if ruta.endswith(f"git/commits/{PADRE}"):
             return {"tree": {"sha": arbol_padre}, "parents": []}
+        if ruta.endswith("/pulls"):
+            return []
         estado = [{"context": "ci-local", "state": "success"}]
         return {"statuses": estado if local_en and f"/{local_en}/" in ruta else []}
+
+    assert actualizador.ci_verde("https://github.com/x/y", SHA, pedir) is verde
+
+
+NOTA = f"**Fusionado con CI local**, no con GitHub Actions.\n\n- Por qué: … del commit `{PADRE}`."
+
+
+@pytest.mark.parametrize(
+    ("autor", "nota", "fusion", "arbol_padre", "verde"),
+    [
+        ("OWNER", NOTA, SHA, "t", True),
+        ("NONE", NOTA, SHA, "t", False),  # la puede escribir cualquiera en un repo público
+        ("OWNER", NOTA, SHA, "otro", False),  # lo probado no es lo que entró
+        ("OWNER", NOTA, "c" * 40, "t", False),  # nota de otra fusión
+        ("OWNER", NOTA.replace(PADRE, "c" * 40), SHA, "t", False),  # probó otro commit
+        ("OWNER", f"> {NOTA}", SHA, "t", False),  # la cita, no es la nota
+    ],
+)
+def test_main_vale_la_nota_de_fusion_del_dueno_sobre_el_mismo_codigo(
+    autor: str, nota: str, fusion: str, arbol_padre: str, verde: bool
+) -> None:
+    """Si la nota no se leyera, la app no recibiría lo fusionado sin CI de GitHub; si se leyera de
+    más, instalaría código que nadie probó."""
+
+    def pedir(ruta: str) -> Any:
+        if "workflows/ci.yml" in ruta:
+            return {"workflow_runs": []}
+        if ruta.endswith(f"git/commits/{SHA}"):
+            return {"tree": {"sha": "t"}, "parents": [{"sha": PADRE}]}
+        if ruta.endswith(f"git/commits/{PADRE}"):
+            return {"tree": {"sha": arbol_padre}, "parents": []}
+        if ruta.endswith(f"commits/{SHA}/pulls"):
+            return [{"number": 7, "merge_commit_sha": fusion, "head": {"sha": PADRE}}]
+        if "issues/7/comments" in ruta:
+            return [{"author_association": autor, "body": nota}]
+        return {"statuses": []}
 
     assert actualizador.ci_verde("https://github.com/x/y", SHA, pedir) is verde
 

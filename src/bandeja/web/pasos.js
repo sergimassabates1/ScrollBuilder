@@ -121,7 +121,7 @@
       if (p.texto) { const t = nodo("p"); t.append(enlazar(p.texto)); dentro.append(t); }
       const pega = p.comando || p.valor; // `valor`: lo que se pega en un campo, no en la terminal
       if (pega) {
-        const bloque = nodo("div", "pasos-pc-cmd");
+        const bloque = nodo("div", /\n/.test(pega.trim()) ? "pasos-pc-cmd varias" : "pasos-pc-cmd"); // un encargo de varias líneas no cabe en una
         const code = nodo("code"); code.append(p.valor && !p.comando ? enlazar(pega) : pega); code.translate = false;
         bloque.append(code, boton("pasos-pc-b", "Copiar", `Copiar: ${pega}`, pega));
         dentro.append(bloque);
