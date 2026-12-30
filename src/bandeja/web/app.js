@@ -2132,7 +2132,7 @@
   let pasoAbierto = null, abiertoHecho = false;
   // En el escritorio, con la lista y el hilo a la vez (ver `.chat` en styles.css), la guía va en el panel ancho.
   const ANCHO = window.matchMedia("(min-width: 1001px)");
-  const SIN_TIEMPO = "No me ha dado tiempo a mirar todo: escribe la ruta.";
+  const SIN_TIEMPO = "No me ha dado tiempo a mirar todo: explora tus carpetas.";
 
   // La tarjeta de datos de uso espera a la primera respuesta de una conversación y nunca se pone
   // encima de «Empieza por aquí».
@@ -2149,7 +2149,7 @@
     if (proy.pidiendo) return proy.pidiendo;
     proy.error = "";
     proy.pidiendo = api("/api/proyectos/candidatos")
-      .then((r) => { proy.lista = r.candidatos; proy.incompleto = r.incompleto; }, (e) => { proy.error = e.status === 0 ? "Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido." : "No pude buscar carpetas. Vuelve a intentarlo o usa «Otra carpeta…»."; })
+      .then((r) => { proy.lista = r.candidatos; proy.incompleto = r.incompleto; }, (e) => { proy.error = e.status === 0 ? "Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido." : "No pude buscar carpetas. Vuelve a intentarlo o explora las tuyas."; })
       .then(() => { proy.pidiendo = false; pintarListaSesiones(); });
     return proy.pidiendo;
   }
@@ -2205,9 +2205,56 @@
     }).catch(() => null);
   }
 
-  const filaCandidato = (c, alTocar) => h("li", { class: "proy-fila" },
-    h("span", { class: "proy-t" }, h("b", {}, c.nombre), h("small", {}, c.corta)),
-    h("button", { class: "btn", type: "button", "aria-label": `Añadir ${c.nombre}`, onclick: alTocar }, "Añadir"));
+  // Una carpeta se enseña como lo que va a ser: un proyecto con su cara y su nombre, sin rutas ni guiones.
+  const nombreBonito = (n) => {
+    if (!/[-_]/.test(n) && !(n.length > 3 && n === n.toLowerCase())) return n;
+    const plano = n.replace(/[-_]+/g, " ").trim();
+    return plano ? plano.charAt(0).toUpperCase() + plano.slice(1) : n;
+  };
+  function dondeEsta(corta) {
+    const partes = corta.split("/");
+    return partes.length > 2 ? partes[partes.length - 2] : /*tr*/"Carpeta personal";
+  }
+  function cambiada(segundos) {
+    const dia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const d = new Date(segundos * 1000), dias = Math.round((dia(new Date()) - dia(d)) / 864e5);
+    if (dias <= 0) return /*tr*/"cambiada hoy";
+    if (dias === 1) return /*tr*/"cambiada ayer";
+    if (dias < 30) return /*tr*/`cambiada hace ${dias} días`;
+    return d.toLocaleDateString("es-ES", { month: "short", year: "numeric" });
+  }
+  function caraCarpeta(c) {
+    let n = 0;
+    for (const letra of c.ruta) n = (n * 31 + letra.charCodeAt(0)) % 9973;
+    const cara = h("span", { class: `proy-cara proy-c${(n % 5) + 1}`, "aria-hidden": "true" }, nombreBonito(c.nombre).charAt(0).toUpperCase());
+    if (c.logo) {
+      const img = h("img", { src: `/api/proyectos/candidatos/logo?ruta=${encodeURIComponent(c.ruta)}`, alt: "", loading: "lazy" });
+      // Hasta que carga (o si no vale) se ve la inicial: nunca un hueco ni una imagen rota.
+      img.addEventListener("load", () => cara.classList.add("con-logo"));
+      img.addEventListener("error", () => img.remove());
+      cara.append(img);
+    }
+    return cara;
+  }
+  const TRAZO_LUPA = /*id*/"M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5L20 20";
+  const TRAZO_CARPETA = /*id*/"M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
+  function trazo(d) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    for (const [k, v] of [["viewBox", "0 0 24 24"], ["width", "18"], ["height", "18"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "1.6"], ["aria-hidden", "true"]]) svg.setAttribute(k, v);
+    const linea = document.createElementNS(NS, "path");
+    linea.setAttribute("d", d);
+    svg.append(linea);
+    return svg;
+  }
+  // La fila entera se toca. La misma en la guía, en el buscador y al explorar.
+  const filaCandidato = (c, alTocar, { elegida, apagada, sub } = {}) => h("li", { class: "proy-fila" },
+    h("button", { class: "proy-op", type: "button", "data-ruta": c.ruta, disabled: !!apagada, "aria-pressed": elegida === undefined ? null : String(elegida),
+      "aria-label": apagada ? null : /*tr*/`Elegir ${nombreBonito(c.nombre)}`, onclick: alTocar },
+      caraCarpeta(c),
+      h("span", { class: "proy-t" }, h("b", {}, nombreBonito(c.nombre)),
+        h("small", {}, sub || `${dondeEsta(c.corta)}${c.cambiado ? ` · ${cambiada(c.cambiado)}` : ""}`)),
+      h("span", { class: "proy-marca", "aria-hidden": "true" }, elegida ? "✓" : "›")));
 
   function pasoPrimeros(n, { id, hecho, titulo, cuerpo }, abierto) {
     const alternar = () => { pasoAbierto = abierto ? "" : id; abiertoHecho = hecho; pintarListaSesiones(); };
@@ -2252,10 +2299,10 @@
     } else if (proy.lista === null) {
       dos = [h("p", { role: "status" }, "Buscando carpetas en tu ordenador… (unos segundos)"), otra];
     } else if (!proy.lista.length) {
-      dos = [h("p", {}, proy.incompleto ? SIN_TIEMPO : "No veo carpetas con git. Escribe la ruta de la que quieras."), otra];
+      dos = [h("p", {}, proy.incompleto ? SIN_TIEMPO : "No veo proyectos todavía. Elige la carpeta que quieras."), otra];
     } else {
-      dos = [h("p", {}, "Estas carpetas de tu ordenador usan git:"),
-        h("ul", { class: "proy-lista" }, ...proy.lista.slice(0, 3).map((c) => filaCandidato(c, () => dialogoProyecto({ anadir: c.ruta })))),
+      dos = [h("p", {}, "Estos parecen proyectos tuyos:"),
+        h("ul", { class: "proy-lista" }, ...proy.lista.slice(0, 3).map((c) => filaCandidato(c, () => dialogoProyecto({ elegida: c })))),
         proy.incompleto ? h("p", {}, SIN_TIEMPO) : null, otra];
     }
     // El móvil solo promete un código cuando ya se puede entrar desde fuera.
@@ -2321,16 +2368,16 @@
     return [...lista].sort((a, b) => puntos(b) - puntos(a));
   }
 
-  // `anadir`: añade esa ruta nada más abrirse. `escribir`: va directo al campo de la ruta.
-  // `alConversar(id)`: qué hace «Empezar una conversación» (de serie, una nueva en ese proyecto).
-  // `para`: un proyecto que ya existe sin carpeta: se elige la suya y se sigue directamente a conversar.
-  function dialogoProyecto({ anadir, escribir, alConversar, para } = {}) {
+  // El buscador de carpetas (SB-867): se escribe o se toca una, abajo sale qué va a pasar y un botón.
+  // `elegida`: la carpeta ya marcada al abrirse. `escribir`: va directo al campo.
+  // `alConversar(id)`: a dónde se sigue al añadirla (de serie, una conversación nueva en ese proyecto).
+  // `para`: un proyecto que ya existe sin carpeta: se elige la suya.
+  function dialogoProyecto({ elegida, escribir, alConversar, para } = {}) {
     const titulo = para ? `¿Dónde trabaja «${para.name}»?` : "Añadir proyecto";
     const dlg = h("dialog", { class: "proy-dlg", "aria-label": titulo });
     const cuerpo = h("div", { class: "proy-cuerpo" });
+    const pie = h("div", { class: "proy-pie" });
     const cerrar = () => { dlg.close(); };
-    dlg.append(h("header", {}, h("h2", {}, titulo), h("span", { class: "spacer" }),
-      h("button", { class: "c-ico", type: "button", "aria-label": "Cerrar", onclick: cerrar }, "✕")), cuerpo);
     const abridor = document.activeElement;
     dlg.addEventListener("close", () => {
       dlg.remove();
@@ -2342,23 +2389,30 @@
         if (destino) destino.focus();
       }, 0);
     });
-    let ocupado = false;
+    let ocupado = false, sel = elegida || null;
+    // Explorando: `carpetas` es lo que contestó el equipo sobre la carpeta abierta.
+    let explorando = false, carpetas = null, falloExplorar = "";
     const error = h("p", { class: "proy-error", role: "alert" });
-    const campo = h("input", { class: "proy-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+    const campo = h("input", { class: "proy-ruta", type: "search", enterkeyhint: "go", placeholder: "Nombre de tu proyecto", "aria-label": "Buscar un proyecto", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+    const esRuta = (x) => /^(~|\/|[A-Za-z]:\\)/.test(x);
+    const deRuta = (ruta, corta) => ({ ruta, corta: corta || ruta, nombre: ruta.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || ruta });
 
     async function guardar(ruta) {
       if (ocupado) return;
       ocupado = true;
       error.classList.add("espera");
       error.textContent = para && !ruta ? "Creando la carpeta…" : "Añadiendo…";
+      pintarPie();
+      // El nombre del proyecto, el que se ha visto. Una ruta escrita a mano se llama como su carpeta.
+      const nombre = !para && sel && sel.ruta === ruta && !sel.escrita ? nombreBonito(sel.nombre) : null;
       let r;
       try {
-        r = await api(para ? `/api/proyectos/${encodeURIComponent(para.id)}/carpeta` : "/api/proyectos", { metodo: "POST", cuerpo: ruta ? { ruta } : {} });
+        r = await api(para ? `/api/proyectos/${encodeURIComponent(para.id)}/carpeta` : "/api/proyectos", { metodo: "POST", cuerpo: ruta ? { ruta, ...(nombre ? { nombre } : {}) } : {} });
       } catch (e) {
         ocupado = false;
-        if (!error.isConnected || !cuerpo.contains(campo)) elegir(); // se abrió para añadir directamente
         error.classList.remove("espera");
         error.textContent = e.status === 0 ? "Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido y vuelve a intentarlo." : e.message;
+        pintarPie();
         return;
       }
       ocupado = false;
@@ -2368,40 +2422,104 @@
       pintarListaSesiones();
       repintarTablero();
       pintarBarra();
-      if (para) { if (dlg.open) { cerrar(); (alConversar || conversarEn)(r.id); } return; }
-      const seguir = h("button", { class: "btn pri", type: "button", onclick: () => { cerrar(); (alConversar || conversarEn)(r.id); } }, "Empezar una conversación");
-      poner(cuerpo, h("p", { role: "status" }, `✓ «${r.name}» ya es un proyecto.`), h("p", {}, "Sus conversaciones trabajan en esa carpeta."),
-        h("div", { class: "proy-botones" }, seguir, h("button", { class: "btn", type: "button", onclick: cerrar }, "Ahora no")));
-      seguir.focus();
+      if (!dlg.open) return;
+      cerrar();
+      if (!para) avisoBreve(/*tr*/`«${r.name}» añadido.`, true);
+      (alConversar || conversarEn)(r.id);
     }
 
-    function elegir() {
-      const lista = h("div", {});
-      const pintarCandidatos = () => {
-        if (proy.error) poner(lista, h("p", { role: "alert" }, proy.error));
-        else if (proy.lista === null) poner(lista, h("p", { role: "status" }, "Buscando carpetas en tu ordenador… (unos segundos)"));
-        else if (!proy.lista.length) poner(lista, h("p", {}, proy.incompleto ? SIN_TIEMPO : "No veo carpetas con git sin añadir. Escribe la ruta."));
-        else poner(lista, h("ul", { class: "proy-lista" }, ...parecidas(proy.lista, para).map((c) => filaCandidato(c, () => guardar(c.ruta)))), proy.incompleto ? h("p", {}, SIN_TIEMPO) : null);
-      };
-      pintarCandidatos();
-      proy.lista = null; // se busca de nuevo: puede haber carpetas nuevas
-      pedirCandidatos().then(pintarCandidatos);
-      const forma = h("form", { class: "proy-otra", onsubmit: (ev) => { ev.preventDefault(); if (campo.value.trim() || !para) guardar(campo.value); } },
-        h("label", {}, "Otra carpeta…", campo), h("button", { class: "btn", type: "submit" }, "Añadir"));
-      if (para) {
-        const crear = h("button", { class: "btn pri", type: "button", onclick: () => guardar() }, "Crear una carpeta nueva");
-        poner(cuerpo, h("p", {}, "Aún no tiene carpeta. Claude podrá leer y cambiar lo que haya en la que elijas."),
-          h("div", { class: "proy-botones" }, crear), error, h("h3", {}, "O usa una que ya tienes"), lista, forma);
-        return;
-      }
-      poner(cuerpo, h("p", {}, "Claude podrá leer y cambiar lo que haya en la carpeta que añadas."), ...(escribir ? [forma, error, lista] : [lista, forma, error]));
+    function elegir(c) {
+      sel = c;
+      error.textContent = "";
+      pintar();
+      const boton = pie.querySelector(".btn.pri");
+      if (boton) boton.focus();
     }
+    const fila = (c, extra) => filaCandidato(c, () => elegir(c), { elegida: !!sel && sel.ruta === c.ruta, ...extra });
+
+    async function mirar(ruta) {
+      explorando = true; carpetas = null; falloExplorar = ""; sel = null;
+      pintar();
+      try {
+        carpetas = await api("/api/bienvenida/carpetas", { metodo: "POST", cuerpo: ruta ? { ruta } : {} });
+      } catch (e) {
+        falloExplorar = e.status === 0 ? "Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido y vuelve a intentarlo." : e.message;
+      }
+      if (dlg.open) pintar();
+    }
+
+    const enlace = (texto, alTocar) => h("button", { class: "proy-enlace", type: "button", onclick: alTocar }, texto);
+
+    function lasCarpetas() {
+      const c = carpetas;
+      if (falloExplorar) return [h("p", { role: "alert" }, falloExplorar), enlace("Reintentar", () => mirar(null))];
+      if (!c) return [h("p", { role: "status" }, "Mirando tus carpetas…")];
+      const subir = c.arriba !== null ? enlace(/*tr*/"‹ Subir", () => mirar(c.arriba)) : null;
+      return [
+        h("div", { class: "proy-lugar" }, subir, h("span", {}, c.arriba === null ? "Tus carpetas" : c.corta)),
+        c.carpetas.length ? h("ul", { class: "proy-lista" }, ...c.carpetas.map((x) => {
+          const carpeta = { ruta: x.ruta, nombre: x.nombre, corta: x.corta };
+          const li = fila(carpeta, { apagada: !x.elegible || !!x.scope, sub: x.scope ? "Ya es un proyecto" : x.corta });
+          if (x.dentro) li.append(h("button", { class: "proy-dentro", type: "button", "aria-label": /*tr*/`Ver dentro de ${x.nombre}`, onclick: () => mirar(x.ruta) }, "Ver dentro"));
+          return li;
+        })) : h("p", {}, "Aquí no hay más carpetas."),
+      ];
+    }
+
+    function losCandidatos() {
+      const texto = campo.value.trim();
+      if (esRuta(texto)) return [h("ul", { class: "proy-lista" }, fila({ ...deRuta(texto), escrita: true }, { sub: texto }))];
+      if (proy.error) return [h("p", { role: "alert" }, proy.error)];
+      if (proy.lista === null) return [h("p", { role: "status" }, "Buscando carpetas en tu ordenador… (unos segundos)")];
+      const palabras = sinTildes(texto).split(/\s+/).filter(Boolean);
+      const hay = parecidas(proy.lista, para).filter((c) => {
+        const donde = sinTildes(`${c.nombre} ${nombreBonito(c.nombre)}`);
+        return palabras.every((x) => donde.includes(x));
+      });
+      const resto = proy.incompleto ? h("p", {}, SIN_TIEMPO) : null;
+      if (!hay.length) return [h("p", {}, texto ? "No hay ninguna con ese nombre." : proy.incompleto ? SIN_TIEMPO : "No veo carpetas nuevas. Explora las tuyas."), texto ? resto : null];
+      return [h("ul", { class: "proy-lista" }, ...hay.map((c) => fila(c))), resto];
+    }
+
+    function pintarCuerpo() {
+      const arriba = cuerpo.scrollTop;
+      const crear = para && !explorando && !campo.value.trim()
+        ? [h("p", {}, "Aún no tiene carpeta."), h("button", { class: `btn${sel ? "" : " pri"}`, type: "button", onclick: () => guardar() }, "Crear una carpeta nueva"), h("h3", {}, "O usa una que ya tienes")]
+        : [];
+      poner(cuerpo, ...crear, ...(explorando ? lasCarpetas() : losCandidatos()));
+      cuerpo.scrollTop = arriba;
+    }
+
+    function pintarPie() {
+      const cambiar = enlace(explorando ? /*tr*/"‹ Volver al buscador" : "Explorar mis carpetas", () => {
+        if (!explorando) return mirar(null);
+        explorando = false; sel = null; pintar(); campo.focus();
+      });
+      if (!explorando) cambiar.prepend(trazo(TRAZO_CARPETA));
+      poner(pie, error,
+        sel ? h("p", { class: "proy-aviso", title: sel.corta }, "Claude podrá leer y cambiar lo que haya en esta carpeta.") : null,
+        sel ? h("button", { class: "btn pri proy-anadir", type: "button", disabled: ocupado, onclick: () => guardar(sel.ruta) }, /*tr*/`Añadir ${nombreBonito(sel.nombre)}`)
+          : cambiar);
+    }
+    function pintar() { pintarCuerpo(); pintarPie(); }
+
+    campo.addEventListener("input", () => { explorando = false; sel = null; error.textContent = ""; pintar(); cuerpo.scrollTop = 0; });
+    const forma = h("form", { class: "proy-busca", role: "search", onsubmit: (ev) => {
+      ev.preventDefault();
+      const filas = cuerpo.querySelectorAll(".proy-op:not(:disabled)");
+      if (sel) guardar(sel.ruta);
+      else if (campo.value.trim() && filas.length === 1) filas[0].click();
+    } }, trazo(TRAZO_LUPA), campo);
+    dlg.append(h("header", {}, h("h2", {}, titulo), h("span", { class: "spacer" }),
+      h("button", { class: "c-ico", type: "button", "aria-label": "Cerrar", onclick: cerrar }, "✕")), forma, cuerpo, pie);
 
     document.body.append(dlg);
-    if (anadir) { poner(cuerpo, error); dlg.showModal(); guardar(anadir); return; }
-    elegir();
+    if (!elegida) proy.lista = null; // se busca de nuevo: puede haber carpetas nuevas
+    pintar();
+    pedirCandidatos().then(() => { if (dlg.open && !explorando) pintar(); });
     dlg.showModal();
-    if (escribir) campo.focus();
+    // En el móvil el teclado taparía las carpetas: solo se abre si se pidió escribir.
+    if (escribir || window.matchMedia("(pointer: fine)").matches) campo.focus();
   }
 
   // Qué pide cada conversación, por orden: una respuesta, paciencia o que la leas. `null`: nada.
