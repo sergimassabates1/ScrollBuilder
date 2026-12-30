@@ -23,6 +23,7 @@ from bandeja.runner import (
     Runner,
     Uso,
     agente_para,
+    agente_vigente,
     argv_claude,
     argv_ligera,
     fallo_de_instalacion,
@@ -2213,6 +2214,27 @@ def test_agente_para_sin_plugin_es_ninguno(cfg: Config) -> None:
 
 def test_agente_para_con_rol_que_el_plugin_no_tiene(cfg: Config) -> None:
     assert agente_para(cfg, "web-cmo") is None  # no hay agents/cmo.md
+
+
+def test_conversacion_con_agente_de_un_plugin_quitado_se_reanuda_sin_el(
+    cfg: Config, store: Store, tmp_path: Path, argv_log: Path
+) -> None:
+    """Si falla, quitar `plugin_dir` deja sin poder seguir toda conversación abierta con él:
+    `claude` no arranca con un `--agent` que no encuentra."""
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Arreglo", None, "web-cto")
+    assert asyncio.run(_correr(runner, sid))["status"] == "done"
+    cfg.plugin_dir = None
+    assert asyncio.run(_correr(runner, sid))["status"] == "done"
+    antes, despues = (x["argv"] for x in _llamadas(argv_log))
+    assert antes[antes.index("--agent") + 1] == "mi-plugin:cto"
+    assert "--resume" in despues and "--agent" not in despues
+
+
+@pytest.mark.parametrize("agente", [None, "otro:cto", "mi-plugin:cmo", "cto"])
+def test_agente_vigente_solo_el_que_el_plugin_tiene(cfg: Config, agente: str | None) -> None:
+    assert agente_vigente(cfg, "mi-plugin:cto") == "mi-plugin:cto"
+    assert agente_vigente(cfg, agente) is None
 
 
 def test_run_sin_plugin_ni_proyectos_extra_funciona(

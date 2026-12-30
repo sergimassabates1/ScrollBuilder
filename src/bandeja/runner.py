@@ -407,6 +407,18 @@ def agente_para(cfg: Config, owner: str, area: str = "") -> str | None:
     return None
 
 
+def agente_vigente(cfg: Config, agente: str | None) -> str | None:
+    """El agente guardado en una conversación, solo si el `plugin_dir` de hoy lo sigue teniendo:
+    `claude` no arranca con un `--agent` que no encuentra, y una conversación abierta con un plugin
+    que luego se quita o se cambia se quedaría sin poder seguir. Sin él va con el de serie."""
+    if not agente or cfg.plugin_dir is None:
+        return None
+    nombre, _, rol = agente.partition(":")
+    if nombre != nombre_plugin(cfg.plugin_dir):
+        return None
+    return agente if (cfg.plugin_dir / "agents" / f"{rol}.md").is_file() else None
+
+
 def mcp_config(env: dict[str, str] | None = None) -> str:
     """`--mcp-config` de cada run: el servidor de la bandeja, con el Python del propio
     núcleo (su venv ya tiene `bandeja`) y el código en el PYTHONPATH por si no está instalado.
@@ -1684,7 +1696,8 @@ class Runner:
     def _pista_area(self, sesion: dict[str, Any]) -> list[str]:
         """La skill del área con la que se abrió la sesión, si no tiene agente de rol."""
         area = sesion.get("area")
-        return [areas.pista_skill(area)] if area in areas.AREAS and not sesion.get("agent") else []
+        con_agente = agente_vigente(self.cfg, sesion.get("agent"))
+        return [areas.pista_skill(area)] if area in areas.AREAS and not con_agente else []
 
     def _modelo_de_tipo(self, tipo: str, scope: str, owner: str = "") -> str:
         """Modelo de Ajustes para el tipo; sin config válida, el del rol (`models` del núcleo)."""
@@ -2441,7 +2454,7 @@ class Runner:
                 session_id=session_id,
                 resume=bool(s.get("started")),
                 model=modelo,
-                agent=s.get("agent"),
+                agent=agente_vigente(self.cfg, s.get("agent")),
                 cfg=self.cfg,
                 data=self.data,
                 repo=Path(s["cwd"]),
