@@ -42,7 +42,8 @@ def _tabla(idioma: str) -> dict[str, int]:
 
 _TABLAS = {idioma: _tabla(idioma) for idioma in ("es", "en")}
 _UNO = {"es": ("uno", "un", "una"), "en": ("one",)}
-_PUNTUACION = re.compile(r"(?<!\d)[.,:/]|[.,:/](?!\d)|[;!?¡¿\"'«»“”\u2018\u2019()\[\]…]")
+# Corta también los números («mil, dos mil» son dos). El punto de «.5» es decimal y se queda.
+_PUNTUACION = re.compile(r"[.,](?!\d)|(?<!\d)[:/]|[:/](?!\d)|[;!?¡¿\"'«»“”\u2018\u2019()\[\]…]")
 
 
 def _sin_tildes(texto: str) -> str:
@@ -104,5 +105,5 @@ def clave(texto: str) -> str:
     idioma = "en" if i18n.idioma() == "en" else "es"
     miles = "," if idioma == "en" else r"\."
     limpio = re.sub(rf"(?<=\d){miles}(?=\d{{3}}\b)", "", _sin_tildes(texto))
-    palabras = _PUNTUACION.sub(" ", re.sub(r"(?<=[a-z])-(?=[a-z])", " ", limpio)).split()
-    return " ".join(_en_cifras(palabras, idioma))
+    trozos = _PUNTUACION.split(re.sub(r"(?<=[a-z])-(?=[a-z])", " ", limpio))
+    return " ".join(p for trozo in trozos for p in _en_cifras(trozo.split(), idioma))

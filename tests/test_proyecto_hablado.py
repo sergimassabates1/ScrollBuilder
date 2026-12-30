@@ -520,3 +520,17 @@ def test_el_que_se_cambia_por_el_mismo_escrito_de_otra_manera_no_se_pierde(casa:
     _, motor, _ = _motor(casa, leido(objetivos=["llegar a treinta"]), vuelta)
     _contar(motor, "una cosa")
     assert _contar(motor, "ponlo en cifras")["ficha"]["objetivos"] == ["Llegar a 30"]
+
+
+@pytest.mark.parametrize(
+    ("uno", "otro"),
+    [
+        ("vender mil, dos mil si se puede", "vender tres mil si se puede"),
+        ("vender cien, dos al día", "vender 102 al día"),
+        ("subir un .5%", "subir un 5%"),
+    ],
+)
+def test_la_puntuacion_no_junta_numeros_distintos(casa: Path, uno: str, otro: str) -> None:
+    _, motor, _ = _motor(casa, leido(objetivos=[uno]), leido(objetivos=[otro]))
+    _contar(motor, "una cosa")
+    assert _contar(motor, "y otra")["ficha"]["objetivos"] == [uno, otro]

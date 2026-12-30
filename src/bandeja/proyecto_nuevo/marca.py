@@ -19,6 +19,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import re
 import secrets
 import threading
@@ -689,8 +690,12 @@ class Marca:
         # La misma regla que en el borrador (`_poner_colores`): si al llegar habrían cambiado.
         cambiarian = d["colores"] == m["base"] and (m["otra"] or len(d["colores"]) < 3)
         esperados = colores if cambiarian else None
+        fuente = m["fuente"]
+        # La de su carpeta manda y no hace falta esperar la de Claude, tampoco tras un reinicio.
+        if not fuente and not m["otra"] and (suya := self._la_suya(d)) and suya.fuentes:
+            fuente = suya.fuentes[0]
         return {
-            "fuente": m["fuente"],
+            "fuente": fuente,
             "logo": m["logo"],
             "idea": d["ficha"]["idea"],  # para volver a pedir lo que se quede a deber
             "esperaLogo": logo,
@@ -698,12 +703,12 @@ class Marca:
             "sustituye": m["logo"]["v"] if logo and m["logo"] else None,
             "esperaColores": esperados,
             "sustituyeColores": d["colores"][:1] if personal else d["colores"],
-            "fuenteVieja": m["fuente"],
+            "fuenteVieja": fuente,
             "rechazados": m["base"] if m["otra"] else [],  # con «Otra marca», los que no quiere
             "personal": personal,
             # La letra, si no se esperan colores y su pieza sigue en marcha. Con «Otra marca»,
             # la que hay es la de antes.
-            "esperaFuente": colores if not esperados and (m["otra"] or not m["fuente"]) else None,
+            "esperaFuente": colores if not esperados and (m["otra"] or not fuente) else None,
             "web": None if personal else m.get("web"),
             "esperaWeb": web["intento"] if web and web["estado"] == "haciendo" else None,
         }
@@ -989,10 +994,12 @@ class Marca:
                 if marca and (marca.get("sinGuardar") or marca.get("webSinGuardar")):
                     continue
                 with contextlib.suppress(VersionConflict):
-                    if "at" not in datos:  # de antes de apuntar la fecha: el plazo empieza hoy
+                    at: Any = datos.get("at")
+                    # Sin fecha que valga (de antes de apuntarla): el plazo empieza hoy.
+                    if type(at) not in (int, float) or not math.isfinite(at):
                         datos["at"] = ahora
                         self.store.set("proyecto_nuevo", doc["id"], datos, doc["version"])
-                    elif ahora - datos["at"] > GUARDAR_HECHO_S:
+                    elif ahora - at > GUARDAR_HECHO_S:
                         self.store.delete("proyecto_nuevo", doc["id"], doc["version"])
                         self._borrar_logos(doc["id"].removeprefix("creado-"))
 
@@ -1155,9 +1162,11 @@ class Marca:
         if hecho is None:
             return
         datos = hecho["data"]
-        datos["marca"]["esperaFuente"] = None
+        marca = datos["marca"]
         if fuente:
-            datos["marca"].update(fuente=fuente, sinGuardar=True)
+            marca.update(fuente=fuente, esperaFuente=None, sinGuardar=True)
+        else:  # no vale: se sigue debiendo, hasta decirlo
+            marca.update(motivo="no_valido", fallidosLetra=marca.get("fallidosLetra", 0) + 1)
         self.store.set("proyecto_nuevo", hecho["id"], datos, hecho["version"])
         if fuente:
             self._guardar_tarde(bid)
