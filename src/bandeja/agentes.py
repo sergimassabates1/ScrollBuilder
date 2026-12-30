@@ -33,9 +33,10 @@ PLANES = {
 }
 
 # Con una de estas, `claude -p` puede cobrar por uso aunque haya sesión con suscripción.
-PAGO_POR_USO = (*API_VARS, "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
-# De esas, las que cobran seguro. Un token u otra dirección (un proxy) pueden no hacerlo.
-COBRA_SEGURO = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
+# Claude Code va por la nube (y cobra ella) solo si la variable está encendida: «0» la apaga.
+NUBES = ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
+APAGADA = ("", "0", "false", "no", "off")
+PAGO_POR_USO = (*API_VARS, *NUBES)
 
 _cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 
@@ -53,10 +54,12 @@ def _claude(programa: str) -> dict[str, Any]:
             tipo = datos.get("subscriptionType")
             plan = PLANES.get(tipo.lower()) if sesion and isinstance(tipo, str) else None
     entorno = scrubbed_env({})
-    if any(entorno.get(v) for v in PAGO_POR_USO):
+    nube = any(entorno.get(v, "").strip().lower() not in APAGADA for v in NUBES)
+    if nube or any(entorno.get(v) for v in API_VARS):
         plan = None
     visto: dict[str, Any] = {"instalado": ruta is not None, "sesion": sesion}
-    if any(entorno.get(v) for v in COBRA_SEGURO):
+    # Una clave a otra dirección (un proxy) puede no cobrar: eso no se afirma.
+    if nube or (entorno.get("ANTHROPIC_API_KEY") and not entorno.get("ANTHROPIC_BASE_URL")):
         visto["porUso"] = True
     return visto | ({"plan": plan} if plan else {})
 

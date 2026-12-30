@@ -806,7 +806,7 @@
   // Bedrock o Vertex se paga; Enterprise y lo que el PC no reconoce dependen de su contrato.
   function coste() {
     const c = claude();
-    const frase = c && c.porUso ? "Esto sí se paga: Claude cobra cada uso. Scroll Builder no cobra nada."
+    const frase = c && c.porUso ? "Esto sí se paga: se cobra cada uso. Scroll Builder no cobra nada."
       : c && c.plan && c.plan !== "Enterprise" ? "Esto no te cuesta dinero."
       : "Puede que se pague: depende de cómo esté contratado tu Claude. Scroll Builder no cobra nada.";
     return h("p", { class: "bv-legal" }, frase);

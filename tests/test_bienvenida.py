@@ -758,6 +758,18 @@ def test_el_agente_claude_dice_su_plan_solo_si_se_sabe(
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://example.com")
     por_proxy = agentes._claude("claude")
     assert "plan" not in por_proxy and "porUso" not in por_proxy
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-inventada")
+    assert "porUso" not in agentes._claude("claude")
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.delenv("ANTHROPIC_BASE_URL")
+    # Por la nube se paga; con la variable apagada todo sigue como sin ella.
+    for nube in agentes.NUBES:
+        monkeypatch.setenv(nube, "1")
+        assert agentes._claude("claude").get("porUso") is True
+        monkeypatch.setenv(nube, "0")
+        apagada = agentes._claude("claude")
+        assert "porUso" not in apagada and apagada.get("plan") == plan
+        monkeypatch.delenv(nube)
 
 
 def test_un_proyecto_sin_marca_la_recibe_antes_y_todo_cuenta_en_su_consumo(tmp_path: Path) -> None:

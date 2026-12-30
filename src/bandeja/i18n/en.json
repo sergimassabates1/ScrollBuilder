@@ -2165,7 +2165,7 @@
  "Esto no me lo preguntes": "Don't ask me this",
  "Esto no parece un token de Cloudflare. Copia el comando que empieza por «cloudflared» o el texto largo que empieza por «eyJ».": "This doesn't look like a Cloudflare token. Copy the command that starts with “cloudflared” or the long text that starts with “eyJ”.",
  "Esto no te cuesta dinero.": "This doesn't cost you money.",
- "Esto sí se paga: Claude cobra cada uso. Scroll Builder no cobra nada.": "This does cost money: Claude charges for each use. Scroll Builder charges nothing.",
+ "Esto sí se paga: se cobra cada uso. Scroll Builder no cobra nada.": "This does cost money: each use is charged. Scroll Builder charges nothing.",
  "Estrategia": "Strategy",
  "Estrella": "Star",
  "Estrella dada. Suma en el total público, sin tu nombre.": "Star given. It adds to the public total, without your name.",
