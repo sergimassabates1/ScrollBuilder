@@ -1840,6 +1840,19 @@ class Runner:
 
     # --- runs ------------------------------------------------------------------
 
+    def _ultimo_turno(self, session_id: str, sesion: dict[str, Any]) -> str:
+        """El turno detrás del que va uno nuevo: el último que espera o está en marcha y, si no hay
+        ninguno, `lastRun`. Este no cambia hasta que un run arranca: dos mensajes encolados antes
+        se saltarían el primero."""
+        pendientes = self.store.query(
+            "runs",
+            [("session", "==", session_id), ("status", "in", ["queued", "running"])],
+            sin=("steps",),
+        )
+        if pendientes:
+            return max(pendientes, key=lambda d: str(d["data"].get("createdAt") or ""))["id"]
+        return str((sesion.get("lastRun") or {}).get("id") or "")
+
     async def start(
         self,
         session_id: str,
@@ -1879,7 +1892,7 @@ class Runner:
         vivo = self._en_vivo(session_id, prompt, origen)
         # Contestar una carta no deja atrás lo que enseñó el turno anterior: sigue por juzgar
         sigue = responde_a or deja_pendientes or origen in ORIGENES_SOLA
-        tras = str((sesion_doc["data"].get("lastRun") or {}).get("id") or "") if sigue else ""
+        tras = self._ultimo_turno(session_id, sesion_doc["data"]) if sigue else ""
         self.store.set(
             "runs",
             rid,
