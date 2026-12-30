@@ -1,6 +1,7 @@
-// Ajustes › «Tareas automáticas» se rehace sola: con un campo a medio escribir, ni pierde lo tecleado ni
-// el foco, y lo nuevo sale al salir de él. Uso: node ajustes_repintado_navegador.js <playwright> <url>.
+// Las tareas automáticas, en «En directo» («Más ajustes»), se rehacen solas: con un campo a medio escribir (el reparto), ni
+// pierde lo tecleado ni el foco, y lo nuevo sale al salir de él. Uso: node ajustes_repintado_navegador.js <playwright> <url>.
 const { chromium } = require(process.argv[2]);
+const { abrirFilas } = require("./rutas");
 const base = process.argv[3];
 
 (async () => {
@@ -13,16 +14,19 @@ const base = process.argv[3];
   await p.fill('input[name="password"]', "una-contraseña-larga");
   await p.click("#form-login button[type=submit]");
   await p.waitForSelector('[data-view="chat"]', { state: "attached", timeout: 10000 });
-  await p.evaluate(() => window.BandejaExt.irA("ajustes"));
+  await p.evaluate(() => window.BandejaExt.irA("directo"));
+  await abrirFilas(p);
+  await p.locator(".aut-abrir").click();
   const out = { errores };
-  const au = p.locator(".au");
+  const au = p.locator(".aut");
   const cajas = au.locator(".au-pct");
   await cajas.first().waitFor();
-
+  const estado = au.locator(".au-estado");
+  out.estadoAntes = await estado.textContent();
   // Lo que hace llegar un cambio de tareas (la relectura, a los 2 s) y un repintado del tablero
   const repintar = async () => {
     const leida = p.waitForResponse((r) => r.url().endsWith("/api/automaticas") && r.request().method() === "GET");
-    await p.evaluate(() => { window.SBAJ.cambios([["tasks", "x"]]); window.BandejaExt.repintar(); });
+    await p.evaluate(() => { window.SBN_AUTO.cambios([["config", "automaticas"]]); window.BandejaExt.repintar(); });
     await (await leida).finished();
     await p.evaluate(() => new Promise((ok) => setTimeout(ok, 0)));
   };
@@ -36,6 +40,7 @@ const base = process.argv[3];
   await p.evaluate(() => window.SBN.api("/api/automaticas/pausa", { metodo: "PUT", cuerpo: { todo: true } }));
   await repintar();
   out.cuota = await sigue(cuota);
+  out.estadoMientras = await estado.textContent();
   await p.keyboard.type("0");
   await cajas.nth(1).fill("20");
   await cajas.nth(2).fill("10");
@@ -43,30 +48,10 @@ const base = process.argv[3];
   out.sinGuardar = await guardar.isDisabled();
   await guardar.click();
   await au.locator(".au-reparto .au-cab").first().locator(".btn").waitFor(); // «A partes iguales»
-  await au.getByRole("button", { name: "Reanudar todo" }).waitFor(); // lo nuevo, al salir del campo
+  // Lo nuevo, al salir del campo
+  await p.waitForFunction((antes) => document.querySelector(".aut .au-estado").textContent !== antes, out.estadoAntes);
+  out.estadoTras = await estado.textContent();
 
-  // Un tope, que se guarda con su botón
-  const gpu = au.getByLabel("Memoria de GPU máxima (GB)");
-  const max = await coger(gpu);
-  await p.keyboard.type("5");
-  await repintar();
-  out.tope = await sigue(max);
-  // Con Intro se guarda y se ve
-  const guardado = () => p.waitForResponse((r) => r.url().endsWith("/api/automaticas/concurrencia"));
-  let puesto = guardado();
-  await p.keyboard.press("Enter");
-  await puesto;
-  out.trasIntro = await p.evaluate(() => document.activeElement.tagName); // fuera del campo: se ve cómo quedó
-  // Al pasar a otro campo, lo del primero sigue escrito y el foco donde está
-  await coger(gpu);
-  await p.keyboard.type("6");
-  const otro = await coger(au.getByLabel("Tope por tarea (millones de tokens)"));
-  await p.keyboard.type("5");
-  await repintar();
-  out.siguiente = await sigue(otro);
-  puesto = guardado();
-  await au.locator(".au-guardar-topes").click();
-  await puesto;
   await b.close();
   console.log(JSON.stringify(out));
 })();

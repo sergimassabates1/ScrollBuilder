@@ -1,5 +1,5 @@
-"""Las tareas automáticas se encienden desde «En directo», también cuando están todas apagadas, y sus
-topes se cambian ahí, en las barras de «Tu equipo»."""
+"""Las tareas automáticas se encienden, se paran, se priorizan, se vetan y se reparten desde «En directo»,
+a 390 y a 1280 px; en Ajustes ya no hay bloque. Los topes se cambian en las barras de «Tu equipo»."""
 
 from pathlib import Path
 from typing import Any
@@ -41,20 +41,38 @@ def test_se_encienden_y_se_apagan_desde_en_directo(
             extra=[str(ancho)],
         )
     assert res["errores"] == [] and res["desborda"] is False
-    assert (res["apagadas"], res["botonMuerto"], res["equipoAntes"]) == ("Apagadas", 0, False)
-    assert res["pide"].endswith("Elige un proyecto y pulsa «Encender».")
-    assert res["falta"] == "Falta pulsar «Encender»."  # el interruptor solo no enciende nada
-    assert res["focoChoque"].startswith("p-")
-    assert res["plegado"]  # abierto, el círculo no cabría en la primera pantalla
-    assert (res["numeros"], res["sinPulsar"]) == (False, 0)
-    # Una sola petición: o se guarda todo o nada
-    assert res["envios"] == ["/api/automaticas/proyectos"]
-    assert res["encendidas"] == "Tienda"
-    assert (res["maxAntes"], res["barra"]) == ("8", "mín 4 · máx 18")
-    assert "Blog" not in res["trasChoque"]  # no se guardó encima
-    assert (res["focoTras"], res["focoSigue"], res["boton"]) == ("abrir", "abrir", "Apagar")
-    # Fallo de red con cambio ajeno: se avisa y lo elegido a medias se suelta
-    assert res["redConCambio"][0].startswith("Otra pantalla") and res["redConCambio"][1] == "false"
-    assert res["colgado"].startswith("Sin conexión")  # a los 25 s como mucho
+    if ancho == 390:  # sin solape, el caso de 16 y 17 no probaría nada
+        assert res["encima"] == "max"
+    # Sin nada encendido: los interruptores están y la frase dice qué tocar, en «En directo»
+    assert res["apagadas"].startswith("Enciende un proyecto")
+    assert res["interruptoresApagados"] is True
+    # Un toque enciende, sin confirmar: un envío y el Automode, que sale al encender, dice «Encendido»
+    assert res["encendida"] == "true" and res["automodeTras"] == "Encendido"
+    assert res["envios"] == ["PUT /api/automaticas/proyectos"]
+    assert res["servidorEncendida"] is True
+    # Fila abierta: prioritario, pausa y veto se guardan desde la fila, y el foco se queda en el mismo botón
+    assert res["prioFoco"] == "tienda:1" and res["prioServidor"] is True
+    assert res["pausaFoco"] == "tienda" and res["pausaServidor"] is True
+    assert "en pausa" in res["enPausaFila"] and res["pausaQuitada"] is True
+    assert res["vetoServidor"] is True and res["vetoQuitado"] is True
+    # Con dos encendidos, el reparto sale en «Más ajustes» y se guarda desde ahí
+    assert res["repartoServidor"] == {"tienda": 60, "blog": 40}
+    # Ajustes ya no tiene el bloque
+    assert res["textoEnAjustes"] is False and res["controlesEnAjustes"] == 0
+    # Apagar desde la misma pantalla
+    assert res["apagadasTras"].startswith("Enciende un proyecto") and res["servidorApagado"] is True
+    # Choque con otra pestaña: se dice, se relee y el foco sigue en el interruptor
+    assert res["focoChoque"] == "app" and res["estadoChoque"] == "false"
+    assert res["focoTras"] == "app"
+    # Otra pantalla enciende otros mientras esta tiene el suyo viejo: no se guarda encima
+    assert res["trasChoque"] == ["false", "true", "true"] and res["envioTrasChoque"] == [
+        "PUT /api/automaticas/proyectos"
+    ]
+    # Sin conexión: se dice y el interruptor queda como estaba
+    assert res["redConCambio"][0].startswith("Sin conexión") and res["redConCambio"][1] == "false"
+    # A los 25 s como mucho, con el aviso del corte por tiempo («El PC tardó…») o el de sin conexión
+    assert res["colgado"].startswith(("Sin conexión", "El PC tardó"))
     assert automaticas.leer(store).proyectos == ()
+    # Las barras de «Tu equipo» (máximo y mínimo) se guardan aparte
+    assert (res["maxAntes"], res["barra"]) == ("8", "mín 4 · máx 18")
     assert concurrencia.propios(store).max == 10 and res["crece"] == "20"

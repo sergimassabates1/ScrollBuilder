@@ -18,18 +18,22 @@ import logging
 import re
 import secrets
 import threading
+import time
 import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from pydantic import BaseModel, Field, field_validator
 
 from bandeja import analisis, bienvenida, errores, i18n, objetivos, proyecto_nuevo, proyectos, uso
 from bandeja.config import Config
 from bandeja.extensiones import GASTOS_SUELTOS, ErrorHttp
-from bandeja.proyecto_nuevo.marca import Marca, texto_identidad
+from bandeja.proyecto_nuevo import web_marca
+from bandeja.proyecto_nuevo.iguales import clave
+from bandeja.proyecto_nuevo.marca import Marca, a_deber, huella, sin_salir, texto_identidad
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.proyecto_nuevo.hablado")
@@ -184,11 +188,16 @@ def _sumar(ahora: list[str], enviados: list[str], lectura: Lectura) -> list[str]
     """Los objetivos de la ficha con lo nuevo. Ninguno se pierde porque el modelo no lo repita:
     solo sale el que la persona dice que ya no quiere (`quitar`), y el que quitó tocando no
     vuelve."""
-    vistos = {t.casefold() for t in enviados}
-    fuera = {t.casefold() for t in _titulos(lectura.quitar)} & vistos
+    fuera = {t.casefold() for t in _titulos(lectura.quitar)} & {t.casefold() for t in enviados}
     quedan = [t for t in ahora if t.casefold() not in fuera]
-    vistos |= {t.casefold() for t in ahora}
-    nuevos = [t for t in lectura.objetivos if t.strip().casefold() not in vistos]
+    vistos = {clave(t) for t in [*enviados, *ahora]}
+    # El que se cambia por otro igual salvo en la forma de escribirlo entra con la nueva.
+    cambiados = {clave(t) for t in fuera}
+    nuevos = [
+        t
+        for t in lectura.objetivos
+        if t.strip().casefold() not in fuera and (clave(t) not in vistos or clave(t) in cambiados)
+    ]
     return _titulos([*quedan, *nuevos])
 
 
@@ -685,6 +694,31 @@ class Borrador(Marca):
             self._soltar_ficheros(str(borrador), {**datos, "respuesta": respuesta})
         return {**respuesta, "creado": False}
 
+    def tarjeta(self, sid: str) -> dict[str, Any] | None:
+        """Lo que se enseña al empezar en un proyecto creado aquí: su logo, su página, su primer
+        objetivo y si aún se espera algo de la marca. None si no se creó hablando."""
+        hechos = (d["data"] for d in self.store.list(COLECCION) if d["id"].startswith("creado-"))
+        hecho = next((x for x in hechos if x["respuesta"]["id"] == sid), None)
+        nombre = proyecto_nuevo.nombre_de(self.store, self.cfg, sid)
+        doc, sc = self.store.get("scopes", sid), self.cfg.scopes.get(sid)
+        if hecho is None or nombre is None or doc is None or sc is None:
+            return None
+        identidad = doc["data"].get("identidad")
+        guardada = identidad.get("web") if isinstance(identidad, dict) else None
+        ruta = guardada.get("ruta") if isinstance(guardada, dict) else None
+        crudo = web_marca.leer(sc.repo, ruta) if ruta else None
+        metas = [d["data"] for d in self.store.list(objetivos.COLECCION)]
+        suyas = [g for g in metas if g.get("scope") == sid and g.get("status") == "activo"]
+        primera = min(suyas, key=lambda g: g.get("order") or 0, default=None)
+        web = f"/api/proyecto-nuevo/web/{quote(sid)}?v={huella(crudo)}" if crudo else None
+        return {
+            "name": nombre,
+            "logo": bienvenida.url_logo_aceptado(self.store, self.cfg, sid),
+            "web": web,
+            "objetivo": primera["title"] if primera else None,
+            "esperando": a_deber(hecho.get("marca")) and not sin_salir(self.store, sid),
+        }
+
     def _sigue_ahi(self, hecho: Doc) -> None:
         """Lo creado que ya se ha quitado ni se da por bueno ni se toca."""
         if proyecto_nuevo.nombre_de(self.store, self.cfg, hecho["data"]["respuesta"]["id"]) is None:
@@ -722,6 +756,7 @@ class Borrador(Marca):
 
     def _apuntar_hecho(self, borrador: str, datos: dict[str, Any]) -> None:
         doc = self._hecho_de(borrador)
+        datos.setdefault("at", time.time())  # cuándo se creó, para borrarlo cuando ya no sirva
         self.store.set(COLECCION, f"creado-{borrador}", datos, doc["version"] if doc else None)
 
     def _titulos_de(self, sid: str) -> set[str]:
@@ -772,4 +807,8 @@ def _colores(d: Mapping[str, Any]) -> list[str]:
 
 def _titulos(valores: list[str]) -> list[str]:
     limpios = (_una_linea(v, objetivos.TITULO_MAX) for v in valores)
-    return list(dict.fromkeys(t for t in limpios if t))
+    unos: dict[str, str] = {}  # el mismo dicho de otra manera, una vez: gana el primero
+    for t in limpios:
+        if t:
+            unos.setdefault(clave(t), t)
+    return list(unos.values())

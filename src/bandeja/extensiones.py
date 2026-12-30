@@ -248,7 +248,7 @@ class Concurrencia:
     # `{ajustes: {min, media, max, ramMaxGb, techo}, ahora: {enMarcha, …}, estado, uso}`; `{}`, no
     # sale
     ver: Callable[[Nucleo, datetime], dict[str, Any]]
-    # `{min, media, max, ramMaxGb, gpuMaxGb, techo}`, los que cambian; ValueError si no valen
+    # `{min, media, max, ramMaxGb, techo}`, los que cambian; ValueError si no valen
     guardar: Callable[[Nucleo, dict[str, Any], datetime], object]
 
 

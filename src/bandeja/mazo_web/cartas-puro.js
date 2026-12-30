@@ -291,12 +291,14 @@
     return out.sort((x, y) => x.prioridad - y.prioridad || ms(x.since) - ms(y.since) || (x.key < y.key ? -1 : 1));
   }
 
-  // El Feed: lo más nuevo, arriba (pedido por el dueño el 2026-12-29); lo que no dice desde cuándo está, al final. Los montones,
-  // el Top 5 y la voz siguen el orden de `repartir`.
-  function loNuevoArriba(cartas) {
+  // El Feed: delante lo que tiene parado un proyecto (`paran`, sus claves) y, después, lo más nuevo arriba (pedido por el dueño
+  // el 2026-12-29); lo que no dice desde cuándo está, al final. Los montones, el Top 5 y la voz siguen el orden de `repartir`.
+  function loNuevoArriba(cartas, paran) {
+    const claves = new Set(paran || []);
+    const para = (c) => Number(claves.has((c.parte ? c.parte.madre : c).key));
     // por segundos: las preguntas de una misma tanda se llevan 1 ms (`_hora_en_orden`) y conservan el orden en que se hicieron
     const seg = (c) => { const d = Date.parse(c.since || ""); return isFinite(d) ? Math.floor(d / 1000) : 0; };
-    return [...cartas].sort((x, y) => seg(y) - seg(x));
+    return cartas.map((c) => (para(c) ? { ...c, para: true } : c)).sort((x, y) => para(y) - para(x) || seg(y) - seg(x));
   }
 
   // `{ proyectos: [{scope, cartas, tipos: [{tipo, n}]}], paraTodos: {…} | null, total, nProyectos }`. Los proyectos con más

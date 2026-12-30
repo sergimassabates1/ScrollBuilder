@@ -167,6 +167,7 @@ def _arbol(store: Store) -> None:
         "g0": ("destino", "Ser el café de referencia del barrio", "activo", "2031-12-31"),
         "g2": ("semana", "Cerrar la licencia de obra", "activo", "2030-06-07"),
         "g3": ("mes", "Llegar a 40 desayunos al día", "propuesto", "2030-07-31"),
+        "g4": ("semana", "Abrir también los domingos", "propuesto", "2030-06-14"),
     }
     for gid, (hz, titulo, estado, due) in metas.items():
         data = {"scope": "cafe", "type": "goal", "horizon": hz, "title": titulo, "status": estado}
@@ -273,6 +274,7 @@ def test_las_vistas_de_un_proyecto(tmp_path: Path) -> None:
     assert "#3B2A20" in textos["lleno-marca"] and "Grano" in textos["lleno-marca"]
     assert "Propuesto" in textos["lleno-objetivos"]
     assert "Poner objetivo" in textos["lleno-objetivos"]
+    assert res["descartar"] == ["propuesto", "propuesto", "abandonado"]  # un toque no basta
     assert res["aceptado"] == ["activo", "activo"]  # en los dos anchos, sin salir de la vista
     assert res["nuevo"] == "Llamar al gestor" and res["cambiado"] == "Cerrar la licencia ya"
     assert res["aprendizaje"] == ["pausado", "activo"]

@@ -466,20 +466,21 @@
   function vistaWeb() {
     const url = V.b.marca.web;
     if (!url) return null;
-    if (!V.web || V.web.dataset.v !== url) {
-      const marco = h("iframe", { src: url, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "Página web" });
-      const caja = h("div", { class: "pn-web", "data-v": url }, marco,
-        h("button", { type: "button", "data-f": /*id*/"web", "aria-label": "Ver la página web en grande",
-          onclick: () => window.SBV.abrir({ clase: "html", src: url, aislada: true, titulo: /*tr*/"Página web" }) }));
-      new ResizeObserver(() => {
-        const ancho = caja.clientWidth, alto = caja.clientHeight;
-        if (!ancho || !alto) return;
-        const escala = Math.min(ancho / ANCHO_WEB, alto / ALTO_WEB);
-        marco.style.cssText = `width:${ancho / escala}px;height:${alto / escala}px;transform:scale(${escala})`;
-      }).observe(caja);
-      V.web = caja;
-    }
+    if (!V.web || V.web.dataset.v !== url) V.web = cajaWeb(url);
     return V.web;
+  }
+  function cajaWeb(url) {
+    const marco = h("iframe", { src: url, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "Página web" });
+    const caja = h("div", { class: "pn-web", "data-v": url }, marco,
+      h("button", { type: "button", "data-f": /*id*/"web", "aria-label": "Ver la página web en grande",
+        onclick: () => window.SBV.abrir({ clase: "html", src: url, aislada: true, titulo: /*tr*/"Página web" }) }));
+    new ResizeObserver(() => {
+      const ancho = caja.clientWidth, alto = caja.clientHeight;
+      if (!ancho || !alto) return;
+      const escala = Math.min(ancho / ANCHO_WEB, alto / ALTO_WEB);
+      marco.style.cssText = `width:${ancho / escala}px;height:${alto / escala}px;transform:scale(${escala})`;
+    }).observe(caja);
+    return caja;
   }
 
   // Paso 3: el estado real de cada pieza, sin barras inventadas.
@@ -761,7 +762,7 @@
   // `para`: «carpeta» (la del proyecto ya empezado) o «madre» (dónde se crea uno de cero).
   function abrirHoja(para) {
     const panel = h("div", { class: "pn-hoja" });
-    V.hoja = { para, panel, lista: null, error: "", ruta: "" };
+    V.hoja = { para, panel, lista: null, error: "", ruta: "", escribir: false };
     V.centro.hidden = true;
     V.nodo.append(panel);
     mirar(para === /*id*/"madre" ? V.b.madre : null);
@@ -782,12 +783,20 @@
     try {
       const r = await api("/api/bienvenida/carpetas", { metodo: "POST", cuerpo: ruta ? { ruta } : {}, limiteMs: ESPERA_MS });
       if (!V || V.hoja !== mia) return;
-      Object.assign(mia, { lista: r, error: "", ruta: "" });
+      Object.assign(mia, { lista: r, error: "", ruta: "", escribir: false });
     } catch (e) {
       if (!V || V.hoja !== mia) return;
       mia.error = motivoDe(e);
     }
     pintarHoja(true);
+  }
+
+  // Escribir la ruta, plegado como en la bienvenida.
+  function escribirRuta(s, escrita) {
+    const d = h("details", { class: "bv-otra", open: s.escribir }, h("summary", { "data-f": /*id*/"escribir" }, "Escribir dónde está"),
+      h("form", { class: "pn-escrita", onsubmit: (ev) => { ev.preventDefault(); if (s.ruta.trim()) usar(s.ruta.trim()); } }, escrita, h("button", { class: "btn", type: "submit" }, "Usar esta carpeta")));
+    d.addEventListener("toggle", () => { s.escribir = d.open; });
+    return d;
   }
 
   async function usar(ruta) {
@@ -810,7 +819,7 @@
           h("span", { class: "bv-p-nombre" }, h("b", {}, x.nombre), x.scope ? h("small", {}, "Ya es un proyecto") : null)),
         x.dentro && sirve ? h("button", { class: "pn-enlace", type: "button", "aria-label": /*tr*/`Ver dentro de ${x.nombre}`, onclick: () => mirar(x.ruta) }, "Ver dentro ›") : null);
     };
-    const escrita = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+    const escrita = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Dónde está la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
     escrita.value = s.ruta;
     escrita.addEventListener("input", () => { s.ruta = escrita.value; });
     poner(s.panel,
@@ -823,11 +832,55 @@
       s.error ? h("p", { class: "pn-error", role: "alert" }, s.error) : null,
       !c ? (s.error ? h("button", { class: "btn", type: "button", onclick: () => mirar(null) }, "Reintentar") : giro("Mirando tus carpetas…"))
         : c.carpetas.length ? h("ul", { class: "bv-filas pn-carpetas" }, ...c.carpetas.map(fila)) : h("p", { class: "pn-nota" }, "Aquí no hay más carpetas."),
-      h("form", { class: "pn-escrita", onsubmit: (ev) => { ev.preventDefault(); if (s.ruta.trim()) usar(s.ruta.trim()); } }, escrita, h("button", { class: "btn", type: "submit" }, "Usar esta ruta")),
+      escribirRuta(s, escrita),
       c && (madre || (c.arriba !== null && c.elegible && !c.scope))
         ? h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"usar-esta", onclick: () => usar(c.ruta) }, /*tr*/`Usar ${c.corta}`) : null);
     if (nuevo) { const v = s.panel.querySelector('[data-f="volver"]'); if (v) v.focus(); }
   }
 
-  window.SBPN = { abrir, reanudar, comoEntrar };
+  // --- la tarjeta del proyecto recién creado, en su conversación aún vacía --------------------------
+
+  // Devuelve su nodo, o null si el proyecto no se creó hablando. `alEmpezar(mensaje)` lo envía y decide cuándo el botón
+  // vuelve a valer; `alContar()` lleva a la caja de escribir. Si la marca sigue en marcha, se completa sola al llegar.
+  const CADA_MS = 4000, VECES = 45;
+  async function tarjeta(id, { alEmpezar, alContar }) {
+    const ruta = `/api/proyecto-nuevo/tarjeta/${encodeURIComponent(id)}`;
+    let t = (await pedir(ruta)).recien, quedan = VECES;
+    if (!t) return null;
+    const marca = h("div", { class: "pn-t-marca" }), espera = h("p", { class: "pn-nota", role: "status" });
+    const objetivo = h("p", { class: "pn-t-objetivo" });
+    const empezar = h("button", { class: "btn pri pn-crear", type: "button", onclick: () => {
+      empezar.disabled = true;
+      alEmpezar(t.objetivo
+        ? /*tr*/`Empecemos por este objetivo: «${t.objetivo}». Dime cuál es el primer paso y ponte con él.`
+        : /*tr*/"Empecemos. Con lo que ya sabes de este proyecto, dime cuál es el primer paso y ponte con él.");
+    } }, "Empezar por aquí");
+    const nodo = h("section", { class: "pn-tarjeta", "aria-label": t.name }, marca,
+      objetivo, espera, empezar, h("button", { class: "pn-enlace", type: "button", onclick: alContar }, "Prefiero contarlo yo"));
+    let firma = "";
+    const ponerMarca = () => {
+      objetivo.textContent = t.objetivo ? /*tr*/`Objetivo: ${t.objetivo}` : ""; // el que se ve es el que se envía
+      objetivo.hidden = !t.objetivo;
+      espera.textContent = t.esperando && quedan > 0 ? "Claude sigue con la marca: saldrá aquí." : "";
+      espera.hidden = !espera.textContent;
+      const nueva = JSON.stringify([t.logo, t.web]);
+      if (nueva === firma) return; // el marco no se recarga sin motivo
+      firma = nueva;
+      marca.replaceChildren(...[
+        h("div", { class: "pn-firma" }, t.logo ? h("img", { class: "pn-logo", src: t.logo, alt: "Logo del proyecto" }) : null, h("h1", {}, t.name)),
+        t.web ? cajaWeb(t.web) : null].filter(Boolean));
+    };
+    const seguir = () => setTimeout(async () => {
+      if (!nodo.isConnected) return;
+      quedan -= 1;
+      if (!document.hidden) t = (await pedir(ruta).catch(() => null) || {}).recien || t;
+      ponerMarca();
+      if (t.esperando && quedan > 0) seguir();
+    }, CADA_MS);
+    ponerMarca();
+    if (t.esperando) seguir();
+    return nodo;
+  }
+
+  window.SBPN = { abrir, reanudar, comoEntrar, tarjeta };
 })();

@@ -221,8 +221,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await foto("2-proyectos");
     juntar(vistas, await medidas());
     await p.locator(".bv-proyecto", { hasText: "mi-tienda" }).click();
-    out.legal2 = await p.locator(".bv-legal").innerText();
-    out.legalALaVista = await aLaVista(".bv-legal");
+    out.legal2 = await p.locator(".bv-legal").allInnerTexts().then((t) => t.join(" "));
+    out.legalALaVista = (await aLaVista(".bv-legal")) && (await aLaVista(".bv-legal ~ .bv-legal"));
     out.detalle = await p.locator(".bv-plegado p").evaluate((n) => n.textContent);
     out.botonAviso = await aLaVista(principal);
     out.tituloAviso = await titulo();
@@ -326,7 +326,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
       await texto('[data-f="anterior"]'), await texto(".bv-pagina"), await texto('[data-f="siguiente"]'), await p.locator(".bv-paginas").getAttribute("aria-label")];
     await busca.fill("mi-tienda");
     await p.locator(".bv-proyecto", { hasText: "mi-tienda" }).click();
-    out.legal2 = await p.locator(".bv-legal").innerText();
+    out.legal2 = await p.locator(".bv-legal").allInnerTexts().then((t) => t.join(" "));
     await p.locator('[data-f="analizar"]').click();
     await aObjetivos();
     out.boton = await boton();
@@ -399,7 +399,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     if (recarga === "recarga") { await p.reload(); await listo(); await falla(); }
     await p.locator('[data-f="primero"]').click();
     await p.locator(".bv-plegado").waitFor();
-    out.despues = [await titulo(), await p.locator(".bv-legal").innerText()];
+    out.despues = [await titulo(), await p.locator(".bv-legal").allInnerTexts().then((t) => t.join(" "))];
     // Echarse atrás no es dar el permiso: «Volver a analizar» vuelve a enseñarlo.
     await p.locator(".bv-atras").click();
     await p.locator(".bv-plegado").waitFor({ state: "detached" });
@@ -455,9 +455,12 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     // Un nombre suelto no llega al permiso: se dice y se ofrece crear la carpeta.
     await p.locator('[data-f="otra"]').click();
     await p.locator('[data-f="ruta"]').fill("sock shop");
-    await p.locator('[data-f="usar"]').click();
-    await p.locator(".bv-error").waitFor();
-    const visto = async () => [await aLaVista(".bv-error"), await aLaVista('[data-f="crear-suelto"]')];
+    // Sin enviar nada: el botón principal ya dice lo que hará, y no hay otro al lado.
+    out.alEscribir = [await boton(), await p.locator('[data-f="usar"]').count()];
+    await p.locator('[data-f="ruta"]').press("Enter");
+    const ayuda = p.locator('.bv-otra [role="status"]');
+    await ayuda.waitFor();
+    const visto = async () => [await aLaVista('.bv-otra [role="status"]'), await aLaVista('[data-f="crear-suelto"]')];
     const conBoton = await visto();
     // Nada se corta bajo la cabecera: el título entero y sin desplazar.
     out.sueltoCabe = [await sobra(), await aLaVista(".bv h1")];
@@ -471,19 +474,36 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.avisoALaVista = [conBoton[0], conIntro[0]];
     out.crearALaVista = [conBoton[1], conIntro[1]];
     await p.locator('[data-f="ruta"]').fill("sock shop");
-    await p.locator('[data-f="usar"]').click();
     await p.locator('[data-f="crear-suelto"]', { hasText: /sock shop(?!s)/ }).waitFor();
-    out.suelto = [await titulo(), await p.locator(".bv-error").innerText(), await p.locator('[data-f="analizar"]').count()];
+    out.suelto = [await titulo(), await ayuda.innerText(), await p.locator('[data-f="analizar"]').count()];
+    out.sinRinas = [await p.locator(".bv-error:visible").count(), await p.locator('[data-f="usar"]').count(), await p.locator('[data-f="otra"]').isVisible()];
     out.ofrece = await p.locator('[data-f="crear-suelto"]').innerText();
+    // Al corregir no vuelve ningún rojo: ni de un nombre a una ruta, ni tras una ruta mala.
+    const rojos = () => p.locator(".bv-otra .bv-error:visible").count();
+    const ruta = p.locator('[data-f="ruta"]');
+    await ruta.fill("~/proyectos");
+    out.corregida = [await rojos()];
+    await ruta.fill("/no/existe");
+    await ruta.press("Enter");
+    await p.locator(".bv-otra .bv-error").waitFor();
+    await ruta.fill("/no/exist");
+    out.corregida.push(await rojos());
+    await ruta.fill("");
+    out.corregida.push(await rojos());
+    await ruta.fill("sock shop");
+    await ruta.press("Enter");
+    await p.locator('.bv-otra [role="status"]').waitFor();
     out.principalSuelto = await boton(); // crearla es el botón principal, no un texto suelto
     // Buscando con el aviso puesto: el recuento se ve, y al borrar el buscador sigue ahí.
     const cabe = async () => [await sobra(), await aLaVista(".bv h1")];
     const filtro = p.locator('[data-f="filtro"]');
     out.sueltoBusca = [];
-    await p.locator('[data-f="otra"]').click(); // plegado: vuelve todo
+    await p.locator('[data-f="ruta"]').fill(""); // borrado: vuelve todo
     out.plegado = await filtro.isVisible();
     await filtro.fill("zzz");
-    await p.locator('[data-f="otra"]').click();
+    await p.locator('[data-f="ruta"]').fill("sock shop");
+    await p.locator('[data-f="ruta"]').press("Enter");
+    await p.locator('.bv-otra [role="status"]').waitFor();
     out.sueltoBusca.push(await p.locator(".bv-cuantos").isVisible(), ...(await cabe()));
     await filtro.fill("");
     out.sueltoBusca.push(await filtro.isVisible());
@@ -492,8 +512,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await fila("blog").waitFor();
     await p.locator('[data-f="otra"]').click();
     await p.locator('[data-f="ruta"]').fill("sock shop");
-    await p.locator('[data-f="usar"]').click();
-    await p.locator('[data-f="crear-suelto"]').waitFor();
+    await p.locator('[data-f="ruta"]').press("Enter");
+    await p.locator('.bv-otra [role="status"]').waitFor();
     out.sueltoDentro = await cabe();
     await foto(`${idioma}-dentro-suelto`);
     await p.locator('[data-f="subir"]').click();
@@ -525,13 +545,14 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="crear"]').click();
     await aviso();
     out.tituloNueva = await titulo();
-    out.permisoVacia = [await p.locator(".bv-legal").innerText(), await boton(), await p.locator('[data-plegado="envio"], .bv-plegado').count()];
+    out.coste = await p.locator(".bv-legal").nth(1).innerText();
+    out.permisoVacia = [await p.locator(".bv-legal").first().innerText(), await boton(), await p.locator('[data-plegado="envio"], .bv-plegado').count()];
     await foto(`${idioma}-permiso-nueva`);
     // Si mientras tanto le meten algo, se enseña el permiso entero y no se envía nada.
     await p.route("**/api/bienvenida/carpetas/comprobar", async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, json: { ...(await x.json()), vacia: false } }); });
     await p.locator('[data-f="analizar"]').click();
     await p.locator(".bv-plegado").waitFor();
-    out.yaConAlgo = [await titulo(), await p.locator(".bv-legal").innerText()];
+    out.yaConAlgo = [await titulo(), await p.locator(".bv-legal").first().innerText()];
     await quitar("**/api/bienvenida/carpetas/comprobar");
     await atras();
     await fila("sock shop").waitFor();

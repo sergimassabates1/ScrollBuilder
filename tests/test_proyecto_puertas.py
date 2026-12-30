@@ -13,6 +13,7 @@ from bandeja import (
     mazo_ext,
     objetivos_ext,
     plugins,
+    proyecto_marca_plugin,
     proyecto_puertas,
     publicar,
 )
@@ -222,3 +223,47 @@ def test_los_objetivos_y_aprendizajes_son_los_del_proyecto(tmp_path: Path) -> No
         ("Nunca con prisa", False),
         ("Siempre en corto", True),
     ]
+
+
+def _leer(caja: plugins.Plugins, nombre: str = "Demo") -> dict[str, Any]:
+    return proyecto_marca_plugin.leer(caja, "demo", nombre)
+
+
+def test_una_marca_sin_proyecto_se_empareja_por_el_nombre_entero(tmp_path: Path) -> None:
+    """Si falla, un proyecto enseña la marca de otro cuyo nombre empieza igual."""
+    caja = _marca_del_plugin(tmp_path, config(tmp_path))
+    marca = {"nombre": "Asociación de Vecinos del Norte"}
+    _entregar(caja, {"para": "vecinos", "marca": marca})
+    assert _leer(caja, "Asociación de Vecinos del Sur")["guia"] is None
+    assert _leer(caja, "Asociación de Vecinos del")["guia"] is None
+    assert _leer(caja, "asociacion de vecinos del norte")["guia"] is not None
+
+
+def test_lo_que_subio_la_persona_no_se_pierde_al_sumar_una_entrega(tmp_path: Path) -> None:
+    """Si falla, una lista nueva de imágenes esconde las que subió, y el plugin las conserva."""
+    caja = _marca_del_plugin(tmp_path, config(tmp_path))
+    png(tmp_path / "nueva.png", 4)
+    caja.poner_medio("lanza-tu-marca", tmp_path / "nueva.png")
+    subida = [{"titulo": "Mía", "medio": "poster.png", "subida": True}]
+    _entregar(caja, {"para": "demo", "marca": {"proyecto": "demo", "visuales": subida}})
+    otra = [{"titulo": "De Claude", "medio": "nueva.png"}]
+    _entregar(caja, {"para": "demo", "marca": {"visuales": otra}})
+    assert [v["titulo"] for v in _leer(caja)["guia"]["visuales"]] == ["De Claude", "Mía"]
+    _entregar(caja, {"para": "demo", "quitar": {"visuales": ["poster.png"]}})
+    assert [v["titulo"] for v in _leer(caja)["guia"]["visuales"]] == ["De Claude"]
+
+
+def test_un_dato_raro_del_plugin_no_tumba_el_proyecto(tmp_path: Path) -> None:
+    """Si falla, un `id` o una `pieza` que no son texto dejan el proyecto sin cargar."""
+    caja = _marca_del_plugin(tmp_path, config(tmp_path))
+    _entregar(
+        caja,
+        {
+            "para": "demo",
+            "marca": {"proyecto": "demo", "visuales": [{"medio": ["x"]}]},
+            "piezas": [{"id": ["MV"]}, {"id": 7}],
+            "publicaciones": [{"id": {"a": 1}}, {"id": "bien", "pieza": ["MV"]}],
+            "quitar": {"publicaciones": [["x"]]},
+        },
+    )
+    assert [p["id"] for p in _leer(caja)["calendario"]] == ["demo/bien"]

@@ -29,8 +29,15 @@ function colores(id) {
   const fondo = Z.colorProyecto(id, propio).b;
   return `--sc:${fondo};color:${Z.tintaSobre(fondo)}`;
 }
-// El logo del proyecto, si nació con uno (siempre como imagen); si no, su inicial sobre su color.
-const sello = (p) => /^\/api\/bienvenida\/logo\//.test(p.logo || "") ? h("img", { class: "pr-sello", src: p.logo, alt: "", loading: "lazy" }) : h("span", { class: "pr-sello", style: colores(p.id), "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
+// El logo del proyecto, el mismo que en el Feed (siempre como imagen); sin él, su inicial sobre su color.
+const logo = (p) => (/^\/api\/bienvenida\/logo\//.test(p.logo || "") ? p.logo : BandejaExt.logoScope(p.id));
+const inicial = (p) => h("span", { class: "pr-sello", style: colores(p.id), "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
+function sello(p) {
+  if (!logo(p)) return inicial(p);
+  const img = h("img", { class: "pr-sello", src: logo(p), alt: "", loading: "lazy" });
+  img.addEventListener("error", () => img.replaceWith(inicial(p))); // roto: la inicial, como en el Feed
+  return img;
+}
 const estadoDe = (p) => (p.estado === "parado" ? h("span", { class: "pr-est parado" }, "Parado") : p.estado === "avanza" ? h("span", { class: "pr-est" }, "Avanza") : null);
 const boton = (clase, texto, alPulsar, mas = {}) => h("button", { class: clase, type: "button", onclick: alPulsar, ...mas }, texto);
 
@@ -55,6 +62,14 @@ function poneAlDia() {
   const habia = !!(P.datos && P.datos.hayParados);
   P.datos = sinLoContestado(P.real);
   if (habia !== P.datos.hayParados) BandejaExt.repintar(); // el punto de aviso de la barra
+  avisarAlFeed();
+}
+// Qué preguntas tienen parado su proyecto: el Feed las pone las primeras y lo dice en cada una.
+function avisarAlFeed() {
+  const claves = P.datos.proyectos.flatMap((p) => (p.estado === "parado" ? p.paran || [] : []));
+  if (String(claves) === String(window.SBPARAN || [])) return;
+  window.SBPARAN = claves;
+  window.dispatchEvent(new CustomEvent("sb:proyectos-paran"));
 }
 function cargar() {
   if (P.pide) { P.otra = true; return P.pide; }
@@ -350,14 +365,19 @@ async function mandar(p, ruta, cuerpo, metodo, aviso) {
 }
 const decidir = (p, o, accion) => mandar(p, `/api/objetivos/${encodeURIComponent(o.id)}/decidir`, { if_version: o.version, accion }, "POST", accion === "aceptar" ? "Objetivo aceptado" : "Objetivo descartado");
 const marcar = (p, o, status, aviso) => mandar(p, `/api/arbol/${encodeURIComponent(o.id)}`, { if_version: o.version, status }, "PATCH", aviso);
+// Descartarlo no se puede deshacer desde aquí: se pregunta antes, en la misma tarjeta.
 function propuesto(p, o) {
+  const k = `descartar-${o.id}`;
   return h("div", { class: "pr-nodo propuesto", "data-objetivo": o.id },
     h("span", { class: "pr-sello-p" }, "Propuesto"),
     h("h4", {}, o.titulo),
     o.due ? h("p", { class: "pr-nota" }, `para el ${fecha(o.due)}`) : null,
-    h("div", { class: "pr-acciones" },
-      boton("btn pri", "Aceptar", () => decidir(p, o, /*id*/"aceptar"), { "data-foco": `${o.id}:aceptar` }),
-      boton("btn", "Descartar", () => decidir(p, o, /*id*/"descartar"), { "data-foco": `${o.id}:descartar` })));
+    abierto(p, k) ? h("p", { class: "pr-fallo", role: "alert" }, "¿Descartar este objetivo?") : null,
+    h("div", { class: "pr-acciones" }, abierto(p, k)
+      ? [boton("btn", "Sí, descartar", () => { delete P.ver[`${p.id}:${k}`]; decidir(p, o, /*id*/"descartar"); }, { "data-foco": `${o.id}:si` }),
+        boton("btn", "No", () => { alternar(p, k); enfocar(`${o.id}:descartar`); }, { "data-foco": `${o.id}:no` })]
+      : [boton("btn pri", "Aceptar", () => decidir(p, o, /*id*/"aceptar"), { "data-foco": `${o.id}:aceptar` }),
+        boton("btn", "Descartar", () => { alternar(p, k); enfocar(`${o.id}:no`); }, { "data-foco": `${o.id}:descartar` })]));
 }
 function nodo(p, o) {
   if (P.borradores[o.id]) return h("div", { class: "pr-nodo", "data-objetivo": o.id }, editor(p, o.id));
@@ -727,7 +747,7 @@ window.addEventListener("sb:feed-enviada", (ev) => {
 window.addEventListener("online", () => { if (P.error) cargar(); });
 
 // También sin nada a la vista, más despacio: la barra avisa de que hay un proyecto parado.
-const interesa = () => raiz.isConnected || (ancho.matches && !!elFeed());
+const interesa = () => raiz.isConnected || !!elFeed();
 let espera = 0;
 function refrescar() {
   if (espera) return;
@@ -744,7 +764,7 @@ BandejaExt.vista(/*id*/"proyectos", {
   // Los colores pueden llegar después que los proyectos: con ellos, los logos se repintan.
   alBandeja() {
     if (!P.datos) return;
-    const firma = P.datos.proyectos.map((p) => colores(p.id)).join();
+    const firma = P.datos.proyectos.map((p) => `${colores(p.id)} ${logo(p)}`).join();
     if (firma !== P.colores) { P.colores = firma; pintar(); }
   },
   insignia() { return P.datos && P.datos.hayParados ? { punto: true, titulo: "Hay un proyecto parado" } : null; },

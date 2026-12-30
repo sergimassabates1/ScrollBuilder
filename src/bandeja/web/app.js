@@ -517,6 +517,8 @@
   const nombreScope = (id) => !id ? SIN_PROYECTO : (S.scopes.find((s) => s.id === id) || {}).name || (window.SBT ? SBT.scopeName(id) : id);
   // El color lo da el servidor con la lista de proyectos (llega en la primera carga); el tablero, para los que no están en ella.
   const colorScope = (id) => !id ? "" : (S.scopes.find((s) => s.id === id) || {}).color || (window.SBT ? SBT.scopeColor(id) : "");
+  // El logo de un proyecto, el mismo en todas partes: con el que nació o el que dé una extensión; sin él, null (su inicial).
+  const logoScope = (id) => (S.scopes.find((s) => s.id === id) || {}).logo || (window.SBC_PURO ? window.SBC_PURO.logoProyecto(id) : null);
   const repintarTablero = () => { if (window.SBT) SBT.render(); };
 
   // --- login y arranque ------------------------------------------------------------
@@ -667,9 +669,11 @@
 
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
   async function cargarScopes() {
-    const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color]));
-    const antes = firma();
+    const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color, s.logo]));
+    const quienes = () => JSON.stringify(S.scopes.map((s) => [s.id, !!s.sinCarpeta]).sort());
+    const antes = firma(), estaban = quienes();
     S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra();
+    if (quienes() !== estaban) window.dispatchEvent(new Event("sb-proyectos")); // ajustes-proyecto.js
     // Lo que se pintó sin ellos (o con los de antes) se rehace: si no, queda el id por nombre y el logo gris.
     if (S.bandeja && firma() !== antes) { avisarVistas(); pintarSeccionesB(); }
   }
@@ -857,8 +861,8 @@
     // Un proyecto creado en otro sitio (otro dispositivo, Claude, una tarea) sale en el selector sin recargar.
     // Y si cambia lo asignado (el reparto o un límite), el orden también.
     if (cols.has("scopes") || lista.some(([c, id]) => (c === "config" && ["reparto", "automaticas"].includes(id)) || (c === "circulo" && id === "limites"))) {
-      const orden = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color])), antes = orden();
-      // El tablero y el Feed se pintaron con el orden, los nombres y los colores de antes: si son otros, se rehacen.
+      const orden = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color, s.logo])), antes = orden();
+      // El tablero y el Feed se pintaron con el orden, los nombres, los colores y los logos de antes: si son otros, se rehacen.
       cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return orden() === antes ? null : repintarTablero(); }).catch(() => null);
     }
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
@@ -1298,7 +1302,7 @@
   function ctxBandeja() {
     const post = (ruta, cuerpo, seguir) => enviarAccion({ ruta, cuerpo, etiqueta: "Respuesta", texto: cuerpo && cuerpo.texto, seguir });
     return {
-      get b() { return S.bandeja; }, get filtro() { return S.filtro; }, h, poner, hace, punto, colorCss, nombreScope, colorScope, dictado, vozPosible, api,
+      get b() { return S.bandeja; }, get filtro() { return S.filtro; }, h, poner, hace, punto, colorCss, nombreScope, colorScope, logoScope, dictado, vozPosible, api,
       aviso: avisoBreve, escribiendo, abrirSesion, pendientes,
       iconoVoz, soltar: soltarPendientes, botonAvisos,
       // Con la lista de siempre, la Bandeja se repinta al volver a ella: lo decidido en otra vista (el Mazo) ya no sale.
@@ -2009,7 +2013,7 @@
         requestAnimationFrame(poner);
         setTimeout(() => { if (turnosC.isConnected && turnosC.scrollTop === 0 && (S.chat.alFondo || S.chat.scroll > 200)) poner(); }, 300); // las imágenes aún cargan
       }
-    } else pintarNueva();
+    } else pintarNueva(enSitio === true);
     refrescarBajar();
   }
 
@@ -2725,16 +2729,17 @@
   }
   ANCHO.addEventListener("change", () => { if (nodoC.isConnected) pintarListaSesiones(); });
   const textoNueva = (scope, modelo) => (scope && (motorDe(modelo) === "codex" || (!modelo && S.codexPorDefecto))
-    ? `Codex trabajará en el repo de ${nombreScope(scope)}. ${LIMITES_CODEX}`
+    ? `Codex trabajará en ${nombreScope(scope)}. ${LIMITES_CODEX}`
     : !scope && (motorDe(modelo) === "codex" || (!modelo && S.codexPorDefecto))
     ? "Codex contestará sin cargar ningún proyecto: solo lee lo que adjuntes; no cambia ficheros ni usa internet."
     : scope && motorDe(modelo) === "opencode"
-    ? /*tr*/`${modeloYProveedor(modelo)} trabajará en el repo de ${nombreScope(scope)}, con su contexto y sus reglas.`
+    ? /*tr*/`${modeloYProveedor(modelo)} trabajará en ${nombreScope(scope)}, con su contexto y sus reglas.`
     : scope
-    ? `Claude trabajará en el repo de ${nombreScope(scope)}, con su contexto y sus reglas.`
+    ? `Claude trabajará en ${nombreScope(scope)}, con su contexto y sus reglas.`
     : "Para preguntar algo suelto. Claude no carga ningún proyecto ni reglas: busca en la web y lee lo que adjuntes, y gasta mucho menos.");
-  function pintarNueva() {
+  function pintarNueva(enSitio) { // `enSitio`: el chat no ha salido de la página
     const n = S.chat.nueva;
+    if (n && enSitio && mantenerRecien(n)) return;
     turnosC.replaceChildren();
     if (!n) {
       cabecera("Chat");
@@ -2777,6 +2782,57 @@
     enviar.fijar = () => ({ ...n });
     componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", enviar, null, undefined, () => ({ scope: n.scope }));
     pintarBarra();
+    pintarRecien(n);
+  }
+
+  // La app se repinta sola cada poco: con la tarjeta ya puesta se deja donde está (su página no se recarga, el foco no se
+  // pierde y un envío en marcha sigue siendo uno) y solo se pone al día lo de alrededor. Al volver de otra vista se pide otra vez.
+  const conConversacion = (scope) => misSesiones().some((s) => s.data.scope === scope);
+  let recien = null; // {n, scope, nodo}
+  const empezados = new Set(); // proyectos cuyo primer mensaje ya llegó y aún no está en la lista
+  // ¿Ya hay un primer mensaje de `scope` saliendo, guardado en el móvil o confirmado? «Empezar por aquí» no lo repite.
+  const primerMensajeEnCamino = (scope) => empezados.has(scope) || conConversacion(scope) || saliendo("nueva", scope)
+    || (!!cola && cola.lista().some((i) => i.tipo === "mensaje" && i.ruta === "/api/sesiones" && i.estado !== "fallido" && i.cuerpo.scope === scope));
+  function ajustarRecien() {
+    const b = recien && recien.nodo.querySelector(".pn-crear");
+    if (b) b.disabled = primerMensajeEnCamino(recien.scope);
+  }
+  window.addEventListener("sb-cola", ajustarRecien); // lo guardado salió, falló o se descartó
+  function mantenerRecien(n) {
+    if (!recien || recien.n !== n || recien.scope !== n.scope || !turnosC.contains(recien.nodo) || zonaComponer.dataset.clave !== "nueva" || conConversacion(n.scope)) return false;
+    const op = zonaComponer.querySelector(".c-opciones");
+    if (op && !op.open && !op.contains(document.activeElement)) op.replaceWith(opcionesChat());
+    pintarAyuda();
+    pintarBarra();
+    return true;
+  }
+
+  // Cambia el modelo en el mismo proyecto: cambia el texto; la tarjeta, si está, se queda.
+  function retocarTexto(n, vacio) {
+    if (!vacio || vacio.querySelector(".pn-tarjeta")) return;
+    vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+    pintarRecien(n);
+  }
+
+  // Un proyecto creado hablando y aún sin conversaciones: su tarjeta (proyecto-nuevo.js) en el sitio del texto.
+  async function pintarRecien(n) {
+    const vacio = turnosC.querySelector(":scope>.empty"), scope = n.scope;
+    if (!vacio || n.tarea || n.clave || !scope || !window.SBPN || conConversacion(scope)) return;
+    vacio.textContent = ""; // que el texto no asome antes que la tarjeta
+    const tarjeta = await window.SBPN.tarjeta(scope, {
+      async alEmpezar(mensaje) {
+        const clave = zonaComponer.dataset.clave, c = compositores.get(clave);
+        if (c.btn.disabled || primerMensajeEnCamino(scope)) return ajustarRecien();
+        const fijado = c.alEnviar.fijar(), fin = apuntarEnvio(clave, fijado.scope, mensaje);
+        c.btn.disabled = true;
+        try { await c.alEnviar(mensaje, [], fijado); }
+        catch (e) { avisoBreve(e.message || "No se pudo enviar."); }
+        finally { c.btn.disabled = false; fin(); }
+      },
+      alContar() { const ta = zonaComponer.querySelector("textarea"); if (ta) ta.focus(); },
+    }).catch(() => null);
+    if (S.chat.nueva !== n || n.scope !== scope || !vacio.isConnected || vacio.textContent) return;
+    if (tarjeta) { vacio.replaceChildren(tarjeta); recien = { n, scope, nodo: tarjeta }; ajustarRecien(); } else vacio.textContent = textoNueva(scope, n.model || deNivel(n));
   }
 
   // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los que más tokens tienen asignados, «Ver más» y «+».
@@ -2901,7 +2957,7 @@
   function llevarAlBorradorNuevo(id) {
     const cuadro = id && compositores.get(id), destino = compositores.get("nueva");
     if (!cuadro || cuadro.btn.disabled || cuadro.voz.vivo() || (destino && (destino.btn.disabled || destino.voz.vivo()))) return;
-    if (enVuelo.get(id) || enVuelo.get("nueva")) return; // al acabar, el envío borra su borrador y se llevaría lo juntado
+    if (saliendo(id) || saliendo("nueva")) return; // al acabar, el envío borra su borrador y se llevaría lo juntado
     if (window.SBLLEVAR && window.SBLLEVAR.texto(id, (sesion(id) || {}).data) !== null) return;
     const texto = S.chat.borradores[id] || "";
     if (texto.trim()) {
@@ -2919,6 +2975,7 @@
     pintarBarra();
     const vacio = turnosC.querySelector(".empty");
     if (vacio) vacio.textContent = textoNueva(id, n.model || deNivel(n));
+    pintarRecien(n);
     pintarAyuda();
     const op = zonaComponer.querySelector(".c-opciones"); // los modelos que valen dependen del proyecto
     if (op) op.replaceWith(opcionesChat());
@@ -3322,6 +3379,17 @@
   // Con un dictado aún esperando al PC, el cuadro de esa conversación es el mismo al volver: su texto se escribirá ahí.
   const compositores = new Map(); // clave -> el último cuadro que se montó
   const enVuelo = new Map(); // clave -> envíos sin respuesta (el cuadro puede haberse vuelto a montar entre tanto)
+  // ¿Hay uno de `clave` en marcha? Con `scope` o `texto`, solo si va al mismo proyecto o dice lo mismo.
+  const saliendo = (clave, scope, texto) => (enVuelo.get(clave) || []).some((e) => (scope === undefined && texto === undefined) || e.scope === scope || (!!texto && e.texto === texto));
+  // Apunta un envío y devuelve cómo darlo por acabado.
+  function apuntarEnvio(clave, scope, texto) {
+    const envio = { scope, texto };
+    enVuelo.set(clave, [...(enVuelo.get(clave) || []), envio]);
+    return () => {
+      enVuelo.set(clave, enVuelo.get(clave).filter((e) => e !== envio));
+      pintarPend(); // avisa (`sb-cola`) a quien espera a que acabe
+    };
+  }
   function componer(clave, alEnviar, encima, ayuda, skills) {
     zonaComponer.dataset.clave = clave;
     const pie = h("div", { class: "c-ayuda" }, [TACTIL ? "" : "Enter para enviar · Mayús + Enter, nueva línea", ayuda, TACTIL ? "" : "pega o arrastra archivos e imágenes"].filter(Boolean).join(" · "));
@@ -3395,6 +3463,11 @@
       if (cerrandoVoz || btn.disabled) return;
       // A quién va se decide al pulsar Enviar: lo que se toque mientras acaba el dictado o sale el envío no lo cambia.
       const alEnviar = este.alEnviar, fijado = alEnviar.fijar && alEnviar.fijar();
+      const scope = fijado ? fijado.scope : undefined;
+      // Salir del chat y volver monta otro cuadro con el botón libre: manda lo que aún está en marcha.
+      const repetido = () => saliendo(clave, scope, ta.value.trim());
+      const avisarRepetido = () => { aviso("Lo anterior aún se está enviando."); setTimeout(() => aviso(""), 4000); };
+      if (repetido()) { avisarRepetido(); return; }
       if (!leido && !mirarFin()) { aviso("El mensaje sigue más abajo: léelo hasta el final antes de enviarlo."); setTimeout(() => aviso(""), 6000); return; }
       if (voz.activo()) { // enviar dictando: para, fija lo que falte y envía
         cerrandoVoz = true; btn.disabled = true;
@@ -3409,10 +3482,15 @@
       if (!texto && !listos.length) return;
       pulso(form, btn);
       btn.disabled = true;
-      enVuelo.set(clave, (enVuelo.get(clave) || 0) + 1);
+      const fin = apuntarEnvio(clave, scope, texto);
       try {
         await alEnviar(texto, listos.map((a) => ({ id: a.id, nombre: a.nombre, tipo: a.tipo, tamano: a.tamano })), fijado);
-        delete S.chat.borradores[clave]; ta.value = ""; crecer();
+        // Si mientras tanto se montó otro cuadro, se vacía también el suyo, salvo que ya diga otra cosa.
+        const ahora = compositores.get(clave);
+        if (ahora === este || (S.chat.borradores[clave] || "").trim() === texto) {
+          delete S.chat.borradores[clave]; ta.value = ""; crecer();
+          if (ahora && ahora !== este) { ahora.ta.value = ""; ahora.crecer(); }
+        }
         // Lo enviado y lo que ya había fallado: lo añadido mientras se enviaba se queda para el siguiente mensaje.
         const fuera = adj.filter((x) => listos.includes(x) || fallidos.includes(x));
         for (const a of fuera) adj.splice(adj.indexOf(a), 1);
@@ -3420,7 +3498,7 @@
         pintarAdj();
       }
       catch (e) { aviso(e.message || "No se pudo enviar."); setTimeout(() => aviso(""), 5000); }
-      finally { btn.disabled = false; enVuelo.set(clave, enVuelo.get(clave) - 1); }
+      finally { btn.disabled = false; fin(); }
     } }, chips, clip, entrada, galeria, menu, voz.caja, btn);
     // El cuadro crece con el texto hasta su max-height (CSS) y, una vez en varias líneas, se queda
     // así hasta vaciarlo, como ChatGPT: si volviera a una línea al ganar ancho, parpadearía.
@@ -3458,7 +3536,7 @@
     });
     btn.before(opcionesChat());
     const { ondragover, ondragleave, ondrop } = zonaComponer;
-    const este = { voz, form, btn, crecer, alEnviar, skills, retirado: false, arrastre: { ondragover, ondragleave, ondrop } };
+    const este = { voz, form, ta, btn, crecer, alEnviar, skills, retirado: false, arrastre: { ondragover, ondragleave, ondrop } };
     compositores.set(clave, este);
     poner(zonaComponer, encima, form, pie);
     pintarAdj();
@@ -3706,7 +3784,7 @@
   function repintarNueva() {
     const n = S.chat.nueva, vacio = turnosC.querySelector(".empty");
     if (!n || S.chat.sesion || n.tarea || n.ext || !nivelGuardado()) return;
-    if (vacio) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+    retocarTexto(n, vacio);
     pintarAyuda();
   }
   // Con un nivel recordado, las cuotas no pueden ser de hace horas ni faltar al enviar.
@@ -3800,7 +3878,7 @@
         n.model = m;
         n.esfuerzo = esfuerzo;
         const vacio = turnosC.querySelector(".empty");
-        if (vacio && !n.tarea) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+        if (!n.tarea) retocarTexto(n, vacio);
         pintarAyuda();
       }
       pintar();
@@ -3990,7 +4068,9 @@
       return;
     }
     avisoBreve("Mensaje enviado", true);
-    await cargarSesiones().catch(() => null);
+    const empezado = it.ruta === "/api/sesiones" && it.cuerpo.scope;
+    if (empezado) { empezados.add(empezado); ajustarRecien(); } // antes de esperar: la cola ya no lo tiene
+    await cargarSesiones().then(() => empezados.delete(empezado), () => null);
     pintarListaSesiones();
     const sid = (r && r.session && r.session.id) || it.sesion;
     if (sid && S.chat.sesion === sid) cargarHilo(sid).catch(() => null);
@@ -5165,7 +5245,7 @@
       // Las tareas que esperan la respuesta las calcula el servidor para la Bandeja; el hilo
       // las reutiliza mientras la pregunta sigue pendiente (una ya contestada no las necesita).
       const viva = S.bandeja ? delChat(S.bandeja).find((p) => p.id === ev.id) : null;
-      const scope = (sesion(sid) || {}).scope || "";
+      const scope = ((sesion(sid) || {}).data || {}).scope || "";
       const c = window.SBP.tarjeta({
         post: { scope, nombre: nombreScope(scope), hace: this.m.createdAt ? hace(this.m.createdAt) : "" }, // en el hilo, el mismo post que en el Feed
         id: ev.id, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando, objetivos: viva && viva.objetivos,
@@ -5883,7 +5963,7 @@
     // `enCola()` → los `cid` guardados que aún esperan al PC; `esperarEnvios(ids)` → Promise<{ok, resp}> cuando lo confirma o lo rechaza.
     // Sirven para no dar por hecha (ni devolver al montón) una carta cuya respuesta sigue en la cola.
     enCola, esperarEnvios, sinSalir,
-    nombreScope, colorScope,
+    nombreScope, colorScope, logoScope,
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,
     ponerNumero: () => ponerTitulo(), // cambió lo que enseña el Feed: el «(2)» del título y el del icono
@@ -5911,6 +5991,14 @@
 
   window.SBN = {
     preguntaFicha, campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
+    // Los proyectos que solo están en el tablero y «Ponerle carpeta» fuera del chat (En directo y Ajustes).
+    sinCarpeta: () => (S.puedeAnadir ? S.scopes.filter((s) => s.sinCarpeta) : []),
+    async ponerCarpeta(id, alAcabar) {
+      if (!sinCarpeta(id)) await cargarScopes().catch(() => null); // acaba de llegar al tablero
+      const para = sinCarpeta(id);
+      if (para) dialogoProyecto({ para, alConversar: () => { avisoBreve(/*tr*/`«${para.name}» ya tiene carpeta.`); if (alAcabar) alAcabar(); } });
+      else if (alAcabar) alAcabar(); // ya se la pusieron en otro sitio
+    },
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), apartados, pintarPend, enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,

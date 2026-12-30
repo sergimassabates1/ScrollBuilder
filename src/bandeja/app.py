@@ -50,6 +50,7 @@ from bandeja import (
     automaticas_web,
     bandeja,
     barra,
+    bienvenida,
     bienvenida_web,
     brevedad_web,
     cancelar_web,
@@ -68,6 +69,7 @@ from bandeja import (
     git_tareas,
     github_estado,
     hilo,
+    hoja,
     i18n,
     limpieza_web,
     llevar,
@@ -480,9 +482,10 @@ def crear_app(
 
     def poner_fichas() -> None:
         # Con una extensión sin cargar no se sabe si los proyectos son solo los del tablero.
-        if registro_.omitidas or registro_.ajustes_proyecto().solo_tablero:
-            return
         try:
+            if registro_.omitidas or registro_.ajustes_proyecto().solo_tablero:
+                fichas.desmarcar(store, cfg)
+                return
             fichas.sincronizar(store, cfg)
         except Exception:  # sin fichas se ve peor; sin arrancar no se ve nada
             log.exception("no se pudieron poner las fichas de los proyectos")
@@ -837,6 +840,10 @@ def crear_app(
                     "modelo": modelo,
                 }
             )
+        # El logo con el que nació, si lo tiene: el mismo en el Feed y en «Proyectos».
+        for fila in out:
+            if logo := bienvenida.url_logo_aceptado(foto, cfg, fila["id"]):
+                fila["logo"] = logo
         # Los que solo están en el tablero también son proyectos: la web les pide la carpeta al
         # elegirlos.
         for sid, nombre in sin_carpeta(store, cfg).items():
@@ -1177,17 +1184,19 @@ def crear_app(
         csp = {"html": CSP_HTML, "pdf": CSP_PDF}.get(meta["clase"], CSP_VISUAL)
         if meta["tipo"] == "image/svg+xml":
             csp = CSP_SVG
-        return FileResponse(
-            meta["ruta"],
-            media_type=meta["tipo"],
-            headers={
-                "Content-Disposition": f"inline; filename*=UTF-8''{quote(meta['nombre'])}",
-                "Content-Security-Policy": csp,
-                "X-Content-Type-Options": "nosniff",
-                "Cross-Origin-Resource-Policy": "same-origin",
-                "Referrer-Policy": "no-referrer",
-            },
-        )
+        descarga = "descargar" in request.query_params
+        modo = "attachment" if descarga else "inline"
+        cabeceras = {
+            "Content-Disposition": f"{modo}; filename*=UTF-8''{quote(meta['nombre'])}",
+            "Content-Security-Policy": csp,
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Referrer-Policy": "no-referrer",
+        }
+        if meta["clase"] == "html" and not descarga:  # el fichero que se baja va tal cual
+            datos = await asyncio.to_thread(Path(meta["ruta"]).read_bytes)
+            return Response(hoja.con_tema(datos), media_type=meta["tipo"], headers=cabeceras)
+        return FileResponse(meta["ruta"], media_type=meta["tipo"], headers=cabeceras)
 
     @protegido(escribe=False)
     async def enlace_visual(request: Request) -> Response:
@@ -1675,7 +1684,12 @@ def crear_app(
             if responde_a
             else None
         )
-        if quitando is None and responde_a and quitar_chat.sin_tarjeta(store, sid, respuestas):
+        if (
+            quitando is None
+            and responde_a
+            and not desde_chat.hay_tarjeta(store, sid, responde_a, vivas)
+            and quitar_chat.sin_tarjeta(store, sid, respuestas)
+        ):
             # Pulsó un botón cuya tarjeta aún no se encuentra (p. ej. tras un reinicio): a Claude
             # no le llega, porque lo contaría como hecho.
             espera = i18n.t("Claude aún está trabajando. Vuelve a pulsar en un momento.")
@@ -2331,7 +2345,7 @@ def crear_app(
             leer_json=_json,
             version=_version,
         ),
-        # Ajustes: las tareas automáticas (apagadas de serie).
+        # Las tareas automáticas (apagadas de serie).
         *automaticas_web.rutas(nucleo),
         # «En directo»: lo que corre de verdad y lo que espera a la persona.
         *directo_web.rutas(nucleo),

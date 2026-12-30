@@ -39,11 +39,21 @@ def _frases(x: Any) -> list[str]:
     return [t for y in x if (t := _texto(y, 200))] if isinstance(x, list) else []
 
 
-def _slug(x: Any) -> str:
-    """El mismo identificador que hace el plugin con el nombre de una marca."""
+def _con_id(x: Any) -> list[dict[str, Any]]:
+    """Los que traen un `id` de texto: con otra cosa no se puede ordenar ni casar."""
+    return [dict(y) for y in _lista(x) if isinstance(y.get("id"), str) and y["id"]]
+
+
+def _entero(x: Any) -> str:
+    """Un nombre sin tildes, mayúsculas ni signos, para comparar."""
     plano = unicodedata.normalize("NFD", str(x or ""))
     plano = "".join(c for c in plano if not unicodedata.combining(c)).lower()
-    return re.sub(r"[^a-z0-9]+", "-", plano).strip("-")[:24].rstrip("-")
+    return re.sub(r"[^a-z0-9]+", "-", plano).strip("-")
+
+
+def _slug(x: Any) -> str:
+    """El mismo identificador que hace el plugin con el nombre de una marca."""
+    return _entero(x)[:24].rstrip("-")
 
 
 def _una(d: Mapping[str, Any]) -> dict[str, Any]:
@@ -51,7 +61,7 @@ def _una(d: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "id": _slug(d.get("id") or marca.get("nombre")) or "marca",
         "marca": marca,
-        **{clave: [dict(x) for x in _lista(d.get(clave)) if x.get("id")] for clave in _LISTAS},
+        **{clave: _con_id(d.get(clave)) for clave in _LISTAS},
     }
 
 
@@ -68,6 +78,14 @@ def _sumar(marcas: list[dict[str, Any]], entrega: Mapping[str, Any]) -> None:
         suya = marcas[0]
     quitar = _obj(entrega.get("quitar"))
     for clave, valor in _obj(entrega.get("marca")).items():
+        if clave in ("logos", "visuales") and isinstance(valor, list):
+            # Lo que la persona subió solo sale con `quitar`, como en la pantalla del plugin.
+            nuevos = [x.get("medio") for x in _lista(valor)]
+            valor = [*valor] + [
+                x
+                for x in _lista(suya["marca"].get(clave))
+                if x.get("subida") and x.get("medio") not in nuevos
+            ]
         if clave != "redes":
             suya["marca"][clave] = valor
     for clave in ("logos", "visuales"):
@@ -78,9 +96,8 @@ def _sumar(marcas: list[dict[str, Any]], entrega: Mapping[str, Any]) -> None:
             ]
     for clave in _LISTAS:
         por_id = {x["id"]: x for x in suya[clave]}
-        for x in _lista(entrega.get(clave)):
-            if x.get("id"):
-                por_id[x["id"]] = {**por_id.get(x["id"], {}), **x}
+        for x in _con_id(entrega.get(clave)):
+            por_id[x["id"]] = {**por_id.get(x["id"], {}), **x}
         fuera = quitar.get(clave)
         fuera = fuera if isinstance(fuera, list) else []
         suya[clave] = [x for i, x in por_id.items() if i not in fuera]
@@ -89,7 +106,7 @@ def _sumar(marcas: list[dict[str, Any]], entrega: Mapping[str, Any]) -> None:
 def _marcas(crudo: Mapping[str, Any]) -> list[dict[str, Any]]:
     guardado = _obj(crudo.get("guardado"))
     if isinstance(guardado.get("marcas"), list):
-        marcas = [_una(m) for m in _lista(guardado["marcas"]) if m.get("id")]
+        marcas = [_una(m) for m in _con_id(guardado["marcas"])]
     else:  # hasta la 1.0, una sola marca y sin lista
         sola = _una(guardado)
         marcas = [sola] if sola["marca"] or any(sola[c] for c in _LISTAS) else []
@@ -108,8 +125,9 @@ def _de_proyecto(marca: Mapping[str, Any], sid: str, nombre: str) -> bool:
     proyecto = marca["marca"].get("proyecto")
     if proyecto:
         return bool(proyecto == sid)
-    como = _slug(marca["marca"].get("nombre")) or marca["id"]
-    return como in {_slug(sid), _slug(nombre)}
+    # Por el nombre entero: dos que empiezan igual no son el mismo.
+    como = _entero(marca["marca"].get("nombre")) or marca["id"]
+    return como in {_entero(sid), _entero(nombre)}
 
 
 def _guia(marcas: list[dict[str, Any]], url: Any) -> dict[str, Any]:
@@ -176,7 +194,8 @@ def _calendario(marcas: list[dict[str, Any]], url: Any) -> list[dict[str, Any]]:
     for m in marcas:
         piezas = {p["id"]: p for p in m["piezas"]}
         for p in m["publicaciones"]:
-            pieza = piezas.get(p.get("pieza"), {})
+            de = p.get("pieza")
+            pieza = piezas.get(de, {}) if isinstance(de, str) else {}
             texto = _texto(p.get("texto"))
             fecha, hora = str(p.get("fecha") or ""), str(p.get("hora") or "")
             estado = p.get("estado")

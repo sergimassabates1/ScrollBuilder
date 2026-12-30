@@ -1991,13 +1991,6 @@ class Runner:
         worker = self._workers.get(session_id)
         return worker is not None and not worker.done()
 
-    def tokens_en_vivo(self, session_id: str) -> dict[str, dict[str, int]] | None:
-        """Tokens por modelo que lleva el proceso de `claude` de la sesión mientras corre
-        (para el tope de gasto por run del lanzador); `None` si no hay proceso vivo. La cifra del
-        mensaje en curso se queda corta hasta que acaba (ver `Uso`)."""
-        vivo = self._vivos.get(session_id)
-        return None if vivo is None or vivo.uso is None else vivo.uso.tokens()
-
     async def stop(self, session_id: str) -> int:
         """Para la sesión como Esc en Claude Code: corta el run en marcha y descarta la cola.
 

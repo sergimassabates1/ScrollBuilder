@@ -19,6 +19,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import re
 import secrets
 import threading
@@ -31,6 +32,7 @@ from bandeja import analisis, bienvenida, i18n, logo_dibujado, objetivos, uso
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
 from bandeja.proyecto_nuevo import web_marca
+from bandeja.proyecto_nuevo.iguales import clave
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.proyecto_nuevo.marca")
@@ -46,6 +48,8 @@ INTENTOS = 2
 # Cuántas respuestas que no sirven se admiten al retomar lo que quedó a deber. No contestar (sin
 # red, sin sesión, sin cupo) no cuenta.
 RETOMAR_MAX = 3
+# Lo apuntado de un proyecto ya creado, sin nada a deber, se borra pasado este plazo.
+GUARDAR_HECHO_S = 30 * 24 * 3600.0
 # Lo que puede quedar a deber: (pieza, qué intento se espera, cuántas veces no ha servido).
 DEUDAS = (
     ("colores", "esperaColores", "fallidosColores"),
@@ -114,7 +118,7 @@ def texto_identidad(colores: list[str], fuente: str | None) -> str:
     return f"{texto} {i18n.t('Letra: {0}.').format(fuente)}" if fuente else texto
 
 
-def _huella(crudo: bytes) -> str:
+def huella(crudo: bytes) -> str:
     return hashlib.sha256(crudo).hexdigest()[:8]
 
 
@@ -122,7 +126,7 @@ def _agotadas(marca: Mapping[str, Any]) -> list[str]:
     return [
         pieza
         for pieza, espera, fallidos in DEUDAS
-        if pieza != "letra" and marca.get(espera) and marca.get(fallidos, 0) >= RETOMAR_MAX
+        if marca.get(espera) and marca.get(fallidos, 0) >= RETOMAR_MAX
     ]
 
 
@@ -146,7 +150,7 @@ def sin_salir(store: Store, sid: str) -> tuple[str, str | None] | None:
         marca = datos.get("marca") or {}
         debidas = _agotadas(marca)
         if marca.get("aLaVista"):
-            debidas = [p for p, espera, _ in DEUDAS if p != "letra" and marca.get(espera)]
+            debidas = [p for p, espera, _ in DEUDAS if marca.get(espera)]
         if debidas:
             return debidas[-1], marca.get("motivo")
         if marca.get("webSinGuardar"):  # llegó y no se pudo escribir en la carpeta
@@ -191,7 +195,7 @@ class Marca:
                 for n in piezas
             ],
             "logo": f"/api/proyecto-nuevo/logo?v={logo['v']}" if logo else None,
-            "web": f"/api/proyecto-nuevo/web?v={_huella(web)}" if web else None,
+            "web": f"/api/proyecto-nuevo/web?v={huella(web)}" if web else None,
             # Era personal al pedir la marca: su página aún no se ha pedido.
             "sinWeb": "web" in suyas and "web" not in m["piezas"],
             "seguida": m["seguida"],
@@ -255,7 +259,7 @@ class Marca:
         carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
         nombre = f"{bid}-{secrets.token_hex(4)}{extension}"
         (carpeta / nombre).write_bytes(crudo)
-        return {"fichero": nombre, "v": _huella(crudo)}
+        return {"fichero": nombre, "v": huella(crudo)}
 
     # --- pedir ----------------------------------------------------------------------------------
 
@@ -496,14 +500,14 @@ class Marca:
         if not isinstance(valores, list):
             return []
         cifras = _cifras(material)
-        vistos = {t.casefold() for t in dichos}
+        vistos = {clave(t) for t in dichos}
         salen: list[str] = []
         for valor in valores:
             if not isinstance(valor, str):
                 continue
             texto = analisis.tachar(" ".join(valor.split()))[: objetivos.TITULO_MAX].rstrip(".")
-            if texto and texto.casefold() not in vistos and _cifras(texto) <= cifras:
-                vistos.add(texto.casefold())
+            if texto and clave(texto) not in vistos and _cifras(texto) <= cifras:
+                vistos.add(clave(texto))
                 salen.append(texto)
         return salen[:PROPUESTOS_MAX]
 
@@ -573,7 +577,7 @@ class Marca:
                 return fallo
             try:
                 crudo = logo_dibujado.limpiar(bruto)
-                if _huella(crudo) in vistos:
+                if huella(crudo) in vistos:
                     raise ValueError("es el mismo de antes")
             except ValueError as e:
                 log.warning("el logo del proyecto nuevo no sirve: %s", e)
@@ -686,8 +690,12 @@ class Marca:
         # La misma regla que en el borrador (`_poner_colores`): si al llegar habrían cambiado.
         cambiarian = d["colores"] == m["base"] and (m["otra"] or len(d["colores"]) < 3)
         esperados = colores if cambiarian else None
+        fuente = m["fuente"]
+        # La de su carpeta manda y no hace falta esperar la de Claude, tampoco tras un reinicio.
+        if not fuente and not m["otra"] and (suya := self._la_suya(d)) and suya.fuentes:
+            fuente = suya.fuentes[0]
         return {
-            "fuente": m["fuente"],
+            "fuente": fuente,
             "logo": m["logo"],
             "idea": d["ficha"]["idea"],  # para volver a pedir lo que se quede a deber
             "esperaLogo": logo,
@@ -695,11 +703,12 @@ class Marca:
             "sustituye": m["logo"]["v"] if logo and m["logo"] else None,
             "esperaColores": esperados,
             "sustituyeColores": d["colores"][:1] if personal else d["colores"],
-            "fuenteVieja": m["fuente"],
+            "fuenteVieja": fuente,
             "rechazados": m["base"] if m["otra"] else [],  # con «Otra marca», los que no quiere
             "personal": personal,
-            # La letra, si no se esperan colores y su pieza sigue en marcha.
-            "esperaFuente": colores if not m["fuente"] and not esperados else None,
+            # La letra, si no se esperan colores y su pieza sigue en marcha. Con «Otra marca»,
+            # la que hay es la de antes.
+            "esperaFuente": colores if not esperados and (m["otra"] or not fuente) else None,
             "web": None if personal else m.get("web"),
             "esperaWeb": web["intento"] if web and web["estado"] == "haciendo" else None,
         }
@@ -822,7 +831,7 @@ class Marca:
     def _logo_puesto(self, sid: str) -> str | None:
         """La huella del logo que tiene ahora el proyecto."""
         ruta = bienvenida.Bienvenida(self.store, self.cfg, None).logo(sid)
-        return _huella(ruta.read_bytes()) if ruta else None
+        return huella(ruta.read_bytes()) if ruta else None
 
     def _otro_logo_puesto(self, datos: Mapping[str, Any]) -> bool:
         """Si el proyecto tiene un logo que no es el que se iba a sustituir: manda ese."""
@@ -970,10 +979,35 @@ class Marca:
             is not None
         ]
 
+    def _olvidar_viejos(self) -> None:
+        """Borra lo apuntado de los creados hace tiempo a los que ya no se les debe nada: solo
+        servía para repetir «Crear» o «Reintentar». De la carpeta del proyecto no se toca nada."""
+        ahora = time.time()
+        with self._guardando:
+            for doc in self.store.list("proyecto_nuevo"):
+                if not doc["id"].startswith("creado-"):
+                    continue
+                datos = doc["data"]
+                marca = datos.get("marca")
+                if datos["respuesta"]["faltan"] or a_deber(marca):
+                    continue
+                if marca and (marca.get("sinGuardar") or marca.get("webSinGuardar")):
+                    continue
+                with contextlib.suppress(VersionConflict):
+                    at: Any = datos.get("at")
+                    # Sin fecha que valga (de antes de apuntarla): el plazo empieza hoy.
+                    if type(at) not in (int, float) or not math.isfinite(at):
+                        datos["at"] = ahora
+                        self.store.set("proyecto_nuevo", doc["id"], datos, doc["version"])
+                    elif ahora - at > GUARDAR_HECHO_S:
+                        self.store.delete("proyecto_nuevo", doc["id"], doc["version"])
+                        self._borrar_logos(doc["id"].removeprefix("creado-"))
+
     def pendientes(self) -> list[str]:
         """Lo que se quedó sin llegar a un proyecto ya creado (un reinicio o un fallo): se guarda o
         se vuelve a pedir. Se llama al abrir la app. Devuelve los proyectos cuya marca se ha dejado
         de pedir y aún no se había dicho."""
+        self._olvidar_viejos()
         avisar: list[str] = []
         for bid, datos in self._debidos():
             marca = datos.get("marca") or {}
@@ -1091,7 +1125,7 @@ class Marca:
                 break
             try:
                 crudo = logo_dibujado.limpiar(bruto)
-                if _huella(crudo) == datos["marca"].get("sustituye"):
+                if huella(crudo) == datos["marca"].get("sustituye"):
                     raise ValueError("es el mismo de antes")
             except ValueError as e:
                 log.warning("el logo del proyecto nuevo no sirve: %s", e)
@@ -1128,9 +1162,11 @@ class Marca:
         if hecho is None:
             return
         datos = hecho["data"]
-        datos["marca"]["esperaFuente"] = None
+        marca = datos["marca"]
         if fuente:
-            datos["marca"].update(fuente=fuente, sinGuardar=True)
+            marca.update(fuente=fuente, esperaFuente=None, sinGuardar=True)
+        else:  # no vale: se sigue debiendo, hasta decirlo
+            marca.update(motivo="no_valido", fallidosLetra=marca.get("fallidosLetra", 0) + 1)
         self.store.set("proyecto_nuevo", hecho["id"], datos, hecho["version"])
         if fuente:
             self._guardar_tarde(bid)

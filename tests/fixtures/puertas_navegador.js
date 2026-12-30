@@ -5,7 +5,7 @@ const { chromium } = require(PW);
 
 (async () => {
   const b = await chromium.launch();
-  const res = { errores: [], desbordan: [], textos: {}, aceptado: [], aprendizaje: [] };
+  const res = { errores: [], desbordan: [], textos: {}, aceptado: [], descartar: [], aprendizaje: [] };
   const api = (p, ruta) => p.evaluate((r) => window.BandejaExt.api(r), ruta);
   // Lo que se trata en el sitio: aceptar, cambiar, poner un objetivo, abrir una publicación y pausar lo aprendido.
   const ACCIONES = {
@@ -14,6 +14,16 @@ const { chromium } = require(PW);
       const arbol = async () => (await api(p, "/api/proyectos-estado/cafe")).objetivos;
       const primera = !res.aceptado.length;
       if (primera) {
+        const sigue = async () => res.descartar.push((await arbol()).propuestos.some((o) => o.id === "g4") ? "propuesto" : "abandonado");
+        await nodo("g4").getByRole("button", { name: "Descartar", exact: true }).click();
+        await sigue();
+        await nodo("g4").getByRole("button", { name: "No", exact: true }).click();
+        await sigue();
+        await nodo("g4").getByRole("button", { name: "Descartar", exact: true }).click();
+        await foto("3-objetivos-descartar");
+        await nodo("g4").getByRole("button", { name: "Sí, descartar" }).click();
+        await nodo("g4").waitFor({ state: "detached" });
+        await sigue();
         await nodo("g3").getByRole("button", { name: "Aceptar" }).click();
         await nodo("g3").locator(".pr-anillo").waitFor();
       }
