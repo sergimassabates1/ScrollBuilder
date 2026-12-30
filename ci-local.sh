@@ -5,6 +5,10 @@
 #   ./ci-local.sh                 comprueba HEAD (lo que está commiteado; lo sin commitear no cuenta)
 #   ./ci-local.sh --ref mi-rama   comprueba otra rama, etiqueta o commit
 #   ./ci-local.sh --publicar      además: estado `ci-local` en el commit y comentario en su PR
+#   ./ci-local.sh --sin-navegador se salta las pruebas de navegador; no publica verde
+#
+# Las pruebas de navegador necesitan `node` y el paquete `playwright` de Node: se busca en
+# PLAYWRIGHT_NODE y, si no, en ~/.local/share/playwright-node. Sin él no empieza; saltarse una falla.
 #
 # Pasos (los mismos que el workflow, en orden): uv sync sin modo editable, ruff, ruff format, mypy, pytest,
 # test_sin_credenciales, «sin datos de nadie en el repo», instalación como paquete y
@@ -13,7 +17,7 @@
 #
 # Si el paquete es una subcarpeta de un repo mayor, todos los pasos corren dentro de esa carpeta.
 #
-# Salida: 0 si todo pasa, 1 si algo falla, 2 si el uso es incorrecto. El registro entero queda en
+# Salida: 0 si todo pasa, 1 si algo falla, 2 si el uso es incorrecto o falta algo para correr. El registro entero queda en
 # $CI_LOCAL_LOG_DIR (por defecto ~/.local/state/bandeja-ci/<commit>.log), fuera del repo.
 set -uo pipefail
 
@@ -23,16 +27,35 @@ RAIZ="$(git -C "$AQUI" rev-parse --show-toplevel)" || exit 2
 SUBCARPETA="$(git -C "$AQUI" rev-parse --show-prefix)" || exit 2
 REF="HEAD"
 PUBLICAR=0
+NAVEGADOR=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref) REF="${2:?--ref necesita un valor}"; shift 2 ;;
     --publicar) PUBLICAR=1; shift ;;
-    -h | --help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "uso: ci-local.sh [--ref <rama|commit>] [--publicar]" >&2; exit 2 ;;
+    --sin-navegador) NAVEGADOR=0; shift ;;
+    -h | --help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "uso: ci-local.sh [--ref <rama|commit>] [--publicar] [--sin-navegador]" >&2; exit 2 ;;
   esac
 done
 
 command -v uv > /dev/null || { echo "falta uv (https://docs.astral.sh/uv/)" >&2; exit 2; }
+# Se comprueba antes de empezar: sin Playwright se saltaban cientos de pruebas y salía verde.
+if [ "$NAVEGADOR" -eq 1 ]; then
+  PW="${PLAYWRIGHT_NODE:-${XDG_DATA_HOME:-$HOME/.local/share}/playwright-node/node_modules/playwright}"
+  if ! command -v node > /dev/null || [ ! -d "$PW" ]; then
+    {
+      echo "faltan las pruebas de navegador: hace falta node y el paquete playwright (no está en $PW)."
+      echo "Instálalo una vez:"
+      echo "  npm install --prefix ~/.local/share/playwright-node playwright@1.63.0"
+      echo "  ~/.local/share/playwright-node/node_modules/.bin/playwright install chromium"
+      echo "o di dónde está con PLAYWRIGHT_NODE, o sáltalas con --sin-navegador (no publica verde)."
+    } >&2
+    exit 2
+  fi
+  export PLAYWRIGHT_NODE="$(cd "$PW" && pwd)" SB_EXIGIR_NAVEGADOR=1
+else
+  unset PLAYWRIGHT_NODE SB_EXIGIR_NAVEGADOR
+fi
 SHA="$(git -C "$RAIZ" rev-parse --verify "$REF^{commit}")" || { echo "ref desconocida: $REF" >&2; exit 2; }
 CORTO="${SHA:0:9}"
 if [ "$REF" = "HEAD" ] && [ -n "$(git -C "$RAIZ" status --porcelain --untracked-files=no)" ]; then
@@ -173,6 +196,8 @@ FECHA="$(date -u +%Y-%m-%dT%H:%MZ)"
 
 if [ "$FALLOS" -eq 0 ]; then
   VEREDICTO="success"; TITULO="EN VERDE"
+  # Sin navegador no es la batería entera: nada debe tomarlo por comprobado.
+  if [ "$NAVEGADOR" -eq 0 ]; then VEREDICTO="pending"; TITULO="EN VERDE SIN PRUEBAS DE NAVEGADOR"; fi
 else
   VEREDICTO="failure"; TITULO="EN ROJO"
 fi
@@ -184,6 +209,7 @@ if [ "$PUBLICAR" -eq 1 ]; then
   command -v gh > /dev/null || { echo "falta gh para --publicar" >&2; exit 2; }
   REPO="$(git -C "$RAIZ" remote get-url origin | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##')"
   DESC="ci-local: $PASAN/$TOTAL pasos${TESTS:+, $TESTS}, $FECHA"
+  [ "$NAVEGADOR" -eq 1 ] || DESC="sin pruebas de navegador · $DESC"
   if gh api "repos/$REPO/statuses/$SHA" -f state="$VEREDICTO" -f context="ci-local" \
     -f description="${DESC:0:140}" > /dev/null; then
     echo "estado ci-local=$VEREDICTO publicado en $REPO@$CORTO"

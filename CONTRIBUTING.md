@@ -15,7 +15,8 @@ uv run ruff format --check .
 uv run mypy
 ```
 
-`./ci-local.sh` runs the same steps as CI on a clean clone of your last commit. `./entrega.py` says how far
+`./ci-local.sh` runs the same steps as CI on a clean clone of your last commit, browser tests included: it
+needs Node and Playwright (it tells you how to install it), or `--sin-navegador` to skip them. `./entrega.py` says how far
 your branch is on its way to production and what the next step is.
 
 ## Core, plugin or extension?
