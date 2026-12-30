@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Cola de publicación (apagada de serie):** la enciendes por proyecto en «Ajustes › Por proyecto». Junta lo que otra conversación ha revisado, lo prueba en tu equipo, aparta lo que falla (te sale en el Feed) y lo sube a `main` sin PR. Linux y WSL.
+- **«Enviar» del micrófono se toca bien.** Con el teclado abierto y sin voz activada era pequeño y quedaba pegado a «Activar».
 - **Quitar un proyecto ya no deja restos en algunos casos raros:** sus recordatorios, resultados y tareas dejan de salir, de contar y de leerse en la llamada; responder a una pregunta suya que se movió a otro proyecto no la deja a medias; uno que se cortó al recuperarlo aparece al reiniciar; y una pregunta de Claude con un botón «Quitar proyecto» se puede contestar.
 - **Las tareas automáticas se manejan enteras en «En directo».** Cada proyecto tiene su interruptor junto al punto que arrastras; al abrir su fila eliges «Solo lo prioritario», lo pausas o le pones un foco o un veto, y lo demás está en «Más ajustes». Parar todo es cosa del Automode: «Apagado total» ya no espera a otro cambio que esté viajando, y si el PC no contesta lo dice. El bloque «Tareas automáticas» desaparece de Ajustes. **Al actualizar:** lo que tenías puesto sigue igual; ahora encender guarda al tocar.
 - **Lo que tiene parado un proyecto, lo primero.** En el Feed, las preguntas de un proyecto «Parado» salen arriba y lo dicen: «El proyecto espera tu respuesta para seguir».
