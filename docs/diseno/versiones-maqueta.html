@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- Boceto del bloque «Volver atrás» (SB-691) con el CSS real de la app y datos inventados. Se abre con ?e=<estado>:
+     normal, antigua, vuelto, vueltoviejo, recuperado, quieto, soloHoy, vacio, noadmite, grande, cargando, sinred, volviendo,
+     ocupado, saltados, versiones, copia, carpeta, copiasi, copiapuesta, copiamal. -->
+<html lang="es" data-theme="light">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Volver atrás · boceto</title>
+<link rel="stylesheet" href="../../src/bandeja/web/styles.css">
+<link rel="stylesheet" href="../../src/bandeja/web/ajustes-proyecto.css">
+<style>
+body{display:flex;flex-direction:column;background:var(--panel);margin:0}
+main{flex:1;min-height:0;overflow:auto;width:100%}
+.pp{margin:0 auto;padding:var(--e2) var(--e3)}
+.vv{display:flex;flex-direction:column;gap:var(--e2);padding-bottom:var(--e3)}
+.vv p{margin:0}
+.vv-estado{font-size:var(--letra-3);font-weight:600}
+.vv .btn{min-height:44px;justify-content:center;font-size:var(--letra-2)}
+.caja{border:1px solid var(--line);border-radius:var(--radio-tarjeta);overflow:hidden}
+.f{display:flex;align-items:center;gap:var(--e2);min-height:44px;padding:var(--e1) var(--e3);border-top:1px solid var(--line);font-size:var(--letra-2)}
+.f:first-child{border-top:0}
+.f .v{flex:1;min-width:0;overflow-wrap:anywhere}
+.f .v small{display:block;color:var(--muted);font-size:var(--letra-1)}
+.f .d{flex:none;color:var(--muted);font-size:var(--letra-1)}
+.f .d.ir{color:var(--accent)}
+nav{flex:none;height:56px;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);font-size:var(--letra-1);text-align:center;color:var(--muted);align-items:center}
+nav b{color:var(--accent);font-weight:600}
+.velo{position:fixed;inset:0;background:var(--scrim)}
+.hoja{position:fixed;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:var(--panel);border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;padding:var(--e2) var(--e3) var(--e3);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:var(--e2)}
+.hoja header{display:flex;align-items:center;justify-content:space-between;font-weight:600;min-height:44px}
+.hoja p{margin:0}
+.hoja .caja{flex:none}
+.hoja .btn{min-height:44px;justify-content:center;font-size:var(--letra-2)}
+@media (min-width:761px){nav{display:none}.hoja{left:auto;top:0;width:460px;max-height:none;border-radius:0;border-left:1px solid var(--line)}}
+</style>
+<body>
+<main><section class="pp">
+<header class="pp-cab"><h2>Por proyecto</h2></header>
+<div class="pp-tabs"><button class="pp-tab on" style="--c:var(--viz-1)"><span class="pp-punto"></span>Taller Nube</button><button class="pp-tab" style="--c:var(--viz-2)"><span class="pp-punto"></span>Blog de Ana</button></div>
+<section class="pp-bloque" data-bloque="versiones"><header class="pp-bcab"><h3>Volver atrás</h3></header><div class="vv"></div></section>
+<section class="pp-bloque"><header class="pp-bcab"><h3>Identidad visual</h3><p class="pp-nota">El estilo de este proyecto.</p></header><div style="height:120px"></div></section>
+</section></main>
+<nav><span>Feed</span><span>Chat</span><span>En directo</span><b>Más</b></nav>
+<script>
+"use strict";
+const est = (t, d) => `<p class="vv-estado">${t}</p>${d ? `<p class="pp-nota">${d}</p>` : ""}`;
+const btn = (t, off) => `<button class="btn" ${off ? "disabled" : ""}>${t}</button>`;
+const f = (v, d, ir) => `<div class="f"><span class="v">${v}</span>${d ? `<span class="d${ir ? " ir" : ""}">${d}</span>` : ""}</div>`;
+const caja = (...x) => `<div class="caja">${x.join("")}</div>`;
+const AVISO = `<p class="pp-nota">Vuelven tus archivos. La base de datos de tu app no vuelve, ni las claves ni lo que se descarga solo.</p>`;
+const filas = (n, copia = "No") => caja(f("Ver versiones", `${n} ›`), f("Copia en otra carpeta", `${copia} ›`));
+const msg = (t, mal) => `<p class="aj-aviso ${mal ? "mal" : "ok"}" role="status">${t}</p>`;
+const normal = (extra = "", off) => est("Tu proyecto, como está hoy", "Último cambio: hoy, 18:40") + btn("Volver a la versión de ayer", off) + extra + AVISO + filas(12);
+const ESTADOS = {
+  normal: () => normal(),
+  antigua: () => est("Tu proyecto, como está hoy", "Último cambio: hoy, 18:40") + btn("Volver a como estaba el 26 dic") + AVISO + filas(9),
+  vuelto: () => est("Estás viendo la versión de ayer", "Lo de hoy está guardado.") + btn("Volver a la de hoy") + AVISO + filas(14),
+  vueltoviejo: () => est("Estás viendo la versión del 28 dic", "Lo que tenías el 29 dic está guardado.") + btn("Volver a la del 29 dic") + AVISO + filas(14),
+  recuperado: () => normal(msg("Listo: has recuperado lo de hoy.")),
+  quieto: () => est("Sin cambios desde ayer, 19:05", "Ya está como ayer. Para ir más atrás, mira las versiones.") + filas(8),
+  soloHoy: () => est("Todavía no hay versión de ayer", "Mañana podrás volver a como quede hoy. Las de hoy ya se pueden recuperar.") + filas(3),
+  vacio: () => est("Todavía no hay versiones", "Se guardan solas cuando Claude trabaja en el proyecto."),
+  noadmite: () => est("Aquí no se pueden guardar versiones", "Este proyecto no tiene una carpeta propia, o a este equipo le falta un programa.") + btn("Que lo arregle Claude"),
+  grande: () => est("Este proyecto es demasiado grande", "No puedo guardar versiones solo. Lo que ya estaba guardado sigue ahí.") + btn("Que lo arregle Claude"),
+  cargando: () => `<div class="loading local">Cargando las versiones…</div>`,
+  sinred: () => est("Tu ordenador no contesta", "No sé cómo está el proyecto ahora.") + btn("Reintentar"),
+  volviendo: () => est("Volviendo a ayer…", "Primero guardo lo de hoy. Puede tardar un minuto.") + btn("Volviendo…", true) + AVISO + filas(12),
+  ocupado: () => normal(msg("Claude está trabajando en este proyecto. Espera a que acabe.", true)),
+  saltados: () => est("Estás viendo la versión de ayer", "Lo de hoy está guardado.") + btn("Volver a la de hoy") + msg("2 archivos no se han tocado: fotos/logo.png, notas.txt", true) + AVISO + filas(14),
+  versiones: () => normal(),
+  copia: () => normal(), carpeta: () => normal(), copiasi: () => normal(),
+  copiapuesta: () => est("Tu proyecto, como está hoy", "Último cambio: hoy, 18:40") + btn("Volver a la versión de ayer") + AVISO + filas(12, "Hoy, 18:40"),
+  copiamal: () => est("Tu proyecto, como está hoy", "Último cambio: hoy, 18:40") + btn("Volver a la versión de ayer") + msg("No pude escribir en la carpeta de la copia.", true) + AVISO + filas(12, "Ha fallado"),
+};
+const hoja = (t, x) => `<div class="velo"></div><section class="hoja" role="dialog" aria-label="${t}"><header><span>${t}</span><span>✕</span></header>${x}</section>`;
+const HOJAS = {
+  versiones: () => hoja("Versiones", caja(
+    f("Hoy, 18:40<small>Cambios de Claude</small>", "Ahora"), f("Hoy, 16:02<small>Cambios de Claude</small>", "Volver a esta", true),
+    f("Hoy, 09:15<small>Antes de que Claude empezara</small>", "Volver a esta", true), f("Ayer, 19:05<small>Cambios de Claude</small>", "Volver a esta", true),
+    f("26 dic, 12:10<small>Primera versión</small>", "Volver a esta", true)) + AVISO +
+    `<p class="pp-nota">Tampoco se guardan los archivos de más de 10 MB.</p>`),
+  copia: () => hoja("Copia en otra carpeta", `<p>Si este equipo se estropea, las versiones se pierden. Puedes guardar una copia en otra carpeta: un disco, o una que se sincronice con tu nube.</p>` + btn("Elegir carpeta")),
+  carpeta: () => hoja("Elegir carpeta", `<p class="pp-nota">‹ Subir · Carpeta personal</p>` + caja(f("Documentos", "›"), f("Mi nube", "›"), f("Disco externo", "›")) + btn("Usar esta")),
+  copiasi: () => hoja("¿Copiar ahí?", caja(f("Mi nube<small>/carpeta-personal/Mi nube</small>")) +
+    `<p>Scroll Builder dejará ahí un archivo con las versiones de este proyecto y lo pondrá al día solo.</p><p class="pp-nota">Lleva lo que haya escrito dentro de tus archivos. Si esa carpeta se sincroniza con una nube, la copia sale de este equipo.</p>` +
+    btn("Sí, copiar ahí") + btn("Cancelar")),
+  copiapuesta: () => hoja("Copia en otra carpeta", caja(f("Mi nube<small>Copiada hoy, 18:40</small>")) + `<p class="pp-nota">Para recuperar el proyecto desde la copia, pídeselo a Claude.</p>` + btn("Dejar de copiar") + `<p class="pp-nota">Lo ya copiado no se borra.</p>`),
+  copiamal: () => hoja("Copia en otra carpeta", caja(f("Mi nube<small>No pude escribir en la carpeta de la copia.</small>")) + btn("Elegir otra carpeta") + btn("Dejar de copiar")),
+};
+const e = new URLSearchParams(location.search).get("e") || "normal";
+document.querySelector(".vv").innerHTML = ESTADOS[e]();
+const h = new URLSearchParams(location.search).get("hoja") !== "0" && HOJAS[e];
+if (h) document.body.insertAdjacentHTML("beforeend", h());
+</script>
+</body>
+</html>
