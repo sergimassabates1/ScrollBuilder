@@ -6,7 +6,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
   const cdp = await ctx.newCDPSession(p);
@@ -107,6 +107,38 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await red();
   await gesto();
   out.redGesto = (await cuenta(".rd-hoja")) === 0 && (await enElFeed());
+
+  // Desde «Publicar», «Conectar» y «Conectar otra vez» cambian de hoja: la nueva se queda, y atrás la cierra.
+  const json = (status, body) => (r) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const publicar = () => p.evaluate(() => { window.SBRedes.publicar("x", { red: "x", cuenta: "1", texto: "Hola", ref: "r" }, ""); });
+  const pasaAConectar = async (boton) => {
+    await dormir(300);
+    await p.locator(".rd-hoja").getByRole("button", { name: boton, exact: true }).tap();
+    await dormir(900); // un atrás tardío llegaría en este rato
+    const sigue = (await cuenta(".rd-hoja")) === 1 && (await cuenta('.rd-hoja[aria-label="Conectar una red"]')) === 1;
+    await atras();
+    return sigue && (await cuenta(".rd-hoja")) === 0 && (await enElFeed());
+  };
+  await p.route("**/api/plugins/x/redes/preparar**", json(409, { error: "reconectar", detail: "Ha caducado." }));
+  await publicar();
+  out.publicarConectar = await pasaAConectar("Conectar");
+  await p.unroute("**/api/plugins/x/redes/preparar**");
+  await p.route("**/api/plugins/x/redes/preparar**", json(200, { nombre: "X", usuario: "@ejemplo", texto: "Hola", avisos: [], huella: "h" }));
+  await p.route("**/api/plugins/x/redes/publicar**", json(200, { id: "e", estado: "fallido", error: "reconectar", motivo: "Ha caducado." }));
+  await publicar();
+  await p.locator(".rd-hoja").getByRole("button", { name: "Publicar ahora" }).and(p.locator(":enabled")).tap();
+  out.publicarConectarOtraVez = await pasaAConectar("Conectar otra vez");
+
+  // Soltar una capa y abrir otra al momento: el atrás pendiente no se lleva la nueva.
+  out.capaTrasSoltar = await p.evaluate(async () => {
+    let cerrada = false;
+    window.SBVolver.capa(() => {}).soltar();
+    const c = window.SBVolver.capa(() => { cerrada = true; });
+    await new Promise((ok) => setTimeout(ok, 800));
+    const bien = !cerrada && !!history.state.sbCapa;
+    await c.soltar();
+    return bien;
+  });
 
   // Recargar dentro de un proyecto: se vuelve a la puerta, y de ahí de una en una.
   await p.evaluate(() => window.SBT.setView("proyectos"));

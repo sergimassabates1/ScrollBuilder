@@ -180,8 +180,8 @@
   // Tras recargar, la entrada de una capa sigue ahí: se cuenta desde ella y, si no queda ninguna viva, se aprovecha.
   let capas = (history.state && history.state.sbCapa) || 0;
   let vivas = 0;
+  let yendo = null; // un soltar() sin terminar: su atrás aún no ha llegado
   function capa(cerrar) {
-    const sobra = !vivas && !!(history.state && history.state.sbCapa);
     const n = ++capas;
     vivas += 1;
     let puesta = false, viva = true;
@@ -193,21 +193,29 @@
       fuera();
       cerrar();
     };
-    try { history[sobra ? "replaceState" : "pushState"]({ ...(history.state || {}), sbCapa: n }, ""); puesta = true; } catch (_) { /* sin historial */ }
-    window.addEventListener("popstate", alVolver);
+    const poner = () => {
+      if (!viva) return;
+      const sobra = vivas === 1 && !!(history.state && history.state.sbCapa);
+      try { history[sobra ? "replaceState" : "pushState"]({ ...(history.state || {}), sbCapa: n }, ""); puesta = true; } catch (_) { /* sin historial */ }
+      window.addEventListener("popstate", alVolver);
+    };
+    // Con un atrás en camino, se espera: si no, se llevaría esta entrada nada más ponerla.
+    if (yendo) yendo.then(poner); else poner();
     return {
       // La cierra quien la abrió: se gasta su entrada. La promesa, para quien va a navegar justo después.
       soltar() {
         window.removeEventListener("popstate", alVolver);
         fuera();
-        if (!puesta || !(history.state && history.state.sbCapa === n)) return Promise.resolve();
+        if (!puesta || !(history.state && history.state.sbCapa === n)) return yendo || Promise.resolve();
         puesta = false;
-        return new Promise((listo) => {
-          const fin = () => { clearTimeout(tope); window.removeEventListener("popstate", fin); listo(); };
+        const ida = new Promise((listo) => {
+          const fin = () => { clearTimeout(tope); window.removeEventListener("popstate", fin); if (yendo === ida) yendo = null; listo(); };
           const tope = setTimeout(fin, 500);
           window.addEventListener("popstate", fin);
           history.back();
         });
+        yendo = ida;
+        return ida;
       },
     };
   }

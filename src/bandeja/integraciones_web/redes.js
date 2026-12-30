@@ -184,7 +184,7 @@
           poner(pie, cerrar);
         } else {
           di(`No se ha publicado. ${e.motivo || ""}`, true);
-          poner(pie, cerrar, e.error === "reconectar" ? boton("Conectar otra vez", () => { s.cerrar(); conectar(cuerpo.red); }, "pri") : boton("Probar otra vez", mirar, "pri"));
+          poner(pie, cerrar, e.error === "reconectar" ? boton("Conectar otra vez", () => conectar(cuerpo.red), "pri") : boton("Probar otra vez", mirar, "pri"));
         }
         const b = pie.querySelector(".btn");
         if (b) b.focus({ preventScroll: true });
@@ -223,7 +223,7 @@
           final = { estado: "error", error: (e.body && e.body.error) || "error" };
           if (!s.abierta()) return;
           const reconecta = e.body && ["reconectar", "sin_cuenta"].includes(e.body.error);
-          poner(s.cuerpo, h("p", { class: "rd-res mal", role: "alert" }, motivo(e)), h("div", { class: "rd-pie" }, boton("Cerrar", () => s.cerrar()), reconecta ? boton("Conectar", () => { s.cerrar(); conectar(cuerpo.red); }, "pri") : null));
+          poner(s.cuerpo, h("p", { class: "rd-res mal", role: "alert" }, motivo(e)), h("div", { class: "rd-pie" }, boton("Cerrar", () => s.cerrar()), reconecta ? boton("Conectar", () => conectar(cuerpo.red), "pri") : null));
           return;
         }
         if (!s.abierta()) return;
