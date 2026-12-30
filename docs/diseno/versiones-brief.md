@@ -35,15 +35,17 @@ bloque a la vista. No es un destino de la barra ni una vista nueva. Desde el cha
 | 4 | `grande` | `problema` (E4) | Este proyecto es demasiado grande | No puedo guardar versiones solo. Lo que ya estaba guardado sigue ahí. | Que lo arregle Claude |
 | 5 | `volviendo` | `POST volver` en curso | Volviendo a ayer… (o a hoy, o al 26 dic) | Primero guardo lo de hoy. Puede tardar un minuto. | «Volviendo…», apagado |
 | 6 | `vacio` | `versiones` vacía | Todavía no hay versiones | Se guardan solas cuando Claude trabaja en el proyecto. | ninguno |
-| 7 | `vuelto` · `vueltoviejo` | `vuelta` (E2) | Estás viendo la versión de ayer / del 28 dic | Lo de hoy está guardado. / Lo que tenías el 29 dic está guardado. | Volver a la de hoy / Volver a la del 29 dic |
+| 7 | `vuelto` · `vueltoviejo` · `vueltohoy` | `vuelta` (E2) | Estás viendo la versión de ayer / del 28 dic / de hoy a las 09:15 (la fecha es la de `vuelta.a`) | Lo de hoy está guardado. / Lo que tenías el 29 dic está guardado. / Lo que tenías antes está guardado. | Volver a la de hoy / Volver a la del 29 dic / Volver a como estaba antes |
 | 8 | `soloHoy` | `ayer` nulo | Todavía no hay versión de ayer | Mañana podrás volver a como quede hoy. Las de hoy ya se pueden recuperar. | ninguno |
-| 9 | `quieto` | `ayer_igual` (E3) | Sin cambios desde ayer, 19:05 | Ya está como ayer. Para ir más atrás, mira las versiones. | ninguno |
+| 9 | `quieto` · `quietoviejo` | `ayer_igual` (E3) | Sin cambios desde ayer, 19:05 / desde el 26 dic | Ya está como ayer. / Ya está como entonces. Y en las dos: Para ir más atrás, mira las versiones. | ninguno |
 | 10 | `normal` · `antigua` | lo demás | Tu proyecto, como está hoy | Último cambio: hoy, 18:40 | Volver a la versión de ayer / Volver a como estaba el 26 dic |
 
-El botón dice «de ayer» solo si la fecha de `ayer` es de ayer en hora local; si no, la fecha.
+Título, línea y botón dicen «ayer» solo si esa fecha es de ayer en hora local; si no, la fecha. En la fila 7 manda la
+primera opción que valga: si `vuelta.a` es de hoy, «de hoy a las…» y «Volver a como estaba antes»; si no, el botón dice
+«de hoy» solo si `deshacer` es de hoy. `volviendo` nombra igual el destino.
 
 **Después de volver** (mensaje `aj-aviso` bajo el botón, `role="status"`):
-- Bien: cambia el estado. Al recuperar lo de hoy: «Listo: has recuperado lo de hoy.» (`recuperado`).
+- Bien: cambia el estado. Al deshacer: «Listo: has recuperado lo de hoy.» (`recuperado`), o «lo del 29 dic» o «lo de antes», según el botón pulsado.
 - `cambiados` y `borrados` a 0: «Ya estaba así: no se ha tocado nada.»
 - `saltados`: «2 archivos no se han tocado: a, b» (`saltados`); con más de 3, los 3 primeros y «y N más».
 - Claude trabajando (400): el texto del servidor, y el botón sigue (`ocupado`).
@@ -70,7 +72,7 @@ El botón dice «de ayer» solo si la fecha de `ayer` es de ayer en hora local; 
 | | Cambio en `versiones.py` / `versiones_web.py` | Por qué |
 |---|---|---|
 | E1 | `ayer` devuelve `{id, fecha}` | La lista corta en 50: con muchos cambios en un día, la fecha de ayer no viene |
-| E2 | `vuelta`: si la última es `vuelta:X` y `X` no es `antes-de-volver`, `{a: {id, fecha}, deshacer: {id, fecha}}` (`deshacer` = la anterior a la última); si no, nulo. La web no usa `hoy` | **Medido:** `hoy` nunca vuelve a nulo y tras «volver a hoy» apunta a **ayer**: la pantalla ofrecería «Volver a la de hoy» y haría lo contrario |
+| E2 | `vuelta`: nulo si la última no es `vuelta:X`. Si lo es, `deshacer` = la `antes-de-volver` **más antigua** de la tanda final de `vuelta:` y `antes-de-volver` seguidas (se recorre hacia atrás hasta la primera `turno` o `antes`, sin el tope de 50). Nulo si su contenido es igual al de la última; si no, `{a: {id, fecha de X}, deshacer: {id, fecha}}`. La web no usa `hoy`; deshacer es `volver {a: deshacer.id}` | **Medido:** `hoy` nunca vuelve a nulo y tras «volver a hoy» apunta a **ayer**. Coger «la anterior a la última» falla al volver dos veces seguidas (ayer y luego el 26) |
 | E3 | `ayer_igual`: la versión de ayer y la última tienen el mismo contenido | Sin esto el botón se pulsa y no pasa nada |
 | E4 | `problema`: el mensaje de `SinVersiones` de la última vez que no se pudo guardar | Un proyecto demasiado grande se vería como «Todavía no hay versiones», que es falso |
 | E5 | `aviso()` con el texto de arriba (y su traducción) | Dice «ficheros» y «dependencias» |
@@ -89,5 +91,6 @@ recuperar desde la copia con un botón (fuera de este corte); un segundo acento;
    no se pierde o se puede recuperar. Si no dicen lo segundo, la línea gris de `normal` añade «Lo de hoy se guarda antes».
 2. Otros dos, con `vuelto`: «¿Cómo dejas todo como hoy?». Los dos nombran «Volver a la de hoy».
 3. En producción, proyecto de prueba sin git: volver a ayer, a hoy, a ayer otra vez y a hoy, y el título y el botón
-   dicen la verdad en cada paso.
+   dicen la verdad en cada paso. Además: volver a ayer y, desde la lista, a una más antigua (deshacer lleva a hoy, no a
+   ayer), y volver a una de hoy.
 4. Cada estado a 390×844 y 375×667: bloque ≤ 360 px, sin desplazamiento horizontal y toques de 44 px.

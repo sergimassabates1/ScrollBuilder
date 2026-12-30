@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Boceto del bloque «Volver atrás» (SB-691) con el CSS real de la app y datos inventados. Se abre con ?e=<estado>:
-     normal, antigua, vuelto, vueltoviejo, recuperado, quieto, soloHoy, vacio, noadmite, grande, cargando, sinred, volviendo,
+     normal, antigua, vuelto, vueltoviejo, vueltohoy, recuperado, quieto, quietoviejo, soloHoy, vacio, noadmite, grande, cargando, sinred, volviendo,
      ocupado, saltados, versiones, copia, carpeta, copiasi, copiapuesta, copiamal. -->
 <html lang="es" data-theme="light">
 <meta charset="utf-8">
@@ -56,6 +56,8 @@ const ESTADOS = {
   antigua: () => est("Tu proyecto, como está hoy", "Último cambio: hoy, 18:40") + btn("Volver a como estaba el 26 dic") + AVISO + filas(9),
   vuelto: () => est("Estás viendo la versión de ayer", "Lo de hoy está guardado.") + btn("Volver a la de hoy") + AVISO + filas(14),
   vueltoviejo: () => est("Estás viendo la versión del 28 dic", "Lo que tenías el 29 dic está guardado.") + btn("Volver a la del 29 dic") + AVISO + filas(14),
+  vueltohoy: () => est("Estás viendo la versión de hoy a las 09:15", "Lo que tenías antes está guardado.") + btn("Volver a como estaba antes") + AVISO + filas(14),
+  quietoviejo: () => est("Sin cambios desde el 26 dic", "Ya está como entonces. Para ir más atrás, mira las versiones.") + filas(8),
   recuperado: () => normal(msg("Listo: has recuperado lo de hoy.")),
   quieto: () => est("Sin cambios desde ayer, 19:05", "Ya está como ayer. Para ir más atrás, mira las versiones.") + filas(8),
   soloHoy: () => est("Todavía no hay versión de ayer", "Mañana podrás volver a como quede hoy. Las de hoy ya se pueden recuperar.") + filas(3),
