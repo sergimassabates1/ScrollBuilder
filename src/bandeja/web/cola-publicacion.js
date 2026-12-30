@@ -23,7 +23,7 @@
     try { x.datos = await api(ruta, opciones); if (opciones) delete x.orden; }
     catch (e) {
       if (!opciones && e && e.status === 404) x.fuera = true; // sin carpeta no hay qué publicar
-      else x.error = (e && e.cuerpo && e.cuerpo.detalle) || "No se pudo guardar.";
+      else x.error = (e && e.body && e.body.detalle) || "No se pudo guardar.";
     }
     x.ocupado = false; repintar(ctx, id);
   }

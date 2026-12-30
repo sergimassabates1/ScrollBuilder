@@ -62,3 +62,23 @@ def test_la_cola_nace_apagada_y_se_enciende_en_la_app(
     assert c.ajustes("demo")["pruebas"] == "./ci-local.sh"
     assert "falla tests/test_tablero.py::test_orden" in r["texto"]
     assert "Volver a probar" in r["texto"] and "sin revisar" in r["texto"]
+
+
+def test_si_no_se_puede_encender_dice_por_que(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    monkeypatch.setattr(
+        cola_servicio, "activar", lambda pid, config: "Falta systemd en este equipo"
+    )
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=config(tmp_path)) as url:
+        r = guion(
+            "cola_publicacion_fallo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[USUARIO],
+        )
+    assert r["aviso"] == "Falta systemd en este equipo" and r["encendida"] == "false"
