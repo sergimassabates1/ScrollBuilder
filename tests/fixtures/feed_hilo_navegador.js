@@ -64,7 +64,7 @@ const toqueReal = (post) => post.evaluate((p) => [...p.querySelectorAll(".cj-pos
   return { b: b.className, alto, ancho };
 }));
 
-// Cuánto se aparta el centro de la hoja «Comentar» (y el del aviso de «Deshacer») del centro de la publicación.
+// Cuánto se aparta el centro de la hoja «Comentar» del centro de la publicación.
 async function hojaCentrada(p, post) {
   const centro = (l) => l.evaluate((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; });
   await post.locator(".cj-comentar").click();
@@ -105,7 +105,7 @@ async function hojaCentrada(p, post) {
       await marea.locator(".cj-op").first().click();
       await marea.waitFor({ state: "detached" });
       res.contestada = true;
-      await p.locator(".cj-feed-aviso .cj-deshacer").click();
+      await p.locator(".cj-undo:visible").click();
       await marea.waitFor();
       res.deshecha = await marea.count();
     }
@@ -118,12 +118,8 @@ async function hojaCentrada(p, post) {
       await p.waitForTimeout(300);
       res.hojaConPanel = await hojaCentrada(p, marea);
       await marea.locator(".cj-op").first().click();
-      await p.locator(".cj-feed-aviso").waitFor();
-      res.avisoConPanel = await p.evaluate(() => {
-        const c = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.left + r.width / 2; };
-        return Math.round(Math.abs(c(".cj-feed-aviso") - c(".cj-feed")));
-      });
-      await p.locator(".cj-feed-aviso .cj-deshacer").click();
+      await p.locator(".cj-undo.cuenta:visible").waitFor();
+      await p.locator(".cj-undo:visible").click();
     }
     await p.context().close();
   }
