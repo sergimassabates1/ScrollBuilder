@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **El micrófono no cambia nada sin decirlo.** Sin conexión, dos mensajes seguidos entran en la misma conversación y en orden; con una llamada en marcha, «Enviar» ya no queda tapado; si quitas el proyecto de un borrador, te pide elegir otro; descartar un texto se puede deshacer; y lo escrito no se pierde al recargar.
 - **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice claro lo que cuesta («Esto no te cuesta dinero» con una suscripción) y ya no nombra tu plan; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
 - **Un mensaje ya no se puede enviar dos veces al salir del chat y volver.** Mientras el anterior sigue saliendo, lo dice y espera; en la tarjeta del proyecto nuevo, el objetivo que ves es el que se envía.
 - **«Enviar» del micrófono se toca bien.** Con el teclado abierto y sin voz activada era pequeño y quedaba pegado a «Activar».

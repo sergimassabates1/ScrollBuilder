@@ -24,6 +24,8 @@ def _correr(
     oido: Any = None,
     mas: list[str] | None = None,
     quitable: bool = False,
+    docs: tuple[tuple[str, str, dict[str, Any]], ...] = (),
+    con: tuple[Any, ...] = (),
 ) -> dict[str, Any]:
     store = Store(tmp / "t.db")
     existente = guion_.startswith("barra_")  # los del micrófono, con la sencilla ya puesta
@@ -33,6 +35,8 @@ def _correr(
     pregunta = {"to": "yo", "text": "¿Subimos el precio en enero?", "options": ["Sí", "No"]}
     tarea = {"scope": "taller", "status": "blocked-question", "title": "Precio"}
     store.set("tasks", "PRJ-1", {**tarea, "question": pregunta}, None)
+    for coleccion, ident, datos in docs:
+        store.set(coleccion, ident, datos, None)
     base = config(tmp)
     otro = base.scopes["demo"].model_copy(update={"name": "Taller Ruiz"})
     cfg = base.model_copy(update={"idioma": idioma, "scopes": {**base.scopes, "taller": otro}})
@@ -54,7 +58,7 @@ def _correr(
             )
         )
         cfg.scopes = cargar_config(ruta).scopes
-    registro = Registro([m.extension(cfg) for m in modulos if m not in sin])
+    registro = Registro([m.extension(cfg) for m in [*modulos, *con] if m not in sin])
     runner = RunnerFalso(store)
     with servidor(
         tmp, store, runner, registro=registro, cfg=cfg, config_ruta=ruta, transcriptor=oido
