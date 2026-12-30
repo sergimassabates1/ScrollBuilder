@@ -6,6 +6,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Las tareas automáticas tienen menos opciones.** Desaparecen «Repartir el límite en la semana» (y por horas), «Parar lo que está en marcha al llegar al límite», «Tope por tarea», «Si una tarea falla, reintentar con Opus» y la memoria de GPU máxima. Ahora siempre es así: no se arranca nada al llegar a tu límite semanal, lo que ya está en marcha termina, no hay tope de gasto ni de GPU por tarea y cada tarea va con su modelo de Ajustes (o el que fijes en su ficha). **Al actualizar:** si tenías alguna encendida, deja de aplicarse, y lo que esos frenos dejaron en pausa sigue solo.
+- **En el Feed sale lo que solo puedes hacer tú.** Cada tarea tuya que frena a Claude o vence pronto tiene su carta, con «Hecho» y «Que lo haga Claude»; las demás van juntas, una carta por proyecto, y se abren de una en una.
+- **Las tareas automáticas ya no esperan un día entero por una anotación.** Si un rol de tu proyecto anota una tarea sin reclamarla y en ese proyecto no hay ningún trabajo en marcha desde antes de la nota, se puede coger a los 30 minutos.
+- **«En directo» ya no se queda con cifras viejas** si una petición se cuelga (móvil dormido o cambio de red): a los 20 segundos se abandona y se vuelve a pedir.
 - **«Ponerle carpeta» a un proyecto que no la tiene**, desde su detalle en «En directo» y desde Ajustes. Conserva sus tareas y su límite.
 - **En el móvil, la pantalla de elegir carpeta ya no se corta al escribir solo un nombre:** el título, las carpetas y «Crear la carpeta» se ven enteros.
 - **Deshacer, solo con el ↶ de arriba.** Ya no sale abajo la barra con «Deshacer» que tapaba la pantalla.

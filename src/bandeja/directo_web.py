@@ -119,7 +119,10 @@ def rutas(nucleo: Nucleo) -> list[Route]:
     @protegido(False)
     async def humanas(request: Request) -> Response:
         toca = registro.directo().toca or directo.recordatorio_llegado
-        datos = await asyncio.to_thread(directo.humanas, nucleo.store, ahora(), toca=toca)
+        activos = automaticas.leer(nucleo.store).proyectos
+        datos = await asyncio.to_thread(
+            directo.humanas, nucleo.store, ahora(), toca=toca, tambien=activos
+        )
         return JSONResponse(datos)
 
     return [

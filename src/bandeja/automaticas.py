@@ -425,6 +425,39 @@ class _Foto:
     def desbloqueadoras(self) -> set[str]:
         return tareas.desbloquean_prioritaria(self.tablero.tasks)
 
+    @cached_property
+    def en_conversacion(self) -> dict[str, datetime]:
+        """Proyecto → desde cuándo existe la más antigua de sus conversaciones que tiene algo
+        corriendo ahora mismo, sea del rol que sea."""
+        out: dict[str, datetime] = {}
+        for run in self.store.list_in("runs", "status", list(ciclo.VIVOS), sin=("steps",)):
+            s = self.sesiones.get(str(run["data"].get("session"))) or {}
+            scope = str(s.get("scope"))
+            # sin fecha legible no se sabe desde cuándo: cuenta como anterior a cualquier nota
+            desde = instante_o_none(s.get("createdAt")) or datetime.min.replace(tzinfo=UTC)
+            out[scope] = min(desde, out.get(scope, desde))
+        return out
+
+    def autor_ausente(self, task: Mapping[str, Any]) -> bool:
+        """Una tarea sin reclamar (sin `lane`) cuya última anotación es de un rol de su proyecto, y
+        en el proyecto no hay ningún trabajo en marcha desde antes de la nota: nadie la está
+        trabajando, solo la anotó. Cuenta cualquier rol: la nota pudo escribirla otro en su
+        nombre."""
+        scope, ultima = str(task.get("scope")), task.get("lastAction") or {}
+        por = str(ultima.get("by") or "")
+        cuando = instante_o_none(ultima.get("at") or task.get("updatedAt"))
+        if task.get("lane") or not por.startswith(f"{scope}-") or cuando is None:
+            return False
+        desde = self.en_conversacion.get(scope)
+        return desde is None or desde > cuando
+
+    def libre_desde(self, task: Mapping[str, Any], ahora: datetime) -> datetime | None:
+        """Como `tareas.libre_desde`, sabiendo quién sigue en ello."""
+        ausente = self.autor_ausente(task)
+        return tareas.libre_desde(
+            task, ahora, timedelta(minutes=tareas.TRASPASO_MIN) if ausente else None
+        )
+
     def ultimo(self, sid: str) -> dict[str, Any]:
         runs = self.runs.get(sid)
         return runs[-1]["data"] if runs else {}
@@ -624,12 +657,14 @@ def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple
     # Cortada a medias por un veto o un objetivo parado: se dice eso, no solo «en pausa»
     if task["id"] in foto.en_pausa and (por_que := foto.vista.bloqueo(task)) is not None:
         return por_que, tareas.APARCADA
-    reglas: tareas.Reglas[_Tablero] = tareas.Reglas(veto_antes=lambda t, _: foto.vista.bloqueo(t))
+    reglas: tareas.Reglas[_Tablero] = tareas.Reglas(
+        veto_antes=lambda t, _: foto.vista.bloqueo(t), ausente=lambda t, _: foto.autor_ausente(t)
+    )
     dia = ahora.astimezone().date()
     crudo = motivo_no_lista(task, foto.tablero, ahora, dia, reglas)
     if crudo == "bloqueada por otra tarea":
         return i18n.t("espera a {0}").format(_bloqueadoras(foto, task)), tareas.ESPERA_OTRA
-    if crudo == "actividad ajena reciente" and (desde := tareas.libre_desde(task, ahora)):
+    if crudo == "actividad ajena reciente" and (desde := foto.libre_desde(task, ahora)):
         local = desde.astimezone()
         texto = (
             i18n.t("tiene actividad reciente: podrá empezar desde las {0}")
@@ -1134,6 +1169,11 @@ def _quieta(store: Store, cfg: Config, task: Mapping[str, Any]) -> str | None:
     if _pregunta_abierta(task):
         return i18n.t("Tiene una pregunta sin responder.")
     return None
+
+
+def puede_darse(store: Store, cfg: Config, task: Mapping[str, Any]) -> bool:
+    """Si una tarea de la persona se le puede dar a Claude tal como está."""
+    return not es_ia(dict(task)) and _quieta(store, cfg, task) is None
 
 
 def _sin_revisor(
