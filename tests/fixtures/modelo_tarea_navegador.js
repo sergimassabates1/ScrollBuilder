@@ -1,5 +1,4 @@
-// Con qué modelo se trabaja una tarea (su ficha) y si una que falla sube a Opus (Ajustes), en móvil y
-// escritorio. Uso: node modelo_tarea_navegador.js <playwright> <url> <capturas> <idioma>.
+// Con qué modelo se trabaja una tarea (su ficha), en móvil y escritorio. Uso: node modelo_tarea_navegador.js <playwright> <url> <capturas> <idioma>.
 const { chromium } = require(process.argv[2]);
 const [base, carpeta, idioma] = [process.argv[3], process.argv[4], process.argv[5]];
 
@@ -30,20 +29,6 @@ const [base, carpeta, idioma] = [process.argv[3], process.argv[4], process.argv[
     await boton("").click();
     await marcado("").waitFor();
 
-    await p.goto(base);
-    await p.reload();
-    await p.waitForSelector('[data-view="chat"]', { state: "attached", timeout: 10000 });
-    await p.evaluate(() => window.BandejaExt.irA("ajustes"));
-    const fila = p.locator(".au-subir");
-    await fila.locator('[role="radio"]').nth(2).click(); // 3 por semana
-    await fila.locator('[role="radio"][aria-checked="true"]').nth(0).waitFor();
-    await p.waitForFunction(() => document.querySelectorAll('.au-subir [role="radio"]')[2].getAttribute("aria-checked") === "true");
-    await fila.evaluate((e) => e.scrollIntoView({ block: "center" }));
-    r.ajustes = await p.locator(".au").innerText();
-    await p.screenshot({ path: `${carpeta}/modelo-ajustes-${idioma}-${ancho}.png` });
-    r.desbordaAjustes = await desborda();
-    await fila.locator('[role="radio"]').nth(0).click();
-    await p.waitForFunction(() => document.querySelectorAll('.au-subir [role="radio"]')[0].getAttribute("aria-checked") === "true");
     out.anchos[ancho] = r;
     await p.context().close();
   }

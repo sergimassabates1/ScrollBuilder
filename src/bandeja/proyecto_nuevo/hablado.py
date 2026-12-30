@@ -18,6 +18,7 @@ import logging
 import re
 import secrets
 import threading
+import time
 import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -29,6 +30,7 @@ from pydantic import BaseModel, Field, field_validator
 from bandeja import analisis, bienvenida, errores, i18n, objetivos, proyecto_nuevo, proyectos, uso
 from bandeja.config import Config
 from bandeja.extensiones import GASTOS_SUELTOS, ErrorHttp
+from bandeja.proyecto_nuevo.iguales import clave
 from bandeja.proyecto_nuevo.marca import Marca, texto_identidad
 from bandeja.store import Doc, Store, VersionConflict
 
@@ -184,11 +186,16 @@ def _sumar(ahora: list[str], enviados: list[str], lectura: Lectura) -> list[str]
     """Los objetivos de la ficha con lo nuevo. Ninguno se pierde porque el modelo no lo repita:
     solo sale el que la persona dice que ya no quiere (`quitar`), y el que quitó tocando no
     vuelve."""
-    vistos = {t.casefold() for t in enviados}
-    fuera = {t.casefold() for t in _titulos(lectura.quitar)} & vistos
+    fuera = {t.casefold() for t in _titulos(lectura.quitar)} & {t.casefold() for t in enviados}
     quedan = [t for t in ahora if t.casefold() not in fuera]
-    vistos |= {t.casefold() for t in ahora}
-    nuevos = [t for t in lectura.objetivos if t.strip().casefold() not in vistos]
+    vistos = {clave(t) for t in [*enviados, *ahora]}
+    # El que se cambia por otro igual salvo en la forma de escribirlo entra con la nueva.
+    cambiados = {clave(t) for t in fuera}
+    nuevos = [
+        t
+        for t in lectura.objetivos
+        if t.strip().casefold() not in fuera and (clave(t) not in vistos or clave(t) in cambiados)
+    ]
     return _titulos([*quedan, *nuevos])
 
 
@@ -722,6 +729,7 @@ class Borrador(Marca):
 
     def _apuntar_hecho(self, borrador: str, datos: dict[str, Any]) -> None:
         doc = self._hecho_de(borrador)
+        datos.setdefault("at", time.time())  # cuándo se creó, para borrarlo cuando ya no sirva
         self.store.set(COLECCION, f"creado-{borrador}", datos, doc["version"] if doc else None)
 
     def _titulos_de(self, sid: str) -> set[str]:
@@ -772,4 +780,8 @@ def _colores(d: Mapping[str, Any]) -> list[str]:
 
 def _titulos(valores: list[str]) -> list[str]:
     limpios = (_una_linea(v, objetivos.TITULO_MAX) for v in valores)
-    return list(dict.fromkeys(t for t in limpios if t))
+    unos: dict[str, str] = {}  # el mismo dicho de otra manera, una vez: gana el primero
+    for t in limpios:
+        if t:
+            unos.setdefault(clave(t), t)
+    return list(unos.values())

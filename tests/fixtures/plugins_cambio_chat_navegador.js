@@ -19,10 +19,20 @@ const [base, carpeta] = process.argv.slice(3);
     localStorage.setItem("sb-acoplado-mio/uno", JSON.stringify({ scope: "" }));
     localStorage.setItem("sb-acoplado-ido", JSON.stringify({ sesion: "x" }));
   });
+  // `waitForFunction` con una función asíncrona da la promesa por buena aunque resuelva `false`: se lee desde Node.
+  const unPlugin = async () => {
+    let hay;
+    for (let i = 0; i < 150; i += 1) {
+      hay = await p.evaluate(async () => (await (await fetch("/api/plugins")).json()).plugins.length);
+      if (hay === 1) return;
+      await p.waitForTimeout(100);
+    }
+    throw new Error(`se esperaba 1 plugin y hay ${hay}`);
+  };
   const abrir = async (texto) => {
     await p.reload();
     await p.waitForSelector("html[data-sb-listo]", { state: "attached" });
-    await p.waitForFunction(async () => (await (await fetch("/api/plugins")).json()).plugins.length === 1);
+    await unPlugin();
     await p.evaluate(() => window.SBT.setView("p-mio"));
     await p.frameLocator(".pl-abierto iframe").getByText(texto).waitFor();
     await p.locator(".pl-ac-proy option").first().waitFor({ state: "attached" });

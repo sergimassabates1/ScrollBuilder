@@ -41,6 +41,8 @@ def test_se_encienden_y_se_apagan_desde_en_directo(
             extra=[str(ancho)],
         )
     assert res["errores"] == [] and res["desborda"] is False
+    if ancho == 390:  # sin solape, el caso de 16 y 17 no probaría nada
+        assert res["encima"] == "max"
     assert (res["apagadas"], res["botonMuerto"], res["equipoAntes"]) == ("Apagadas", 0, False)
     assert res["pide"].endswith("Elige un proyecto y pulsa «Encender».")
     assert res["falta"] == "Falta pulsar «Encender»."  # el interruptor solo no enciende nada
