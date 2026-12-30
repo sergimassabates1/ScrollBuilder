@@ -3,6 +3,10 @@
 Para construir la pantalla de SB-642 sobre `publicar_ext.py`. **Imagen de cada estado:** `publicar-maqueta.html?e=<estado>`
 (CSS real de la app, datos inventados; es un boceto, no la app).
 
+**Primera versión (SB-642, 30-12):** solo carpetas **ya listas**; la app no construye ni ejecuta nada del proyecto. Por eso no
+existen `construir`, `programas`, los estados `revisarsin`, `cambioprog` y `construida`, ni la hoja «Programas». Tampoco están la
+captura de la web (E4) ni la fila «Subir cambios solo» (llega con SB-677). Lo demás, como sigue.
+
 **Concepto:** el de SB-639 (móvil y ordenador), aceptado con su entrega en la noche del 28 al 29-12. La app ya tiene
 `DESIGN.md`, así que no hay otro bucle visual ni pregunta nueva. Intención: manda la web, el estado se lee antes que nada,
 un botón principal y volver atrás a la vista.
