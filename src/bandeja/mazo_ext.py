@@ -36,6 +36,7 @@ from starlette.routing import Route
 from bandeja import (
     cuotas_carta,
     editor,
+    esperan,
     mazo_preferencias,
     mazo_rutas,
     oportunidades_web,
@@ -136,6 +137,7 @@ def extension(cfg: Config) -> Extension:
     for sumar in (
         con_aprendizajes,
         recordatorios.enganchar,
+        esperan.enganchar,
         resultados.enganchar,
         repetidas.enganchar,
         cuotas_carta.enganchar,

@@ -6,6 +6,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice que no es un pago nuevo, sino uso de tu plan de Claude; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
+- **En el Feed sale lo que solo puedes hacer tú.** Cada tarea tuya que frena a Claude o vence pronto tiene su carta, con «Hecho» y «Que lo haga Claude»; las demás van juntas, una carta por proyecto, y se abren de una en una.
+- **Las tareas automáticas ya no esperan un día entero por una anotación.** Si un rol de tu proyecto anota una tarea sin reclamarla y en ese proyecto no hay ningún trabajo en marcha desde antes de la nota, se puede coger a los 30 minutos.
+- **«En directo» ya no se queda con cifras viejas** si una petición se cuelga (móvil dormido o cambio de red): a los 20 segundos se abandona y se vuelve a pedir.
 - **«Ponerle carpeta» a un proyecto que no la tiene**, desde su detalle en «En directo» y desde Ajustes. Conserva sus tareas y su límite.
 - **En el móvil, la pantalla de elegir carpeta ya no se corta al escribir solo un nombre:** el título, las carpetas y «Crear la carpeta» se ven enteros.
 - **Deshacer, solo con el ↶ de arriba.** Ya no sale abajo la barra con «Deshacer» que tapaba la pantalla.
