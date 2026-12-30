@@ -195,6 +195,7 @@ def test_la_imagen_de_un_resultado_no_se_cuenta_aparte(
     nucleo: Nucleo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """La voz lee la imagen suelta; en el chat va la carta «Resultado», y solo ella."""
+    _chat(nucleo)
     imagen = {"key": "v:" + "a" * 32, "id": "a" * 32, "scope": "web", "title": "Charla"}
     imagen |= {"titulo": "Portada nueva", "nota": "", "since": "2026-12-25T09:00:00Z"}
     imagen |= {"session": "s1", "clase": "imagen", "origen": "captura"}
