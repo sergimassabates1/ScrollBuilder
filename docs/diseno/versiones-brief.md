@@ -41,8 +41,10 @@ bloque a la vista. No es un destino de la barra ni una vista nueva. Desde el cha
 | 10 | `normal` · `antigua` | lo demás | Tu proyecto, como está hoy | Último cambio: hoy, 18:40 | Volver a la versión de ayer / Volver a como estaba el 26 dic |
 
 Título, línea y botón dicen «ayer» solo si esa fecha es de ayer en hora local; si no, la fecha. En la fila 7 manda la
-primera opción que valga: si `vuelta.a` es de hoy, «de hoy a las…» y «Volver a como estaba antes»; si no, el botón dice
-«de hoy» solo si `deshacer` es de hoy. `volviendo` nombra igual el destino.
+primera opción que valga: si `vuelta.a` es de hoy, o del **mismo día que `deshacer`** (también al abrirlo días después),
+el título lleva la hora («de hoy a las 09:15», «de ayer a las 09:15», «del 29 dic a las 09:15») y el botón dice «Volver a
+como estaba antes»; si no, el botón dice «de hoy» solo si `deshacer` es de hoy, y si no su fecha. `volviendo` nombra
+igual el destino.
 
 **Después de volver** (mensaje `aj-aviso` bajo el botón, `role="status"`):
 - Bien: cambia el estado. Al deshacer: «Listo: has recuperado lo de hoy.» (`recuperado`), o «lo del 29 dic» o «lo de antes», según el botón pulsado.
@@ -92,5 +94,6 @@ recuperar desde la copia con un botón (fuera de este corte); un segundo acento;
 2. Otros dos, con `vuelto`: «¿Cómo dejas todo como hoy?». Los dos nombran «Volver a la de hoy».
 3. En producción, proyecto de prueba sin git: volver a ayer, a hoy, a ayer otra vez y a hoy, y el título y el botón
    dicen la verdad en cada paso. Además: volver a ayer y, desde la lista, a una más antigua (deshacer lleva a hoy, no a
-   ayer), y volver a una de hoy.
+   ayer), y volver a una de hoy y abrirlo al día siguiente (no puede ofrecer
+   «Volver a la de ayer»).
 4. Cada estado a 390×844 y 375×667: bloque ≤ 360 px, sin desplazamiento horizontal y toques de 44 px.
