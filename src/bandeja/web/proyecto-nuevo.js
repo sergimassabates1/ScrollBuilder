@@ -8,6 +8,7 @@
   const ESCRITO = "sb.pn.escrito"; // lo que aún no ha llegado al servidor
   const CREANDO = "sb.pn.creando"; // el borrador cuyo «Crear» aún no ha dado la cara
   const CONSULTA_MS = 700;
+  const LINEA = 22, LINEAS_MAX = 8; // la caja de dictado (proyecto-nuevo.css)
   const ESPERA_MS = 20000;
   let V = null; // lo abierto; null si no está en pantalla
   let tanda = 0; // cambia al crear o descartar
@@ -19,7 +20,7 @@
   const motivoDe = (e) => (!e || e.status === 0 || e.status === undefined ? SIN_RED : e.message);
   const FALLOS = {
     sin_cupo: "Claude no tiene cupo ahora. Lo que has contado está guardado: reintenta más tarde.",
-    sin_sesion: "Claude Code no tiene la sesión iniciada en tu ordenador. Ejecuta `claude auth login` y reintenta.",
+    sin_sesion: "Claude Code no tiene la sesión iniciada en tu ordenador.",
     no_responde: "Claude no ha contestado. Lo que has contado está guardado.",
     no_valido: "Claude respondió algo que no puedo usar. Lo que has contado está guardado.",
     sin_datos: "No he sacado nada claro de esto. Cuéntame un poco más; lo que llevas está guardado.",
@@ -29,7 +30,7 @@
   // Por qué no salió una pieza de la marca.
   const FALLOS_MARCA = {
     sin_cupo: "Claude no tiene cupo ahora.",
-    sin_sesion: "Claude Code no tiene la sesión iniciada en tu ordenador. Ejecuta `claude auth login` y reintenta.",
+    sin_sesion: "Claude Code no tiene la sesión iniciada en tu ordenador.",
     no_responde: "Claude no ha contestado.",
     no_valido: "Lo que ha contestado Claude no me vale.",
     interrumpido: "Se interrumpió al reiniciar.",
@@ -361,8 +362,14 @@
     const ajustar = () => {
       boton.hidden = !ta.value.trim() && !voz.activo();
       if (!ta.isConnected) return;
-      ta.style.height = "auto";
-      ta.style.height = `${ta.scrollHeight}px`;
+      // Hasta 8 líneas; si con eso la pantalla tendría que desplazarse, las que quepan (dos como poco).
+      const medir = (lineas) => { ta.style.setProperty("--lineas", lineas); ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight}px`; };
+      medir(2);
+      if (!V || !V.cuerpo) return;
+      ajustarAlto();
+      medir(LINEAS_MAX);
+      const sobra = V.cuerpo.scrollHeight - V.cuerpo.clientHeight;
+      if (sobra > 1) medir(Math.max(2, Math.round(ta.clientHeight / LINEA) - Math.ceil(sobra / LINEA)));
     };
     const mio = { tanda };
     ta.addEventListener("input", () => { if (mio.tanda === tanda) guardarLocal(ESCRITO, ta.value); ajustar(); });
@@ -373,6 +380,8 @@
       ev.preventDefault();
       if (!ev.repeat) form.requestSubmit();
     });
+    // Al grabar la caja cambia de forma: el alto se vuelve a medir.
+    new MutationObserver(ajustar).observe(voz.caja, { attributes: true, attributeFilter: ["data-voz"] });
     requestAnimationFrame(ajustar);
     return Object.assign(mio, { form, ta, voz, ajustar });
   }
@@ -383,6 +392,10 @@
 
   const sinLeer = () => !!(V.b && V.b.estado === "fallo" && V.b.porLeer);
 
+  // Sin sesión, solo la persona puede iniciarla: la orden va aparte, como en la bienvenida.
+  // Lo usa también Ajustes › «Por proyecto».
+  const comoEntrar = () => h("div", { class: "pn-entrar" }, h("p", {}, "Escribe esto en una terminal y vuelve aquí:"), h("code", {}, "claude auth login"));
+
   // Qué está pasando con lo contado: leyéndose o con un fallo que se puede reintentar.
   function estado() {
     const b = V.b;
@@ -390,6 +403,7 @@
     if (b.estado === "pensando") return [giro("Entendiendo lo que has contado…"), b.porLeer && !b.leido ? h("p", { class: "pn-dicho" }, b.porLeer) : null];
     if (b.estado !== "fallo") return [];
     return [h("div", { class: "pn-fallo", role: "alert" }, h("p", {}, FALLOS[b.motivo] || FALLOS.no_responde),
+      b.motivo === /*id*/"sin_sesion" ? comoEntrar() : null,
       b.porLeer ? h("p", { class: "pn-dicho" }, b.porLeer) : null)];
   }
 
@@ -482,6 +496,7 @@
       h("h1", { class: "pn-pregunta", tabindex: "-1" }, m.otra ? "Creando otra marca" : "Creando tu marca"),
       h("ul", { class: "pn-piezas", "aria-live": "polite" }, ...m.piezas.map(linea)),
       comun ? h("p", { class: "pn-nota pn-motivo", role: "status" }, comun) : null,
+      falladas(m).some((x) => x.motivo === /*id*/"sin_sesion") ? comoEntrar() : null,
       !haciendo(m) ? null : h("p", { class: "pn-nota pn-tiempo", role: "status" }, tarda ? "Está tardando más de lo normal. Puedes seguir: lo que falte llega después." : /*tr*/`Unos ${m.segundos} segundos`),
     ];
   }
@@ -633,7 +648,8 @@
     return [h("span", { class: "pn-c-frase" }, frase), ...(nombre ? [h("span", { class: "pn-c-nombre" }, nombre), h("span", {}, "”")] : [])];
   }
 
-  const reintentar = () => h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"reintentar", onclick: () => accion("/api/proyecto-nuevo/reintentar", {}) }, "Reintentar");
+  // Sin nada que sacar, volver a leer lo mismo no sirve: se cuenta más en la caja.
+  const reintentar = () => V.b.motivo === /*id*/"sin_datos" ? null : h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"reintentar", onclick: () => accion("/api/proyecto-nuevo/reintentar", {}) }, "Reintentar");
 
   // Debajo de la caja: la carpeta, lo que falte y el botón.
   function pie() {
@@ -735,10 +751,9 @@
     }
     V.compositor.form.hidden = !!V.hecho;
     poner(V.bajo, ...(!V.hecho && en === 3 ? pieEspera() : pie()));
-    V.compositor.ajustar();
     const foco = clave && V.nodo.querySelector(`[data-f="${clave}"]`);
     if (foco) foco.focus({ preventScroll: true });
-    ajustarAlto();
+    V.compositor.ajustar(); // y con ella, el alto de lo de arriba
   }
 
   // --- la carpeta, con el explorador de la bienvenida (SB-74) ----------------------------------
@@ -814,5 +829,5 @@
     if (nuevo) { const v = s.panel.querySelector('[data-f="volver"]'); if (v) v.focus(); }
   }
 
-  window.SBPN = { abrir, reanudar };
+  window.SBPN = { abrir, reanudar, comoEntrar };
 })();

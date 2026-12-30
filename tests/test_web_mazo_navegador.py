@@ -81,7 +81,8 @@ def test_la_carta_de_si_no_se_abre_con_sus_respuestas(res: dict[str, Any]) -> No
 
 
 def test_deshacer_devuelve_la_carta_y_no_envia_nada(res: dict[str, Any]) -> None:
-    assert "Deshacer" in res["aviso"] or res["aviso"]
+    assert res["aviso"].startswith("Deshacer: ")
+    assert res["barra"] == 0  # nada flota abajo: solo el ↶ de arriba
     assert res["vuelve"] is True
     assert res["trasDeshacer"] == res["antes"]
 
