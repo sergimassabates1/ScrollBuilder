@@ -308,7 +308,8 @@
     }
 
     // Las cartas que se reparten ahora (con lo decidido ya fuera). Sin datos de la Bandeja aún, ninguna.
-    const hayDatos = () => !!(E.c && E.c.b);
+    // Sin la lista de proyectos, una carta nombraría el suyo por el id: se espera a ella.
+    const hayDatos = () => !!(E.c && E.c.b && !E.c.sinNombres);
     const total = () => (hayDatos() ? repartir().filter((c) => !c.dato.espera).length : 0); // lo que solo espera su hora no suma
     const paraDespues = () => (((E.c && E.c.b) || {}).para_despues || []).filter((x) => x && x.key);
     const pospuestas = () => { const b = (E.c && E.c.b) || {}; return [...(b.pospuestas || []), ...(b.pospuestas_mazo || []), ...(b.pospuestas_ext || [])]; };
