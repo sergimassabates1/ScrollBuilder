@@ -24,13 +24,14 @@ from urllib.parse import quote, unquote, urlsplit
 
 TOPE = 40 * 1024 * 1024  # una página con todo dentro; más no abre bien en un móvil
 
-# Nada de fuera: cualquier carga (hasta una imagen) sería una vía para que la web mande lo que lleva
-# a otro. Las letras y librerías van en la carpeta.
+# No se carga nada de fuera (las letras y librerías van en la carpeta) ni hay `fetch`. No es un
+# muro contra una web hecha para filtrar: el navegador no deja cortar WebRTC con CSP (Chromium
+# ignora `webrtc 'block'`), así que un script suyo podría mandar fuera lo que la propia web lleva.
+# Lo que no puede es leer la sesión ni la API.
 CSP_PAGINA = (
     "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data: blob:; "
     "style-src 'unsafe-inline' data:; img-src data: blob:; media-src data: blob:; font-src data:; "
-    "connect-src 'none'; form-action 'none'; base-uri 'none'; webrtc 'block'; "
-    "frame-ancestors 'self'"
+    "connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
 )
 # Que ningún intermediario guarde nada: ni la caché del acceso de fuera.
 CABECERAS = {

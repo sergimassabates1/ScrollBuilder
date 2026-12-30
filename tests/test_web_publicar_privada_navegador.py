@@ -54,3 +54,4 @@ def test_web_privada(tmp_path: Path) -> None:
     assert "sin sesión" in res["navegando"]
     assert res["fuera"] == [] and res["barra"] == "/w/web/"
     assert "evil.invalid" in res["pregunta"] and res["pestanas"] == 1
+    assert res["abrirYa"] is None and res["trasEnter"] == 1

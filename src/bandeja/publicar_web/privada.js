@@ -24,7 +24,11 @@
     h.textContent = "Abrir un enlace de fuera";
     p.textContent = u.href.length > 160 ? `${u.href.slice(0, 160)}…` : u.href;
     const abrir = document.createElement("a"), no = document.createElement("button");
-    abrir.className = "btn pri"; abrir.href = u.href; abrir.target = "_blank"; abrir.rel = "noopener noreferrer"; abrir.textContent = "Abrir";
+    // La web elige cuándo sale esto: el foco va a «Cancelar» y «Abrir» tarda en valer, para que no lo acepte un
+    // Enter o un segundo clic que iban para ella.
+    setTimeout(() => { abrir.href = u.href; }, 800);
+    no.autofocus = true;
+    abrir.className = "btn pri"; abrir.target = "_blank"; abrir.rel = "noopener noreferrer"; abrir.textContent = "Abrir";
     no.className = "btn"; no.type = "button"; no.textContent = "Cancelar";
     abrir.addEventListener("click", () => setTimeout(() => d.close()));
     no.addEventListener("click", () => d.close());

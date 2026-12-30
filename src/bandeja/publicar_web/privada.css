@@ -11,3 +11,4 @@ html,body.marco-web{width:100%;height:100%;margin:0;padding:0;overflow:hidden}
 .marco-salir h2{margin:0;font-size:var(--letra-3);font-weight:600}
 .marco-salir p{margin:0;color:var(--muted);font-size:var(--letra-2);overflow-wrap:anywhere}
 .marco-salir .btn{justify-content:center;align-items:center;min-height:44px;font-size:var(--letra-2);text-decoration:none}
+.marco-salir a:not([href]){opacity:.6}

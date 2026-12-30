@@ -62,7 +62,10 @@ const { chromium } = require(playwright);
   res.pregunta = await pg.locator("dialog.marco-salir").innerText();
   res.pestanas = ctx.pages().length;
   await pg.screenshot({ path: `${carpeta}/web-privada-enlace-390.png` });
-  await pg.locator("dialog.marco-salir button").click();
+  res.abrirYa = await pg.locator("dialog.marco-salir a").getAttribute("href");
+  await pg.keyboard.press("Enter"); // lo que iba para la web cae en «Cancelar»
+  await pg.locator("dialog.marco-salir").waitFor({ state: "detached" });
+  res.trasEnter = ctx.pages().length;
   res.fuera = fuera;
   await marco().evaluate((base) => { location.href = `${base}/api/datos?b`; }, url);
   await pg.waitForTimeout(800);
