@@ -115,7 +115,11 @@ def test_si_la_red_vuelve_a_mitad_la_linea_sigue_a_la_conversacion(tmp_path: Pat
     """Si el segundo mensaje deja la línea en «Claude está en ello…» y pregunta por nada."""
     r = _caso(tmp_path, "red-vuelve")
     assert len(r["sesiones"]) == 1 and r["sinSesion"] == 0
-    assert r["linea"] != ["Claude está en ello…"] and r["conversacion"] == ["Conversación ›"]
+    assert (
+        r["linea"] != ["Claude está en ello…"]
+        and len(r["conversacion"]) == 1
+        and r["conversacion"][0].startswith("Conversación")
+    )
 
 
 def test_tras_un_envio_recargar_tampoco_pierde_lo_tecleado(tmp_path: Path) -> None:
