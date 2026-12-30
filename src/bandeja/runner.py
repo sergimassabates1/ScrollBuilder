@@ -3498,6 +3498,10 @@ class Runner:
             await asyncio.sleep(espera)
             while pausa := self._pausa_pasajera(session_id):
                 await asyncio.sleep(pausa)
+            # Con el equipo cargado, el turno cortado puede seguir cerrándose: no es que alguien
+            # se haya adelantado. Se espera a que acabe antes de mirarlo.
+            if (worker := self._workers.get(session_id)) and self._colas[session_id].empty():
+                await asyncio.wait({worker})
             doc = self.store.get("sessions", session_id)
             d = doc["data"] if doc else {}
             ultimo = d.get("lastRun")

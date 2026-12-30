@@ -49,6 +49,7 @@ _FALLIDA = re.compile(r"^FAILED ([\w./-]+(?:::[\w./\[\]-]+)*)", re.M)
 POR_PR = "APROBADO"  # quién revisa lo que entra por un PR
 ESPERANDO, PUBLICANDO, DENTRO, PARADO = "esperando", "publicando", "en producción", "parado"
 DEVUELTO = "devuelto"
+SIN_INSTALAR = "en main, sin instalar"  # solo se enseña: guardado, y la app puesta aún no lo tiene
 # El veredicto de una revisión en un PR, con la misma forma que acepta `revision.yml`.
 _APRUEBA = re.compile(r"APROBADO(?:\s\([^()]*commit\s([0-9a-f]{40})\)|\s([0-9a-f]{40}))\.?")
 _RECHAZA = re.compile(r"[\W_]*(?:no\s+aprobado|rechazado|cambios|changes\s+requested)\b", re.I)
@@ -219,6 +220,9 @@ class Cola:
         with self._bd() as c:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(_TABLAS)
+            # `en_app`: el commit de `main` con el que entró, si el proyecto es la propia app.
+            with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
+                c.execute("ALTER TABLE cambios ADD COLUMN en_app TEXT DEFAULT ''")
 
     # --- la base ---------------------------------------------------------------------------------
 
@@ -294,12 +298,44 @@ class Cola:
             raise KeyError(_t("no existe el proyecto {0}", pid))
         filas = self._todos("SELECT * FROM cambios WHERE pid=? ORDER BY id DESC LIMIT 20", pid)
         campos = ("sha", "titulo", "tarea", "pr", "estado", "motivo", "at")
-        return {
-            **self.ajustes(pid),
-            "cambios": [
-                {**{k: f[k] for k in campos}, "revisado": bool(f["revisor"])} for f in filas
-            ],
-        }
+        cambios = [{**{k: f[k] for k in campos}, "revisado": bool(f["revisor"])} for f in filas]
+        faltan: dict[str, bool] = {}
+        for c, f in zip(cambios, filas, strict=True):
+            union = f["en_app"]
+            if f["estado"] != DENTRO or not union:
+                continue
+            if union not in faltan:
+                faltan[union] = not self._puesta_contiene(pid, union)
+            if faltan[union]:
+                c["estado"], c["motivo"] = SIN_INSTALAR, self._por_que_no_esta()
+        return {**self.ajustes(pid), "cambios": cambios}
+
+    def _puesta_contiene(self, pid: str, sha: str) -> bool:
+        """La app instalada ya lleva ese commit. Se mira cada vez: puede haber vuelto atrás."""
+        try:
+            marca = actualizacion.dir_versiones() / "actual" / actualizacion.MARCA_COMMIT
+            puesta = marca.read_text(encoding="utf-8").strip()
+        except OSError:
+            puesta = actualizacion.commit_instalado()
+        if not puesta or puesta == sha:
+            return puesta == sha
+        entrada = self._entrada(pid)
+        if not all(git_ok(entrada, "cat-file", "-e", f"{x}^{{commit}}") for x in (sha, puesta)):
+            git_ok(entrada, "fetch", "-q", self._origen(pid, self._repo(pid)), "HEAD")
+        return git_ok(entrada, "merge-base", "--is-ancestor", sha, puesta)
+
+    def _por_que_no_esta(self) -> str:
+        if actualizacion.leer_estado().get("consentimiento") != "si":
+            return _t("la actualización sola está apagada")
+        return _t("la pone la actualización sola en cuanto no haya nada abierto")
+
+    def _dentro(self, pid: str, repo: Path, ids: Sequence[int], sha: str) -> None:
+        from bandeja import actualizador
+
+        if actualizador.es_la_app(self._origen(pid, repo)):
+            for i in ids:
+                self._hacer("UPDATE cambios SET en_app=? WHERE id=?", sha, i)
+        self._pon(ids, DENTRO)
 
     def _origen(self, pid: str, repo: Path) -> str:
         """La URL del remoto, o "" si el proyecto es solo local."""
@@ -797,7 +833,7 @@ class Cola:
                 self._quitar(t, ids, choca, PARADO, _t("choca con lo publicado"))
             return True
         if sha == base:  # todo estaba ya dentro
-            self._pon(ids, DENTRO)
+            self._dentro(pid, repo, ids, base)
             self._cerrar_tanda(t["id"])
             return True
         self._limpiar(clon, sha)
@@ -919,7 +955,7 @@ class Cola:
             else:
                 self._guardar_local(repo, rama, clon, t["sha"], t["base"])
         self._soltar_version(t["sha"])
-        self._pon(ids, DENTRO)
+        self._dentro(pid, repo, ids, t["sha"])
         self._cerrar_tanda(t["id"])
         if url:
             self._tras_subir(pid, repo, clon, t["sha"], ids)
