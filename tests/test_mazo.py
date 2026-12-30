@@ -800,3 +800,25 @@ def test_lo_que_fue_opcion_y_se_vuelve_a_ensenar_sale(store: Store) -> None:
         ],
     )
     assert [v["titulo"] for v in bandeja.visuales_por_juzgar(store, None, AHORA)] == ["a"]
+
+
+def test_volver_a_ensenar_lo_mismo_deja_solo_lo_ultimo(store: Store) -> None:
+    def con(letra: str, titulo: str, **extra: Any) -> dict[str, Any]:
+        v = {"clase": "imagen", "id": letra * 32, "titulo": titulo, "origen": "captura", **extra}
+        return {"visual": v}
+
+    pasos = [
+        con("a", "El panel nuevo"),
+        con("b", "El panel, en el móvil"),
+        con("c", "El  panel NUEVO"),
+        con("d", "El panel, en el móvil", para="prueba"),  # no sale en el Feed: no quita nada
+    ]
+    _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
+    _enseno(store, "s2", [con("e", "El panel nuevo")], "2026-11-30T10:00:00Z")  # otra conversación
+
+    def salen() -> list[str]:
+        return [v["id"][0] for v in bandeja.items(store, None, AHORA)["visuales_por_juzgar"]]
+
+    assert salen() == ["b", "c", "e"]
+    store.set("veredictos", "c" * 32, {"tipo": "esta"}, None)
+    assert salen() == ["b", "e"]  # contestada la última, la de antes no vuelve

@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Boceto de «Enviar cuando se renueve» (SB-694) con el CSS real de la app y datos inventados.
+     ?e=hora|programado|enviado|gasto|modelo|feed|sinhora · sin ?e, todos en una lámina. -->
+<html lang="es" data-theme="light">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aviso de límite · boceto</title>
+<link rel="stylesheet" href="../../src/bandeja/web/styles.css">
+<style>
+body{display:flex;flex-direction:column;background:var(--panel)}
+.cab{flex:none;height:48px;display:flex;align-items:center;gap:var(--e2);padding:0 var(--e3);border-bottom:1px solid var(--line);font-weight:600}
+.cab i{width:8px;height:8px;border-radius:50%;background:var(--viz-1)}
+main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:var(--e3);width:100%;max-width:640px;margin:0 auto;padding:var(--e3);overflow:hidden}
+.yo{align-self:flex-end;max-width:85%;background:var(--hover);border-radius:var(--radio-tarjeta);padding:var(--e2) var(--e3)}
+.lim{border:1px solid var(--line);border-radius:var(--radio-tarjeta);padding:var(--e3);display:flex;flex-direction:column;gap:var(--e2)}
+.lim h2{margin:0;font-size:var(--letra-3);font-weight:600;line-height:1.3}
+.lim p,.nota{margin:0;color:var(--muted)}
+.lim h2 i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--s-prog);margin-right:var(--e2);vertical-align:2px}
+.lim .btn,.post .btn{justify-content:center;min-height:44px}
+.nota{font-size:var(--letra-1);text-align:center}
+.caja{flex:none;margin:0 var(--e3) var(--e2);border:1px solid var(--line);border-radius:var(--radio-tarjeta);min-height:56px;display:flex;align-items:center;padding:0 var(--e3);color:var(--faint)}
+nav{flex:none;height:56px;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);font-size:var(--letra-1);text-align:center;color:var(--muted);align-items:center}
+nav b{color:var(--accent);font-weight:600}
+main.feed{justify-content:flex-start;padding:0;gap:0}
+.post{display:grid;grid-template-columns:32px minmax(0,1fr);gap:var(--e2) 12px;padding:var(--e3);border-bottom:1px solid var(--line)}
+.lg{width:32px;height:32px;border-radius:var(--radio-control);background:var(--viz-1);color:#fff;display:grid;place-items:center;font-weight:600}
+.post>div{display:flex;flex-direction:column;gap:var(--e2)}
+.post small{color:var(--muted);font-size:var(--letra-1)}
+.post h2{margin:0;font-size:var(--letra-3);font-weight:600;line-height:1.3}
+.post p{margin:0;color:var(--muted)}
+.fila{display:flex;gap:var(--e2)}
+.lamina{display:grid;grid-template-columns:repeat(3,390px);gap:24px;padding:24px;background:var(--bg)}
+.lamina figure{margin:0;display:flex;flex-direction:column;gap:var(--e2);font-weight:600;font-size:var(--letra-3)}
+.lamina iframe{width:390px;height:700px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel)}
+</style>
+<body>
+<script>
+"use strict";
+const yo = (t) => `<div class="yo">${t}</div>`;
+const lim = (titulo, texto, ...botones) => `<div class="lim"><h2><i></i>${titulo}</h2><p>${texto}</p>${botones.join("")}</div>`;
+const pri = (t) => `<button class="btn pri">${t}</button>`;
+const sec = (t) => `<button class="btn">${t}</button>`;
+const pedido = yo("Pon las fotos nuevas en la portada de la web");
+const post = (cuando, titulo, texto, ...botones) => `<div class="post"><span class="lg">T</span><div><small><b>Taller Nube</b> · ${cuando}</small><h2>${titulo}</h2><p>${texto}</p><span class="fila">${botones.join("")}</span></div></div>`;
+const ESTADOS = {
+  hora: [() => pedido + lim("Se acabó tu uso de Claude por ahora", "Se renueva hoy a las 15:45. Tu mensaje no se ha perdido.", pri("Enviar cuando se renueve (15:45)")), "1 · Con hora"],
+  programado: [() => pedido + lim("Se enviará solo hoy a las 15:45", "Puedes cerrar la app. Si apagas el ordenador, saldrá al encenderlo.", sec("Anular envío")), "2 · Programado"],
+  enviado: [() => pedido + `<p class="nota">Límite de uso · 13:10</p>` + yo("Enviado al renovarse tu límite de uso.") + `<div>Ya están las fotos nuevas en la portada. ¿Las miras?</div><p class="nota">Hecho · 2 min · 15:48</p>`, "3 · Enviado"],
+  gasto: [() => pedido + lim("Has llegado a tu límite de gasto", "Esperar no lo arregla. El límite se cambia en tu cuenta de Claude."), "4 · Solo aviso (gasto)"],
+  modelo: [() => pedido + lim("Se acabó Opus por esta semana", "Se renueva el lunes 4 de enero a las 9:00.", pri("Enviar cuando se renueve (lun 9:00)"), sec("Responder ahora con Sonnet")), "5 · Límite de un modelo, días"],
+  feed: [() => post("hace 2 min", "Tu encargo saldrá solo a las 15:45", "«Pon las fotos nuevas en la portada de la web»", sec("Anular envío")) + post("ayer", "Enviado y contestado", "«Resume las reseñas de diciembre». Salió al renovarse el límite.", pri("Ver respuesta"), sec("Visto")), "6 · Feed: esperando y al terminar"],
+  sinhora: [() => pedido + lim("Has llegado al límite de uso", "Claude no ha dicho a qué hora se renueva.", pri("Reintentar")), "7 · Sin hora"],
+};
+const e = new URLSearchParams(location.search).get("e");
+if (!e) {
+  document.body.innerHTML = `<div class="lamina">${Object.entries(ESTADOS).slice(0, 6).map(([k, [, n]]) => `<figure>${n}<iframe src="?e=${k}"></iframe></figure>`).join("")}</div>`;
+  document.body.style.display = "block";
+} else {
+  const feed = e === "feed";
+  document.body.innerHTML = `<header class="cab">${feed ? "<span>Feed</span>" : "<i></i><span>Taller Nube</span>"}</header><main class="${feed ? "feed" : ""}">${ESTADOS[e][0]()}</main>${feed ? "" : '<div class="caja">Escribe a Claude…</div>'}<nav>${feed ? "<b>Feed</b><span>Chat</span>" : "<span>Feed</span><b>Chat</b>"}<span>En directo</span><span>Más</span></nav>`;
+}
+</script>
