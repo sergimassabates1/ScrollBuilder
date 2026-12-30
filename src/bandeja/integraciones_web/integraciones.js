@@ -286,11 +286,11 @@
   window.addEventListener("popstate", () => { if (S.abierta) { empujada = false; cerrar(true); } });
 
   function cabHoja(f) {
-    const x = h("button", { class: "in-x", type: "button", "aria-label": "Cerrar", onclick: () => cerrar(false) }, "×");
-    return h("header", { class: `in-hoja-cab${apagada(f) ? " off" : ""}` },
+    const x = h("button", { class: "in-x sb-volver", type: "button", "aria-label": "Cerrar", onclick: () => cerrar(false) }, "‹");
+    return h("header", { class: `in-hoja-cab${apagada(f) ? " off" : ""}` }, x,
       logo(f, 48),
       h("div", { class: "in-hoja-tit" }, h("h2", { id: "in-hoja-t" }, f.nombre), h("p", {}, f.descripcion || "")),
-      pill(f), x);
+      pill(f));
   }
 
   function hojaClaude(f) {

@@ -4,7 +4,7 @@
 .rd-hoja:focus,.rd-hoja:focus-visible{outline:none}
 .rd-cab{display:flex;align-items:center;gap:12px;padding:16px 18px 8px}
 .rd-cab h2{flex:1;margin:0;font-size:var(--letra-4);font-weight:600;line-height:1.2}
-.rd-x{width:44px;height:44px;margin:-8px -10px -8px 0;font-size:var(--letra-4);line-height:1;color:var(--muted);border-radius:var(--radio-control)}
+.rd-x{margin:-8px 0 -8px -10px}
 .rd-x:hover{background:var(--hover);color:var(--text)}
 .rd-cuerpo{flex:1;overflow:auto;padding:4px 18px calc(24px + env(safe-area-inset-bottom));overscroll-behavior:contain;font-size:var(--letra-2);line-height:1.5}
 .rd-cuerpo p{margin:0 0 12px}

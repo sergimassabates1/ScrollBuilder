@@ -201,10 +201,10 @@ function avance(o) {
 }
 function fila(p) {
   const o = p.objetivo, n = avance(o);
-  return h("article", { class: "pr-bloque", "data-proyecto": p.id, onclick: (ev) => { if (!ev.target.closest("button")) abrir(p.id); } },
+  return h("article", { class: "pr-bloque", "data-proyecto": p.id, onclick: (ev) => { if (!ev.target.closest("button")) { abrir(p.id); apuntar(); } } },
     sello(p),
     h("div", { class: "pr-datos" },
-      h("div", { class: "pr-quien" }, boton("pr-nombre", p.nombre, () => abrir(p.id), { "data-foco": `${p.id}:nombre` }), h("span", { class: "spacer" }), estadoDe(p)),
+      h("div", { class: "pr-quien" }, boton("pr-nombre", p.nombre, () => { abrir(p.id); apuntar(); }, { "data-foco": `${p.id}:nombre` }), h("span", { class: "spacer" }), estadoDe(p)),
       h("p", { class: o ? "pr-meta" : /*id*/"pr-meta pr-sin" }, o ? o.titulo : "Sin objetivo"),
       n === null ? null : h("div", { class: "pr-avance" }, h("div", { class: "pr-barra", "aria-hidden": "true" }, h("i", { style: `width:${n}%` })), h("span", {}, `${n} %`)),
       linea(p)),
@@ -231,7 +231,7 @@ function meta(p) {
   return h("div", { class: "pr-solo", "data-proyecto": p.id },
     h("div", { class: "pr-ficha" }, sello(p), h("div", { class: "pr-datos" }, h("h2", {}, p.nombre), estadoDe(p))),
     h("div", { class: "pr-meta-caja" },
-      h("button", { class: "pr-puerta plan", type: "button", "data-puerta": "objetivos", "data-foco": "puerta:objetivos", onclick: () => entrar("objetivos") },
+      h("button", { class: "pr-puerta plan", type: "button", "data-puerta": "objetivos", "data-foco": "puerta:objetivos", onclick: () => { entrar("objetivos"); apuntar(); } },
         h("span", { class: "pr-puerta-n" }, "Objetivos", h("span", { class: "pr-va", "aria-hidden": "true" }, "›"))),
       cuerpo, P.borradores[p.id] ? null : linea(p)));
 }
@@ -294,7 +294,7 @@ const RESUMEN = {
 function puerta(p, id) {
   const d = P.puertas[p.id], nombre = APARTADOS.find(([k]) => k === id)[1];
   const [dato, pie] = d ? RESUMEN[id](d) : [null, P.fallos[p.id] ? "No se ha podido leer" : "Cargando…"];
-  return h("button", { class: id === "aprendizajes" ? "pr-puerta ancha" : "pr-puerta", type: "button", "data-puerta": id, "data-foco": `puerta:${id}`, onclick: () => entrar(id) },
+  return h("button", { class: id === "aprendizajes" ? "pr-puerta ancha" : "pr-puerta", type: "button", "data-puerta": id, "data-foco": `puerta:${id}`, onclick: () => { entrar(id); apuntar(); } },
     h("span", { class: "pr-puerta-n" }, nombre, h("span", { class: "pr-va", "aria-hidden": "true" }, "›")),
     id === "aprendizajes" ? null : h("span", { class: "pr-puerta-d" }, dato), h("small", {}, pie));
 }
@@ -311,7 +311,7 @@ function portada(p) {
     p.esperan.map((e) => boton("pr-fila", e.titulo, () => contestar(e), { "data-foco": `espera:${e.carta}` })),
     recorte(p.esperan.length, p.quedan)) : null;
   return [
-    cabecera("Proyectos", null, volver),
+    cabecera("Proyectos", null, () => atras(volver)),
     meta(p), espera,
     demo ? h("a", { class: "pr-fila pr-demo", href: demo, target: "_blank", rel: "noopener noreferrer", "data-foco": /*id*/"demo" }, h("span", {}, "Probar la demo"), h("span", { "aria-hidden": "true" }, "↗")) : null,
     h("div", { class: "pr-puertas" }, ["marca", "contenido", "trabajo", "finanzas", "aprendizajes"].map((id) => puerta(p, id))),
@@ -319,7 +319,7 @@ function portada(p) {
 }
 function cabecera(vuelta, titulo, alVolver) {
   return h("header", { class: "pr-cab" },
-    boton("pr-volver", "‹", alVolver, { "aria-label": `Volver a ${vuelta}`, "data-foco": /*id*/"volver" }),
+    boton("pr-volver sb-volver", "‹", alVolver, { "aria-label": `Volver a ${vuelta}`, "data-foco": /*id*/"volver" }),
     titulo ? h("h2", {}, titulo) : h("span", { class: "pr-miga" }, vuelta));
 }
 
@@ -425,7 +425,7 @@ const dice = (d, o) => d.toLocaleDateString(/*tr*/"es-ES", o);
 const tarde = (x) => x.estado !== "publicado" && !!x.fecha && x.fecha < iso(new Date());
 const chapa = (x) => h("span", { class: `pr-chapa ${tarde(x) ? "tarde" : x.estado}` }, tarde(x) ? "Pasó la fecha" : ESTADOS[x.estado]);
 function tarjeta(p, x) {
-  return h("button", { class: "pr-pub", type: "button", "data-pub": x.id, "data-foco": `pub:${x.id}`, onclick: () => verPub(p, x.id) },
+  return h("button", { class: "pr-pub", type: "button", "data-pub": x.id, "data-foco": `pub:${x.id}`, onclick: () => { verPub(p, x.id); apuntar(); } },
     h("span", { class: "pr-mini" }, foto(x.imagen) || h("b", { "aria-hidden": "true" }, "¶")),
     h("span", { class: "pr-datos" }, h("b", {}, x.titulo || "Sin título"), h("small", {}, x.fecha ? `${dice(dia(x.fecha), { weekday: "short", day: "numeric", month: "short" })}${x.hora ? ` · ${x.hora}` : ""}` : "Sin fecha"), chapa(x)));
 }
@@ -444,7 +444,7 @@ function cerrarPub(p) {
 function publicacion(p, x) {
   const video = delPlugin(x.video) ? h("video", { src: x.video, controls: true, playsinline: true, preload: "metadata", poster: delPlugin(x.imagen) ? x.imagen : null }) : null;
   return [
-    cabecera("Contenido", x.titulo || "Sin título", () => cerrarPub(p)),
+    cabecera("Contenido", x.titulo || "Sin título", () => atras(() => cerrarPub(p))),
     video || foto(x.imagen, x.titulo) ? h("div", { class: "pr-medio" }, video || foto(x.imagen, x.titulo)) : null,
     h("div", { class: "pr-chapas" }, chapa(x), h("span", { class: "pr-chapa" }, x.fecha ? dice(dia(x.fecha), { weekday: "long", day: "numeric", month: "long" }) : "Sin fecha"), x.hora ? h("span", { class: "pr-chapa" }, x.hora) : null),
     x.texto ? h("blockquote", { class: "pr-cita" }, x.texto) : null,
@@ -599,7 +599,7 @@ function pantalla(p, id) {
   if (pub) return publicacion(p, pub);
   const cuerpo = d ? PANTALLAS[id](p, d).filter(Boolean)
     : [P.fallos[p.id] ? h("p", { class: "pr-vacio" }, "No se ha podido leer. ", boton("pr-link", "Reintentar", () => cargarPuertas(p.id))) : h("div", { class: "loading tarde" }, "Cargando…")];
-  return [cabecera(p.nombre, nombre, salir), ...cuerpo];
+  return [cabecera(p.nombre, nombre, () => atras(salir)), ...cuerpo];
 }
 
 /* ---------- Ir y volver ---------- */
@@ -619,6 +619,21 @@ function cargarPuertas(id) {
 function arriba() {
   const c = raiz.closest("#content");
   if (c) c.scrollTop = 0;
+}
+// Cada paso hacia dentro deja su entrada en el historial: «‹», atrás y el gesto vuelven de uno en uno.
+const apuntar = () => { if (window.SBT) window.SBT.nav(); };
+const atras = (sinHistorial) => (window.SBT ? window.SBT.volver(sinHistorial) : sinHistorial());
+const dondeEstoy = () => (P.abierto ? [P.abierto, P.apartado, P.apartado && P.ver[`${P.abierto}:pub`]].filter(Boolean).join("/") : null);
+function ponerNivel(p) {
+  const [id, apartado, ...resto] = p ? p.split("/") : [];
+  const pub = resto.join("/");
+  if ((p || null) === dondeEstoy()) return;
+  if (!id) return volver();
+  if (id !== P.abierto) abrir(id);
+  if (!apartado) { if (P.apartado) salir(); return; }
+  if (apartado !== P.apartado) entrar(apartado);
+  if (pub) verPub({ id }, pub);
+  else if (P.ver[`${id}:pub`]) cerrarPub({ id });
 }
 function abrir(id) {
   P.abierto = id;
@@ -698,7 +713,8 @@ function pintarVista() {
 
 /* ---------- «Tus proyectos», junto al Feed (solo en el ordenador) ---------- */
 function irAProyecto(id) {
-  P.abierto = null;
+  // Una sola entrada: atrás vuelve al Feed, de donde se venía.
+  P.abierto = id || null;
   P.apartado = null;
   BandejaExt.irA(/*id*/"proyectos");
   if (id) abrir(id);
@@ -786,6 +802,8 @@ BandejaExt.vista(/*id*/"proyectos", {
     if (lista.some(([c, id]) => (c === "config" && ["reparto", "automaticas"].includes(id)) || (c === "circulo" && id === "limites") || c === "tasks" || c === "goals" || c === "sessions" || c === "runs" || c === "scopes" || c === "mazo" || c === "aun_no")) refrescar();
   },
   refrescar,
+  nivel: dondeEstoy,
+  ponerNivel,
   alAbrir(origen) { if (origen === "barra") volver(); },
 });
 BandejaExt.alEntrar(() => { visto = null; mirarFeed(); cargar(); });

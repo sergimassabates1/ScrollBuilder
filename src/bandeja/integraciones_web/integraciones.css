@@ -50,7 +50,7 @@
 .in-hoja-tit{flex:1;min-width:0}
 .in-hoja-tit h2{margin:0;font-size:var(--letra-4);font-weight:600;line-height:1.2}
 .in-hoja-tit p{margin:2px 0 0;font-size:var(--letra-1);color:var(--muted)}
-.in-x{flex:none;width:36px;height:36px;margin:-6px -8px -6px 0;font-size:var(--letra-4);line-height:1;color:var(--muted);border-radius:var(--radio-control)}
+.in-x{flex:none;margin:-6px 0 -6px -8px}
 .in-x:hover{background:var(--hover);color:var(--text)}
 .in-hoja-cuerpo{flex:1;overflow:auto;padding:4px 18px calc(28px + env(safe-area-inset-bottom));overscroll-behavior:contain}
 .in-hoja-cuerpo>section,.in-hoja-cuerpo>details{padding:16px 0;border-bottom:1px solid var(--line)}

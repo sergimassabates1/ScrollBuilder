@@ -261,6 +261,7 @@ def test_las_vistas_de_un_proyecto(tmp_path: Path) -> None:
 
     assert res["errores"] == [] and res["desbordan"] == []
     assert res["foco"] == "puerta:aprendizajes"
+    assert res["publicacionAtras"] == [True] * 4  # atrás y volver: al calendario
     assert [n.rstrip("\u203a") for n in res["puertas"]] == [
         "Objetivos",
         "Marca",

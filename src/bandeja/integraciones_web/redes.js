@@ -15,18 +15,20 @@
 
   // Una hoja a la vez. Devuelve {cuerpo, cerrar, abierta()}; `alCerrar` se llama una sola vez.
   let actual = null;
+  let capa = null; // la entrada del historial de la hoja: la hereda la que sustituye a otra
   function hoja(titulo, alCerrar) {
-    if (actual) actual.cerrar();
+    if (actual) actual.cerrar(true);
     const antes = document.activeElement, cuerpo = h("div", { class: "rd-cuerpo" });
     let viva = true;
     const caja = h("div", { class: "rd-hoja", role: "dialog", "aria-modal": "true", "aria-label": titulo, tabindex: "-1" },
-      h("header", { class: "rd-cab" }, h("h2", {}, titulo), h("button", { class: "rd-x", type: "button", "aria-label": "Cerrar", onclick: () => cerrar() }, "×")), cuerpo);
+      h("header", { class: "rd-cab" }, h("button", { class: "rd-x sb-volver", type: "button", "aria-label": "Cerrar", onclick: () => cerrar() }, "‹"), h("h2", {}, titulo)), cuerpo);
     const velo = h("div", { class: "rd-velo", onclick: (e) => { if (e.target === velo) cerrar(); } }, caja);
     const inertes = [...document.body.children].filter((c) => !c.inert);
     const tecla = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cerrar(); } };
-    function cerrar() {
+    function cerrar(porAtras) {
       if (!viva) return;
       viva = false; actual = null;
+      if (porAtras !== true && capa) { capa.soltar(); capa = null; }
       velo.remove();
       for (const c of inertes) c.inert = false;
       document.removeEventListener("keydown", tecla, true);
@@ -35,6 +37,7 @@
     }
     for (const c of inertes) c.inert = true;
     document.body.append(velo);
+    if (!capa && window.SBVolver) capa = window.SBVolver.capa(() => { capa = null; if (actual) actual.cerrar(true); }); // atrás la cierra
     document.addEventListener("keydown", tecla, true);
     caja.focus({ preventScroll: true });
     actual = { cuerpo, cerrar, abierta: () => viva };
@@ -181,7 +184,7 @@
           poner(pie, cerrar);
         } else {
           di(`No se ha publicado. ${e.motivo || ""}`, true);
-          poner(pie, cerrar, e.error === "reconectar" ? boton("Conectar otra vez", () => { s.cerrar(); conectar(cuerpo.red); }, "pri") : boton("Probar otra vez", mirar, "pri"));
+          poner(pie, cerrar, e.error === "reconectar" ? boton("Conectar otra vez", () => conectar(cuerpo.red), "pri") : boton("Probar otra vez", mirar, "pri"));
         }
         const b = pie.querySelector(".btn");
         if (b) b.focus({ preventScroll: true });
@@ -220,7 +223,7 @@
           final = { estado: "error", error: (e.body && e.body.error) || "error" };
           if (!s.abierta()) return;
           const reconecta = e.body && ["reconectar", "sin_cuenta"].includes(e.body.error);
-          poner(s.cuerpo, h("p", { class: "rd-res mal", role: "alert" }, motivo(e)), h("div", { class: "rd-pie" }, boton("Cerrar", () => s.cerrar()), reconecta ? boton("Conectar", () => { s.cerrar(); conectar(cuerpo.red); }, "pri") : null));
+          poner(s.cuerpo, h("p", { class: "rd-res mal", role: "alert" }, motivo(e)), h("div", { class: "rd-pie" }, boton("Cerrar", () => s.cerrar()), reconecta ? boton("Conectar", () => conectar(cuerpo.red), "pri") : null));
           return;
         }
         if (!s.abierta()) return;

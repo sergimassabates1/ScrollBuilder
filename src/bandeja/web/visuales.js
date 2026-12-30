@@ -646,7 +646,7 @@
     const lista = (o.lista && o.lista.length ? o.lista : [v0]).filter(cabe);
     let i = Math.max(0, lista.indexOf(v0) >= 0 ? lista.indexOf(v0) : lista.findIndex((x) => x.id === v0.id));
     const varios = lista.length > 1;
-    const x = h("button", { class: "vis-flota vis-cerrar", type: "button", "aria-label": "Cerrar", onclick: () => cerrar(false) }, trazo(/*id*/"M6 6l12 12M18 6L6 18"));
+    const x = h("button", { class: "vis-flota vis-cerrar", type: "button", "aria-label": "Cerrar", onclick: () => cerrar(false) }, trazo(/*id*/"M15 5l-7 7 7 7"));
     const selloSlot = h("span", { class: "vis-sellos" });
     const titulo = h("b", {});
     const nota = h("small", {});
