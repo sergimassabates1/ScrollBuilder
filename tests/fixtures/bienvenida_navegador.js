@@ -33,6 +33,23 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
   const tituloRetomado = async () => { await p.waitForFunction(() => { const t = document.querySelector(".bv h1"); return t && t.textContent !== "Un momento…"; }); return titulo(); };
   // El texto del botón no puede ser del color de su fondo.
   const seLee = (sel) => p.evaluate((s) => [...document.querySelectorAll(s)].every((n) => getComputedStyle(n).color !== getComputedStyle(n).backgroundColor), sel);
+  // El contraste (WCAG) de la letra del botón con el puntero encima. El lienzo traduce cualquier color de CSS a RGB.
+  const contrasteEncima = async (sel) => {
+    await p.hover(sel);
+    const c = await p.locator(sel).evaluate((n) => {
+      const x = document.createElement("canvas").getContext("2d");
+      const luz = (color) => {
+        x.fillStyle = color; x.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const e = getComputedStyle(n), [alta, baja] = [luz(e.color), luz(e.backgroundColor)].sort((a, b) => b - a);
+      // Un filtro cambiaría lo que se ve sin que lo digan los colores.
+      return e.filter === "none" && n.matches(":hover") ? (alta + 0.05) / (baja + 0.05) : 0;
+    });
+    await p.mouse.move(0, 0);
+    return c;
+  };
   const posts = () => p.locator(".bv-post").evaluateAll((l) => l.map((n) => n.dataset.post));
   const abrirTienda = async (nombre = "mi-tienda", q = p) => {
     await q.locator('[data-f="elegir"], [data-f="seguir"]').click();
@@ -140,6 +157,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="elegir"]:enabled, [data-f="comprobar"]').waitFor();
     out.guia = await p.locator(".pu").count();
     out.botonInicio = await aLaVista(principal);
+    out.contrasteEncima = await contrasteEncima(principal);
     out.legal1 = await p.locator(".bv-plegado p").evaluate((n) => n.textContent);
   }
 
