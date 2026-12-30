@@ -239,7 +239,7 @@ def test_un_reinicio_a_mitad_se_dice_y_se_reintenta(casa: Path) -> None:
     async def ir() -> None:
         bid = await _listo(motor)
         motor.marca(bid, "crear")
-        await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+        await _girar(motor, _solo_falta_el_logo)
         # Recargar: la misma app sigue dibujando.
         assert _estados(motor)["logo"] == "haciendo"
         nuevo = Borrador(equipo.store, equipo.cfg, Pintor(), equipo.ruta)

@@ -55,6 +55,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     out.sinTexto = { micro: await micro(), enviar: await enviarVisible() };
     await p.click(".pn-caja .voz-btn");
     await oir("Hola, equipo.");
+    // Grabando, lo dicho se lee a lo ancho de la caja.
+    out.anchoGrabando = await p.evaluate(() => document.querySelector(".pn-texto").getBoundingClientRect().width / document.querySelector(".pn-caja").getBoundingClientRect().width);
     await p.click(".pn-caja .voz-btn");
     await reposo();
     await p.mouse.move(5, 300);
@@ -71,6 +73,46 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     await p.click(".pn-caja .voz-btn");
     await reposo();
     out.paso2Dictado = await p.inputValue(".pn-texto");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  if (modo === "largo") { // un dictado largo ya parado: se repasa en la caja, en el paso 1 y en el 2
+    const LARGO = "Quiero montar Taller Norte, una empresa de bicis hechas a mano en el barrio. Empiezo de cero y va unido a Tienda. Lo primero es vender veinte bicis al mes.";
+    // Líneas que la caja enseña a medias: arriba o abajo, al principio y al final del texto.
+    const medir = () => p.evaluate(() => {
+      const t = document.querySelector(".pn-texto"), c = document.querySelector(".pn-cuerpo"), s = getComputedStyle(t);
+      const linea = parseFloat(s.lineHeight), relleno = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom);
+      const entera = (x) => Math.abs(x / linea - Math.round(x / linea)) * linea <= 1;
+      t.scrollTop = t.scrollHeight;
+      const abajo = t.scrollTop;
+      return { lineasEnteras: relleno === 0 && entera(t.clientHeight) && entera(abajo), lineas: Math.round(t.clientHeight / linea),
+        entero: t.scrollHeight <= t.clientHeight + 1, sobra: c.scrollHeight - c.clientHeight };
+    });
+    await p.fill(".pn-texto", LARGO);
+    await p.waitForTimeout(200);
+    out.paso1 = await medir();
+    await foto("2j-largo-1");
+    await p.click(".pn-enviar");
+    await p.waitForSelector(".pn-opciones");
+    await p.fill(".pn-texto", LARGO);
+    await p.waitForTimeout(200);
+    out.paso2 = await medir();
+    out.cabe = await cabe('[data-f="crear"]');
+    await foto("2k-largo-2");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  if (modo === "atascos") { // nada claro que sacar, y después sin sesión en Claude
+    await enviar("veces");
+    await p.waitForSelector(".pn-fallo");
+    out.sinDatos = { reintentar: await p.locator('[data-f="reintentar"]').count() };
+    await enviar("un taller de bicis");
+    await p.waitForSelector(".pn-fallo code");
+    out.sinSesion = { texto: await p.locator(".pn-fallo").innerText(), orden: await p.locator(".pn-fallo code").innerText(), reintentar: await p.locator('[data-f="reintentar"]').count() };
+    out.cabe = await cabe('[data-f="reintentar"]');
+    await foto("2i-sin-sesion");
     await b.close();
     console.log(JSON.stringify(out));
     return;
