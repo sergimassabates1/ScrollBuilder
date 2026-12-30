@@ -505,6 +505,16 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
                 f"tasks/{tid}: `dadaAt` dice que la persona se la volvió a dar a Claude; no lo "
                 "escribe una tarea automática"
             )
+        previa = antes["data"] if antes else {}
+        for k in ("priority", "priorityBy"):
+            cambia = (op == "set" or k in datos) and datos.get(k) != previa.get(k)
+            suya = previa.get("priorityBy") == "yo" or (k, datos.get(k)) == ("priorityBy", "yo")
+            if cambia and suya:
+                mal = i18n.t(
+                    "tasks/{0}: su prioridad la puso la persona; una tarea automática no la "
+                    "cambia. Anótalo y que lo decida"
+                )
+                raise ValueError(mal.format(tid))
         if antes is not None and _peso(store, antes["data"], datos, op) > 0:
             raise ValueError(
                 f"tasks/{tid}: una tarea automática no sube el modelo de una tarea (etiqueta "

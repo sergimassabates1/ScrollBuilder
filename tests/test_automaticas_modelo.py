@@ -210,3 +210,26 @@ def test_la_que_quedo_esperando_a_otra_o_cerrada_no_sube_al_volver(m: Mundo, com
         m.cambiar("T-1", status="frontier", blockedBy=[])
     m.pasada(61)
     assert [x for x in _lanzados(m) if x[0] == "T-1"] == [("T-1", "sonnet")] * 2
+
+
+def test_una_tarea_automatica_no_cambia_la_prioridad_que_puso_la_persona(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    m.tarea("T-1", priority=2)
+    m.tarea("T-2", priority=3, priorityBy="yo")
+    m.encender("web")
+    m.pasada()
+    monkeypatch.setenv("BANDEJA_DB", str(m.store.path))
+    monkeypatch.setenv("BANDEJA_SESSION", m.runner.lanzados[0][0])
+
+    def cambia(tid: str, datos: str) -> bool:
+        doc = m.store.get("tasks", tid)
+        assert doc
+        orden = ["tablero", "update", "--coll", "tasks", "--id", tid, "--data", datos]
+        return main([*orden, "--if-version", str(doc["version"])]) == 0
+
+    assert not cambia("T-2", '{"priority": 1}')
+    assert not cambia("T-2", '{"priorityBy": {"__delete__": true}}')
+    assert not cambia("T-1", '{"priority": 1, "priorityBy": "yo"}')  # no se hace pasar por ella
+    assert cambia("T-2", '{"desc": "Otra cosa"}')
+    assert cambia("T-1", '{"priority": 3}')

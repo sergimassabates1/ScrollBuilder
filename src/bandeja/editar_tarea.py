@@ -1,8 +1,9 @@
 """El usuario edita sus tareas desde la web: estado, fechas, prioridad, título y texto.
 
 Solo las suyas (ámbito personal o responsable «yo»): las de los agentes las mueven sus lanes con
-`bandeja tablero`, y tocarlas desde la web les quitaría el estado por debajo (el área sí se cambia
-en todas). Cada cambio lleva
+`bandeja tablero`, y tocarlas desde la web les quitaría el estado por debajo. El área y la prioridad
+sí se cambian en todas: la prioridad que pone la persona lleva `priorityBy: "yo"` y una tarea
+automática ya no la cambia (`cli_tablero`). Cada cambio lleva
 `if_version`, `updatedAt`, `lastAction` y, si cambia el estado, su entrada en el `timeline`.
 """
 
@@ -128,11 +129,9 @@ def editar(
     if doc is None:
         raise KeyError(task_id)
     t = doc["data"]
-    # Tarea de la IA que espera la respuesta del usuario (panel «Te esperan a ti»): solo se le
-    # cambia la prioridad, que es suya; el estado y el resto siguen siendo de su lane. Se
-    # comprueba antes de validar: un PATCH inválido a una tarea ajena sigue dando NoEsTuya.
-    # El área (de qué va) se cambia en cualquiera: no toca el estado que lleva su lane.
-    ajena_vale = set(cambios) == {"area"} or (set(cambios) == {"priority"} and _espera_respuesta(t))
+    # La prioridad y el área son de la persona en cualquier tarea: no tocan el estado que lleva su
+    # lane. Se comprueba antes de validar: un PATCH inválido a una tarea ajena sigue dando NoEsTuya.
+    ajena_vale = bool(cambios) and set(cambios) <= {"area", "priority"}
     if not es_tuya(store, t) and not ajena_vale:
         raise NoEsTuya(task_id)
     if t.get("status") == "cancelled":
@@ -140,6 +139,8 @@ def editar(
     limpio = _validar(cambios, t)
     at = ahora.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ")
     patch: dict[str, Any] = {k: ({DELETE: True} if v is None else v) for k, v in limpio.items()}
+    if "priority" in limpio:
+        patch["priorityBy"] = "yo" if limpio["priority"] is not None else {DELETE: True}
     que: list[str] = []
     nuevo = limpio.get("status")
     if nuevo is not None and nuevo != t.get("status"):

@@ -205,10 +205,9 @@ function costHtml(c){
 function deliverableSection(t){
   const d=t.deliverable&&typeof t.deliverable==="object"?t.deliverable:null;
   const log=Array.isArray(t.deliverableLog)?t.deliverableLog.filter(e=>e&&typeof e==="object"):[];
-  if(!d&&!t.cost&&!t.from&&!log.length) return "";
+  if(!d&&!log.length) return "";
   const old=log.length?`<details class="dlog"><summary>Entregables anteriores (${log.length})</summary>${log.map(e=>`<div class="old">${delivHtml(e,t)}${e.costAtClose?costHtml(e.costAtClose):""}</div>`).join("")}</details>`:"";
-  return `<section class="dv">${t.from?`<p class="from">Sale de ${taskLink(t.from)}${D.tasks[t.from]?" · "+esc(D.tasks[t.from].title):""}</p>`:""}
-    ${d?`<h4>Entregable</h4>${delivHtml(d,t)}`:""}${costHtml(t.cost)}${old}</section>`;
+  return `<section class="dv">${d?delivHtml(d,t):""}${old}</section>`;
 }
 function teamCost(sid){
   const ts=tasksArr().filter(t=>t.scope===sid&&t.cost&&typeof t.cost==="object");
@@ -1029,12 +1028,18 @@ function issueBlock(t){
   return o;
 }
 function prop(k,v){return v?`<span class="k">${k}</span><div>${v}</div>`:"";}
+/* Un valor con su desplegable nativo encima, invisible: se lee como texto y se toca como un botón (`.tk-sel`). */
+const CHEV='<svg class="tk-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function selTk(campo,etiqueta,valor,opciones,icono){
+  const v=valor==null?"":String(valor), act=opciones.find(o=>String(o[0])===v);
+  return `<span class="tk-sel">${icono||""}<span class="tk-v">${esc(act?act[1]:etiqueta)}</span>${CHEV}<select data-sel="${campo}" aria-label="${esc(etiqueta)}">${act?"":`<option value="" selected disabled>${esc(etiqueta)}</option>`}${opciones.map(o=>`<option value="${esc(o[0])}"${String(o[0])===v?" selected":""}>${esc(o[1])}</option>`).join("")}</select></span>`;
+}
 /* El área se cambia en cualquier tarea (no toca el estado de su agente). Si `area` es una zona, no se ofrece. */
 function areaProp(t){
   if(SBAreas.esZona(t)) return "";
   const cur=SBAreas.areaDe(t);
   if(rawSt(t)==="cancelled") return prop("Área",cur?`<span class="tag">${SBAreas.nombreArea(cur)}</span>`:"");
-  return prop("Área",`<div class="seg" role="group" aria-label="Área">${SBAreas.LISTA.map(a=>`<button type="button" class="${cur===a[0]?"on":""}" data-act="tarea" data-v="${a[0]}" aria-pressed="${cur===a[0]}">${a[1]}</button>`).join("")}</div>`);
+  return prop("Área",selTk("area","Área",cur||null,SBAreas.LISTA));
 }
 /* Dar una tarea a Claude o quedársela. El núcleo comprueba lo mismo (automaticas.cambiar_de_manos). */
 /* Parada por la persona o en marcha sin nadie: lo sabe el núcleo (automaticas.salidas). */
@@ -1067,9 +1072,8 @@ async function cambiarQuien(id,claude){
 const NOMBRE_MODELO={haiku:"Haiku",sonnet:"Sonnet",opus:"Opus",fable:"Fable"};
 function modeloProp(t){
   const m=salidaDe(t).modelo; if(!m) return "";
-  const de=k=>`<button type="button" class="${(m.elegido||"")===k?"on":""}" data-act="tmodelo" data-v="${k}" aria-pressed="${(m.elegido||"")===k}">${k?NOMBRE_MODELO[k]:"Automático"}</button>`;
   const nota=m.elegido==="opus"||m.elegido==="fable"?"Siempre este para esta tarea. Gasta bastante más de tu suscripción.":m.elegido?"Siempre este para esta tarea.":"Según Ajustes: "+NOMBRE_MODELO[m.serie]+"."+(m.serie==="opus"||m.serie==="fable"?" Gasta bastante más de tu suscripción.":"");
-  return prop("Modelo",`<div class="seg" role="group" aria-label="Modelo">${["","haiku","sonnet","opus","fable"].map(de).join("")}</div><div class="kdesc">${esc(nota)}</div>`);
+  return prop("Modelo",`${selTk("modelo","Modelo",m.elegido||"",[["","Automático"],...["haiku","sonnet","opus","fable"].map(k=>[k,NOMBRE_MODELO[k]])])}<div class="kdesc">${esc(nota)}</div>`);
 }
 async function fijarModelo(id,modelo){
   try{SALIDA[id]=await SBN.api(`/api/tareas/${encodeURIComponent(id)}/modelo`,{metodo:"PUT",cuerpo:{modelo:modelo}});}
@@ -1083,11 +1087,12 @@ async function pausarTarea(id,pausar){
 }
 /* ---------- Editar mis tareas ----------*/
 let descEdit=null, descDraft="", sheetStale=false;
+const SIEMPRE=["area","priority"]; /* en cualquier tarea, también las de la IA: no tocan el estado que lleva su agente */
 const colaEd=Object.create(null), genEd=Object.create(null), pendEd=Object.create(null);
 /* Se ve al momento y se manda en cola, una tras otra. Si una falla, las que esperaban se descartan
    y la tarea vuelve a lo que tiene el servidor: nunca queda a la vista un cambio que no se guardó. */
 function editTask(id,cambios,seguir){
-  const t=D.tasks[id]; if(!canEdit(t)&&!(t&&Object.keys(cambios).join()==="area")) return Promise.resolve(false);
+  const t=D.tasks[id]; if(!canEdit(t)&&!(t&&Object.keys(cambios).every(k=>SIEMPRE.includes(k)))) return Promise.resolve(false);
   Object.assign(t,cambios); scheduleRender();
   const g=genEd[id]||0; pendEd[id]=(pendEd[id]||0)+1;
   const run=()=>{ if((genEd[id]||0)!==g) return Promise.reject({descartada:true});
@@ -1114,37 +1119,89 @@ const MOVES=[["Hoy",{abs:0}],["Mañana",{abs:1}],["+1 día",{rel:1}],["+1 semana
 /* En las tuyas, tres estados en castellano; si tiene otro (lo puso un agente), se ve también. */
 const STMIO={frontier:"Por hacer",running:"En marcha",done:"Hecha"};
 function toastUndo(msg,fn){const t=document.createElement("div");t.className="toast undo";t.setAttribute("role","status");const sp=document.createElement("span");sp.textContent=msg;const b=document.createElement("button");b.type="button";b.textContent="Deshacer";b.addEventListener("click",()=>{t.remove();fn();});t.append(sp,b);document.body.appendChild(t);setTimeout(()=>t.remove(),5000);}
-function editProps(t){
-  const st=rawSt(t);
-  const sts=Object.keys(STMIO).concat(own(STMIO,st)?[]:[st]);
-  const segS=sts.map(k=>`<button type="button" class="${st===k?"on":""}" data-act="tset" data-f="status" data-v="${k}" title="${esc(STD[k])}" aria-pressed="${st===k}">${statusIcon(k)}${esc(STMIO[k]||ST[k])}</button>`).join("");
-  const segP=[1,2,3,4].map(k=>`<button type="button" class="${t.priority===k?"on":""}" data-act="tset" data-f="priority" data-v="${k}" aria-pressed="${t.priority===k}">${priIcon(k)}${PRI[k]}</button>`).join("");
+/* Las fechas de una tarea tuya: se abren desde su pastilla. */
+function editFechas(t){
   const mv=MOVES.map(([n],i)=>`<button class="btn sm" type="button" data-act="tmove" data-id="${i}">${n}</button>`).join("")+`<button class="btn sm ${t.later?"on":""}" type="button" data-act="tlater" aria-pressed="${!!t.later}" title="${t.later?"Vuelve a la lista":"Sale de la lista hasta que la actives"}">${t.later?"Volver a activar":"Algún día"}</button>`;
-  return `<span class="k">Estado</span><div><div class="seg">${segS}</div>${own(STMIO,st)?"":`<div class="kdesc">${esc(STD[stOf(t)]||"")}</div>`}</div>
-        <span class="k">Prioridad</span><div class="seg">${segP}</div>
-        <span class="k">Fechas</span><div><div class="dates ed-dates"><label><span class="dl">Inicio</span><input type="date" data-tf="start" value="${esc(okD(t.start)?t.start:"")}" aria-label="Fecha de inicio"></label><span class="da" aria-hidden="true">→</span><label><span class="dl">Fin</span><input type="date" data-tf="due" value="${esc(okD(t.due)?t.due:"")}" aria-label="Fecha límite"></label></div><div class="seg ed-mv">${mv}</div></div>
-        <span class="k">Etiquetas</span><div><input data-tf="labels" value="${esc((t.labels||[]).join(", "))}" placeholder="Separadas por comas" aria-label="Etiquetas" style="width:100%"></div>`;
+  return `<div class="tk-fechas"><div class="dates ed-dates"><label><span class="dl">Inicio</span><input type="date" data-tf="start" value="${esc(okD(t.start)?t.start:"")}" aria-label="Fecha de inicio"></label><span class="da" aria-hidden="true">→</span><label><span class="dl">Fin</span><input type="date" data-tf="due" value="${esc(okD(t.due)?t.due:"")}" aria-label="Fecha límite"></label></div><div class="seg ed-mv">${mv}</div></div>`;
+}
+/* ---------- La ficha: lo que hay que entender arriba y lo demás, plegado ---------- */
+let tkAbre=new Set(), tkDe=null; /* qué está desplegado en la ficha abierta; otra ficha empieza plegada */
+/* Estado, prioridad y fecha en una línea. La prioridad la cambia siempre la persona, también en las tareas de la IA. */
+function pastillas(t,ed,stE){
+  const st=rawSt(t), cerr=isClosed(t), late=lateOf(t);
+  const sts=Object.keys(STMIO).concat(own(STMIO,st)?[]:[st]).map(k=>[k,STMIO[k]||ST[k]]);
+  const estado=ed?selTk("status","Estado",st,sts,statusIcon(stE)):`<span class="tk-fijo" title="${esc(STD[stE]||"")}">${statusIcon(stE)}<span>${esc(ST[stE]||stE)}</span></span>`;
+  const pri=st==="cancelled"?"":selTk("priority","Prioridad",[1,2,3,4].includes(t.priority)?t.priority:null,[1,2,3,4].map(k=>[k,PRI[k]]),priIcon(t.priority));
+  const txt=okD(t.due)?(late?/*tr*/"Venció el "+fmtShort(t.due):cerr?fmtShort(t.due):/*tr*/"Vence el "+fmtShort(t.due)):okD(t.start)?/*tr*/"Empieza el "+fmtShort(t.start):"";
+  const ab=tkAbre.has(/*id*/"fechas");
+  const fecha=ed?`<button class="tk-sel${late?" tarde":""}" type="button" data-act="tkfechas" aria-expanded="${ab}">${esc(txt||"Poner fecha")}${CHEV}</button>`:txt?`<span class="tk-fijo${late?" tarde":""}">${esc(txt)}</span>`:"";
+  return `<div class="tk-pas">${estado}${pri}${fecha}</div>${ed&&ab?editFechas(t):""}`;
+}
+/* Qué pasa con ella ahora mismo, en una frase. */
+function ahoraHtml(t,stE,ob,aviso){
+  const ln=t.lane&&typeof t.lane==="object"?t.lane:{}, la=t.lastAction&&typeof t.lastAction==="object"?t.lastAction:{};
+  let x=esc(aviso);
+  if(!x&&stE==="running"&&(ln.note||la.summary)) x=esc(ln.note||la.summary)+(beatOf(t)?` <span class="tk-gris">${esc(ago(beatOf(t)))}</span>`:"");
+  if(!x&&stE==="done"&&okD(t.doneOn)) x=/*tr*/"Hecha el "+esc(fmtShort(t.doneOn));
+  if(!x&&!ob.length) x=esc(stE==="frontier"&&conClaude()?"Sin bloqueos":STD[stE]||"");
+  if(ob.length) x+=(x?" · ":"")+/*tr*/"Espera a "+ob.map(id=>`<button type="button" class="tk-esp" data-open="${esc(id)}" title="${esc(id)}">${esc(D.tasks[id].title)}</button>`).join(", ");
+  if(taskPaused(t)&&!isClosed(t)) x+=`<div class="tk-gris">${esc(t.later?laterLabel():pausedLabel())}</div>`;
+  return x;
+}
+/* La persona o la IA, y desde qué área: el proyecto ya está arriba. */
+function quienHace(t){
+  if(isMine(t)) return /*tr*/"Tú";
+  const n=SBAreas.esZona(t)?"":SBAreas.nombreArea(SBAreas.areaDe(t));
+  return conClaude()?"Claude"+(n?" · "+n:""):respDe(t);
+}
+const fila=(k,v,cls)=>v?`<div class="tk-fila${cls?" "+cls:""}"><span class="k">${k}</span><div class="tk-dato">${v}</div></div>`:"";
+function resultadoCorto(t){
+  const d=t.deliverable&&typeof t.deliverable==="object"?t.deliverable:null; if(!d) return "";
+  const im=t.impacto&&typeof t.impacto==="object"?t.impacto.resumen:"", txt=im||(Array.isArray(d.done)?d.done[0]:"");
+  return `<span class="vd ${esc(VERD[d.verdict]?d.verdict:"")}">${esc(VERD[d.verdict]||d.verdict||"Sin veredicto")}</span>${txt?` <span class="tk-dos" title="${esc(txt)}">${esc(txt)}</span>`:""}`;
+}
+function pliegue(k,titulo,pista,html){
+  return html?`<details class="tk-f" data-tk="${k}"${tkAbre.has(k)?" open":""}><summary><b>${titulo}</b><span class="tk-pista">${esc(pista||"")}</span>${CHEV}</summary><div class="tk-c">${html}</div></details>`:"";
+}
+/* Las tareas con las que se relaciona, por su título: un id suelto no dice nada. */
+function relacionadas(t){
+  const hay=id=>D.tasks[id]&&id!==t.id, ids=tasksArr().sort(idcmp);
+  const g=[["Va después de",(t.blockedBy||[]).filter(hay)],["Esperan a esta",ids.filter(x=>(x.blockedBy||[]).includes(t.id)).map(x=>x.id)],
+    ["Forma parte de",[t.epic].filter(hay)],["Sale de",[t.from].filter(hay)],["Sus partes",ids.filter(x=>x.epic===t.id).map(x=>x.id)]].filter(x=>x[1].length);
+  return {n:new Set(g.flatMap(x=>x[1])).size,html:g.map(([n,l])=>`<div class="tk-rel"><span class="k">${n}</span>${l.map(id=>{const x=D.tasks[id];return `<button type="button" data-open="${esc(id)}" title="${esc(id+" · "+ST[stOf(x)])}">${statusIcon(stOf(x))}<span>${esc(x.title)}</span></button>`;}).join("")}</div>`).join("")};
+}
+/* «Ver más» solo si el texto no cabe. */
+function medirTexto(host){
+  const c=host.querySelector&&host.querySelector(".tk-txt"), b=c&&host.querySelector(".tk-mas"); if(!b) return;
+  if(!c.classList.contains("corta")) return;
+  if(c.scrollHeight<=c.clientHeight+4){c.classList.remove("corta");b.hidden=true;}
+}
+function deQueVa(t,ed){
+  const res=typeof t.resumen==="string"?t.resumen.trim():"", ab=tkAbre.has(/*id*/"texto");
+  if(descEdit===t.id) return `<section class="tk-va"><h3>De qué va</h3>${editDesc(t)}</section>`;
+  const txt=t.desc?`<div class="md tk-txt${ab||res?"":" corta"}"${res&&!ab?" hidden":""}>${md(t.desc)}</div>`:"";
+  if(!res&&!txt&&!ed) return "";
+  return `<section class="tk-va"><h3>De qué va</h3>${res?`<p class="tk-res">${esc(res)}</p>`:""}${txt}<div class="tk-pie">${txt?`<button class="tk-mas" data-act="tktexto" type="button" aria-expanded="${ab}">${ab?"Ver menos":"Ver más"}</button>`:""}${ed&&(ab||!t.desc)?`<button class="tk-mas" data-act="tdesc" type="button">${t.desc?"Editar texto":"Añadir texto"}</button>`:""}</div></section>`;
 }
 function editDesc(t){
   if(descEdit===t.id) return `<div class="ed-desc"><textarea id="ed-desc" aria-label="Descripción" placeholder="Qué hay que hacer, en Markdown">${esc(descDraft)}</textarea><div class="qa"><button class="btn pri sm" data-act="tdescok" type="button">Guardar texto</button><button class="btn sm" data-act="tdescno" type="button">Cancelar</button></div></div>`;
-  return `<div class="md">${md(t.desc)}</div><button class="btn sm" data-act="tdesc" type="button">${t.desc?"Editar texto":"Añadir texto"}</button>`;
+  return "";
 }
 const fitTtl=el=>{if(el){el.style.height="auto";el.style.height=el.scrollHeight+"px";}}; /* el título crece con el texto */
 let fichaPintada=null;
 function renderSheet(){
   const host=$("#sheet-host"); if(!host) return;
   const ae=document.activeElement; /* no se repinta debajo de lo que el usuario está escribiendo */
-  if(openTask&&ae&&host.contains(ae)&&(ae.tagName==="TEXTAREA"||(ae.tagName==="INPUT"&&ae.type!=="date"))){sheetStale=true;return;}
+  if(openTask&&ae&&host.contains(ae)&&(ae.tagName==="TEXTAREA"||ae.tagName==="SELECT"||(ae.tagName==="INPUT"&&ae.type!=="date"))){sheetStale=true;return;}
   sheetStale=false;
   if(openRole){renderRoleSheet(host);return;}
   const t=openTask&&D.tasks[openTask];
   if(!t){host.innerHTML="";return;}
   const s=scope(t.scope), stE=stOf(t), ob=openBlockers(t), a=areaOf(t);
-  const blocks=tasksArr().filter(x=>(x.blockedBy||[]).includes(t.id)).sort(idcmp);
-  const kids=tasksArr().filter(x=>x.epic===t.id).sort(idcmp);
+  if(tkDe!==t.id){tkDe=t.id;tkAbre=new Set();}
   const qq=t.question||null;
-  let qBlock="";
-  if(qq&&qq.answer) qBlock=`<div class="qbox"><b>${esc(qq.id||"q")} · respondida</b><div style="margin-top:4px">${esc(qq.text)}</div><div style="margin-top:6px"><b>Respuesta:</b> ${esc(qq.answer)}</div></div>`;
+  let qBlock="", qResp="";
+  if(qq&&qq.answer) qResp=`<div class="qbox"><b>${esc(qq.id||"q")} · respondida</b><div style="margin-top:4px">${esc(qq.text)}</div><div style="margin-top:6px"><b>Respuesta:</b> ${esc(qq.answer)}</div></div>`;
   else if(qq&&qq.text) qBlock=/*tr*/`<div class="qbox"><b>${esc(qq.id||"q")} · pregunta ${qq.to==="yo"?"para ti":"para "+esc(ownerName(qq.to,true))}</b><div style="margin-top:4px">${esc(qq.text)}</div></div>`;
   const role=D.roles[t.owner];
   let promptBlock="";
@@ -1160,41 +1217,48 @@ function renderSheet(){
   /* El repintado de la misma ficha no la devuelve arriba: se puede estar contestando abajo. */
   const antes=host.querySelector&&host.querySelector(".sh-body"), alto=antes&&fichaPintada===t.id?antes.scrollTop:0;
   fichaPintada=t.id;
+  const rel=relacionadas(t), gt=gitOf(t), kn=t.kind&&KIND[t.kind]?KIND[t.kind].n:"";
+  const aviso=salTxt||noArranca||sinRevisar, ct=t.cost&&typeof t.cost==="object"?t.cost:null;
+  const det=`<div class="props">
+        ${prop("Tipo",kn?`${kindTag(t)}<div class="kdesc">${esc(KIND[t.kind].d)}</div>`:"")}
+        ${areaProp(t)}
+        ${modeloProp(t)}
+        ${prop("Ámbito",esc(s.name)+(a?" · "+esc(a.n):""))}
+        ${ed?prop("Etiquetas",`<input data-tf="labels" value="${esc((t.labels||[]).join(", "))}" placeholder="Separadas por comas" aria-label="Etiquetas" style="width:100%">`):prop("Etiquetas",t.labels&&t.labels.length?`<div class="seg">${t.labels.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>`:"")}
+        ${prop("Fechas",t.start||t.due?esc((t.start?fmtShort(t.start)+" → ":"")+(t.due?fmtShort(t.due):"")):"")}
+        ${prop("Última acción",t.lastAction&&t.lastAction.summary?esc(t.lastAction.summary)+(t.lastAction.at?` <span class="kdesc">${esc(ago(t.lastAction.at))}</span>`:""):"")}
+      </div>`;
   host.innerHTML=`<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">
     <div class="sh-top"><span class="dot" style="background:${colorOf(t)}"></span>${esc(s.name)} › ${esc(t.id)}<span class="spacer"></span><button class="btn" data-act="close" type="button">Cerrar</button></div>
-    <div class="sh-body">
+    <div class="sh-body tk">
       ${ed?`<h2 id="sh-title" class="ed-h"><textarea class="ttl-in" data-tf="title" rows="1" maxlength="200" aria-label="Título">${esc(t.title)}</textarea></h2>`:`<h2 id="sh-title">${esc(t.title)}</h2>`}
-      <div class="sh-acts"><button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn${a.peligro?" peligro":""}" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
-      <div class="ext-ficha"></div>
-      ${taskPaused(t)?`<div class="warnbox" style="margin:0 0 14px">${esc(t.later?laterLabel():pausedLabel())}: no aparece en la lista.</div>`:""}
-      ${lateOf(t)?`<div class="warnbox" style="margin:0 0 14px"><b>Fuera de fecha.</b> Vencía el ${esc(fmtLong(t.due))} (hace ${diff(t.due,today())} ${diff(t.due,today())===1?/*tr*/"día":/*tr*/"días"}).</div>`:""}
+      ${pastillas(t,ed,stE)}
       ${espBlock(t)}
       ${qBlock}
       <div class="preg-hueco"></div>
-      <div class="props">
-        ${prop("Tipo",t.kind&&KIND[t.kind]?`${kindTag(t)}<div class="kdesc">${esc(KIND[t.kind].d)}</div>`:"")}
-        ${areaProp(t)}
-        ${ed?editProps(t):prop("Estado",`<span class="tag">${statusIcon(stE)} ${esc(ST[stE]||stE)}</span><div class="kdesc">${esc(salTxt||noArranca||sinRevisar||(stE==="frontier"&&conClaude()?"Sin bloqueos":STD[stE]||""))}${ob.length&&(salTxt||!noArranca)?/*tr*/" · espera a "+esc(ob.join(", ")):""}</div>`)+prop("Prioridad",t.priority?`<span class="tag">${priIcon(t.priority)} ${esc(PRI[t.priority]||t.priority)}</span>`:"")}
-        ${prop("Responsable",esc(respDe(t)))}
-        ${modeloProp(t)}
-        ${prop("Ámbito",esc(s.name)+(a?" · "+esc(a.n):""))}
-        ${prop("Objetivo",g?esc(g.title):"")}
-        ${prop("Bloqueada por",(t.blockedBy||[]).length?(t.blockedBy||[]).map(taskLink).join(" "):"")}
-        ${prop("Bloquea a",blocks.length?blocks.map(x=>taskLink(x.id)).join(" "):"")}
-        ${prop("Epic",t.epic?taskLink(t.epic)+(D.tasks[t.epic]?" "+esc(D.tasks[t.epic].title):""):"")}
-        ${prop("Issues hijas",kids.length?kids.map(x=>taskLink(x.id)).join(" "):"")}
-        ${prop("Oráculo",t.oracle?esc(t.oracle):"")}
-        ${ed?"":prop("Fechas",t.start||t.due?esc((t.start?fmtShort(t.start)+" → ":"")+(t.due?fmtShort(t.due):"")):"")}
-        ${ed?"":prop("Etiquetas",t.labels&&t.labels.length?`<div class="seg">${t.labels.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>`:"")}
-        ${prop("Última acción",t.lastAction&&t.lastAction.summary?esc(t.lastAction.summary)+(t.lastAction.at?` <span class="kdesc">${esc(ago(t.lastAction.at))}</span>`:""):"")}
+      <div class="tk-caja">
+        ${fila("La hace",esc(quienHace(t)))}
+        ${fila("Objetivo",`<span class="tk-meta">${g?esc(g.title):""}</span>`,g?/*id*/"tk-obj":/*id*/"tk-obj sin")}
+        ${fila("Ahora",ahoraHtml(t,stE,ob,aviso))}
+        ${fila("Resultado",resultadoCorto(t))}
       </div>
-      ${ed?editDesc(t):`<div class="md">${md(t.desc)}</div>`}
-      ${deliverableSection(t)}
-      ${gitSection(t)}
-      ${promptBlock}
+      ${deQueVa(t,ed)}
+      <div class="sh-acts"><button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn${a.peligro?" peligro":""}" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
+      <div class="ext-ficha"></div>
+      <div class="tk-lista">
+        ${pliegue("resultado","Lo entregado",t.deliverable&&fmtAt(t.deliverable.at)||"",deliverableSection(t))}
+        ${pliegue("respuesta","Tu respuesta",qq&&qq.answer,qResp)}
+        ${pliegue("oraculo","Cómo se comprueba","",t.oracle?`<div class="md">${md(t.oracle)}</div>`:"")}
+        ${pliegue("relacionadas","Tareas relacionadas",rel.n,rel.html)}
+        ${pliegue("codigo","Código",gt&&FASE_AHORA[gt.fase]||"",gitSection(t))}
+        ${pliegue("prompt","Instrucciones para la IA","",promptBlock)}
+        ${pliegue("coste","Coste",ct&&ct.wallSeconds!=null?fmtDur(ct.wallSeconds):"",costHtml(ct))}
+        ${pliegue("detalles","Más detalles",[kn&&(KIND_ES[t.kind]||kn),SBAreas.esZona(t)?"":SBAreas.nombreArea(SBAreas.areaDe(t))].filter(Boolean).join(" · "),det)}
+      </div>
       <div class="sh-foot">${stE==="cancelled"?`<span>Cancelada: reábrela para editarla.</span>`:ed?`<span>Es tuya: los cambios se guardan al momento.</span>`:!conClaude()?`<span>Es de un agente: se cambia con bandeja tablero.</span>`:salTxt?`<span>${salTxt.replace(/\.$/,"")}.</span>`:quienBtn(t)?`<span>La tiene Claude. Para editarla, pulsa «La hago yo».</span>`:`<span>La tiene Claude.</span>`}<span class="spacer"></span><span>${t.updatedAt?"Actualizada "+esc(fmtShort(t.updatedAt.slice(0,10))):""}</span></div>
     </div></div></div>`;
   if(ed&&host.querySelector) fitTtl(host.querySelector(".ttl-in"));
+  medirTexto(host);
   mirarSalida(t);
   montarPanelesExt(host,t);
   montarPregunta(host,t);
@@ -1210,7 +1274,11 @@ function montarPregunta(host,t){
 function montarPanelesExt(host,t){
   const caja=host.querySelector&&host.querySelector(".ext-ficha"); if(!caja) return;
   const nodos=SBN.panelesTarea?SBN.panelesTarea(t):[];
-  if(nodos.length) caja.replaceChildren(...nodos); else caja.remove();
+  /* Un panel con `data-hueco="objetivo"` va en su fila del resumen, no suelto. */
+  const obj=host.querySelector(".tk-obj .tk-dato"), enFila=n=>obj&&n.dataset&&n.dataset.hueco===/*id*/"objetivo";
+  nodos.filter(enFila).forEach(n=>obj.append(n));
+  const resto=nodos.filter(n=>!enFila(n));
+  if(resto.length) caja.replaceChildren(...resto); else caja.remove();
 }
 function espBlock(t){
   const e=SBN.esperando(t.id); if(!e) return "";
@@ -1316,8 +1384,7 @@ document.addEventListener("click",e=>{
     if(act==="verconv"){e.stopPropagation();SBN.abrirSesion(id);return;}
     if(act==="copy"&&openTask){copyText(fullPrompt(D.tasks[openTask]));return;}
     if(act==="tdone"){const t=D.tasks[id];if(!t)return;const antes=rawSt(t),nuevo=antes==="done"?"frontier":"done";editTask(id,{status:nuevo}).then(ok=>{if(ok)toastUndo(id+(nuevo==="done"?" hecha":" reabierta"),()=>editTask(id,{status:antes}));});return;}
-    if(act==="tarea"&&openTask){const v=a.dataset.v;if(D.tasks[openTask].area!==v)editTask(openTask,{area:v});return;}
-    if(act==="tset"&&openTask){const v=a.dataset.f==="priority"?+a.dataset.v:a.dataset.v;if(D.tasks[openTask][a.dataset.f]!==v)editTask(openTask,{[a.dataset.f]:v});return;}
+    if((act==="tkfechas"||act==="tktexto")&&openTask){const k=act==="tkfechas"?/*id*/"fechas":/*id*/"texto";tkAbre.has(k)?tkAbre.delete(k):tkAbre.add(k);renderSheet();const x=$(`#sheet-host [data-act="${act}"]`);if(x)x.focus({preventScroll:true});return;}
     if(act==="tmove"&&openTask){const m=MOVES[+id];if(m)editTask(openTask,moveTask(D.tasks[openTask],m[1]));return;}
     if(act==="tlater"&&openTask){editTask(openTask,{later:!D.tasks[openTask].later});return;}
     if(act==="tdesc"&&openTask){descEdit=openTask;descDraft=D.tasks[openTask].desc||"";renderSheet();const x=$("#ed-desc");if(x)x.focus();return;}
@@ -1325,11 +1392,12 @@ document.addEventListener("click",e=>{
     if(act==="tdescok"&&openTask){const v=descDraft;descEdit=null;editTask(openTask,{desc:v});return;}
     if(act==="tquien"&&openTask){cambiarQuien(openTask,a.dataset.v==="claude");return;}
     if(act==="dxprimera"){window.BandejaExt.borrador(/*tr*/"Apunta en el tablero las tareas de mi proyecto.");return;}
-    if(act==="tmodelo"&&openTask){fijarModelo(openTask,a.dataset.v||null);return;}
     if(act==="tpausa"&&openTask){pausarTarea(openTask,a.dataset.v==="1");return;}
     if(act==="hablar"&&openTask){const t=D.tasks[openTask];SBN.hablarDeTarea(t.id,t.scope,t.title);setView("chat");return;}
     return;
   }
+  /* Se apunta aquí y no solo en `toggle`, que llega tarde: si la ficha se repinta entre medias, se cerraría sola. */
+  const pl=e.target.closest(".tk-f>summary"); if(pl){const d=pl.parentNode; d.open?tkAbre.delete(d.dataset.tk):tkAbre.add(d.dataset.tk); return;}
   const v=e.target.closest("[data-view]"); if(v){
     /* En el móvil, tocar la pestaña Bandeja estando en ella abre las opciones de la Bandeja alternativa de una extensión (si la hay).*/
     if(v.dataset.view===view&&v.closest(".mtabs")&&view==="bandeja"&&SBN.alTocarBandeja&&SBN.alTocarBandeja()) return;
@@ -1354,6 +1422,14 @@ document.addEventListener("keydown",e=>{
   if(e.key==="Enter"){const o=e.target.closest&&e.target.closest(".row[data-open],.lrow[data-open],.dx-job[data-open]");if(o&&e.target===o){openTaskSheet(o.dataset.open);return;}}
 });
 document.addEventListener("change",e=>{
+  const sel=e.target.dataset&&e.target.dataset.sel;
+  if(sel&&openTask&&D.tasks[openTask]){
+    const id=openTask, t=D.tasks[id], v=e.target.value; e.target.blur(); /* con el foco dentro, la ficha no se repinta */
+    if(sel==="modelo"){fijarModelo(id,v||null);return;}
+    const nuevo=sel==="priority"?+v:v, antes=t[sel]; if(antes===nuevo) return;
+    editTask(id,{[sel]:nuevo}).then(ok=>{if(ok&&sel==="priority")toastUndo(/*tr*/"Prioridad: "+PRI[nuevo],()=>editTask(id,{priority:antes||null}));});
+    return;
+  }
   const f=e.target.dataset&&e.target.dataset.tf, t=openTask&&D.tasks[openTask]; if(!f||!t) return;
   const v=e.target.value;
   if(f==="title"){ const v1=v.replace(/\s+/g," ").trim(); if(!v1){e.target.value=t.title;toast("El título no puede quedar vacío");return;} if(v1!==t.title) editTask(t.id,{title:v1}); return; }
@@ -1389,7 +1465,7 @@ document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList
 /* A media composición (un acento) no se repinta: rehacer el campo dejaría «caf´é». */
 document.addEventListener("compositionend",e=>{ if(e.target.id==="q"){q=e.target.value;filtrar(e.target);} });
 function filtrar(campo){const pos=campo.selectionStart;render(true);const n=$("#q");if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(x){}}}
-document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.dxfold){ const k=d.dataset.dxfold, was=dxAbre.has(k); d.open?dxAbre.add(k):dxAbre.delete(k); if(was!==dxAbre.has(k)){dxSave();dxSyncAll();} return; } if(d&&d.dataset&&d.dataset.fold){ d.open?openFolds.add(d.dataset.fold):openFolds.delete(d.dataset.fold); lsSet("sl2-folds",[...openFolds].join("|")); } },true);
+document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.tk){d.open?tkAbre.add(d.dataset.tk):tkAbre.delete(d.dataset.tk);return;} if(d&&d.dataset&&d.dataset.dxfold){ const k=d.dataset.dxfold, was=dxAbre.has(k); d.open?dxAbre.add(k):dxAbre.delete(k); if(was!==dxAbre.has(k)){dxSave();dxSyncAll();} return; } if(d&&d.dataset&&d.dataset.fold){ d.open?openFolds.add(d.dataset.fold):openFolds.delete(d.dataset.fold); lsSet("sl2-folds",[...openFolds].join("|")); } },true);
 /* Una vista guardada o un enlace de antes (`BandejaExt.alias`) abre la vista que hoy la recoge. */
 function viejaVista(){const nv=SBN.vistaAlias?SBN.vistaAlias(view):view; if(nv!==view){ if(SBN.alAbrirVista) SBN.alAbrirVista(nv,"alias",view); view=nv; ssSet("sb-vista",nv);} }
 function fromHash(){const h=(location.hash||"").slice(1).toUpperCase();if(h&&D.tasks[h]){openTask=h;openRole=null;renderSheet();return;}

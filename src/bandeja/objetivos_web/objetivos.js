@@ -291,7 +291,7 @@ const EDITOR = (function () {
       const lista = ev.target;
       const fallo = await pedir("PUT", `/api/arbol-tarea/${encodeURIComponent(t.id)}`, { goal: lista.value || null });
       if (fallo) lista.value = actual ? actual.id : "";
-      if (alAcabar) alAcabar(fallo);
+      if (alAcabar) { lista.blur(); alAcabar(fallo); } // con el foco dentro, la ficha no se repinta
     } },
       h("option", { value: "" }, "Sin objetivo"),
       opciones.map((o) => h("option", { value: o.id, selected: o.id === t.goal }, `${HZ[o.horizon]}: ${o.title}`)));
@@ -370,20 +370,10 @@ const EDITOR = (function () {
       S.datos.proyectos.length ? S.datos.proyectos.map(proyecto) : h("p", { class: "empty" }, "Añade un proyecto y aquí podrás ponerle objetivos."));
   }
 
-  // La ficha ya trae una fila «Objetivo» de solo lectura: con el desplegable delante, sobra.
-  function sinRepetir(caja) {
-    requestAnimationFrame(() => {
-      const ficha = caja.closest(".sheet");
-      for (const k of ficha ? ficha.querySelectorAll(".props > .k") : []) {
-        if (k.textContent === /*tr*/"Objetivo") { k.hidden = true; k.nextElementSibling.hidden = true; }
-      }
-    });
-  }
-
   // En la ficha de una tarea: de qué objetivo cuelga. Se rellena al llegar los datos; sin objetivos, no sale.
   BandejaExt.tarea({ panel(t) {
     if (ext().soloVista) return null;
-    const caja = h("div", { class: "obj-ficha" });
+    const caja = h("div", { class: "obj-ficha", "data-hueco": /*id*/"objetivo" });
     const rellenar = () => {
       const p = S.datos && S.datos.proyectos.find((x) => x.id === t.scope);
       if (!p || !p.objetivos.length) return;
@@ -391,9 +381,11 @@ const EDITOR = (function () {
       const fallo = S.fallos.get(t.id);
       // El fallo se recuerda: la ficha se repinta sola y el aviso no puede irse con ella.
       const alAcabar = (f) => { if (f) S.fallos.set(t.id, f); else S.fallos.delete(t.id); rellenar(); };
-      poner(caja, h("label", {}, h("span", {}, "Cuelga del objetivo"), selector(p, { id: t.id, title: t.title, goal: viva ? viva.goal : t.goal }, alAcabar)),
+      const meta = viva ? viva.goal : t.goal, o = p.objetivos.find((x) => x.id === meta);
+      // El título se lee entero; el desplegable va encima, invisible.
+      poner(caja, h("span", { class: "obj-lin" }, h("span", {}, o ? o.title : "Sin objetivo", o ? h("small", {}, HZ[o.horizon]) : null),
+        selector(p, { id: t.id, title: t.title, goal: meta }, alAcabar)),
         fallo ? h("p", { class: "obj-alerta", role: "alert" }, fallo) : null);
-      sinRepetir(caja);
     };
     if (S.datos && Date.now() - S.ultimo < 10000) rellenar(); else cargar().then(rellenar);
     return caja;

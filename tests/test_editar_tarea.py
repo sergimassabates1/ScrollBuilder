@@ -190,15 +190,23 @@ def test_prioridad_de_una_tarea_de_ia_que_espera_al_usuario(store: Store) -> Non
     with pytest.raises(NoEsTuya):  # el estado sigue siendo de su lane
         editar(store, "PRA-1", if_version=3, cambios={"status": "done"}, ahora=AHORA)
     store.update("tasks", "PRA-1", {"question": {"id": "q1", "to": "yo", "answer": "sí"}}, 3)
-    with pytest.raises(NoEsTuya):  # la pregunta contestada ya no es suya
-        editar(store, "PRA-1", if_version=4, cambios={"priority": 3}, ahora=AHORA)
+
+
+def test_la_prioridad_se_cambia_en_cualquier_tarea_y_queda_como_suya(store: Store) -> None:
+    editar(store, "PRA-1", if_version=1, cambios={"priority": 3}, ahora=AHORA)
+    d = _data(store, "PRA-1")
+    assert (d["priority"], d["priorityBy"], d["status"]) == (3, "yo", "running")
+    editar(store, "PRA-1", if_version=2, cambios={"priority": None}, ahora=AHORA)
+    assert not {"priority", "priorityBy"} & set(_data(store, "PRA-1"))
+    with pytest.raises(NoEsTuya):  # con otro campo al lado, no
+        editar(store, "PRA-1", if_version=3, cambios={"priority": 1, "due": None}, ahora=AHORA)
 
 
 def test_cambio_invalido_en_tarea_ajena_es_no_es_tuya(store: Store) -> None:
     """La propiedad se comprueba antes de validar: un PATCH inválido a una tarea de agente no filtra
     errores de validación (revisión)."""
     with pytest.raises(NoEsTuya):
-        editar(store, "PRA-1", if_version=1, cambios={"priority": 99}, ahora=AHORA)
+        editar(store, "PRA-1", if_version=1, cambios={"status": "no-existe"}, ahora=AHORA)
 
 
 def test_cancelar_no_se_hace_desde_aqui_y_una_cancelada_no_se_edita(store: Store) -> None:

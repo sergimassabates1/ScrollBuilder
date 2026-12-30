@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Cada tarea se entiende al abrirla.** Arriba, quién la hace, para qué objetivo, qué pasa ahora y de qué va en dos frases; el texto largo, tras «Ver más», y lo demás (cómo se comprueba, lo entregado, tareas relacionadas, instrucciones para la IA…) en pliegues cerrados. Estado, prioridad y fecha son tres botones en una línea.
+- **La prioridad de una tarea la cambias siempre tú,** también en las de Claude y con «Deshacer». La que pones se queda: una tarea automática ya no la cambia.
 - **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice claro lo que cuesta («Esto no te cuesta dinero» con una suscripción) y ya no nombra tu plan; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
 - **Un mensaje ya no se puede enviar dos veces al salir del chat y volver.** Mientras el anterior sigue saliendo, lo dice y espera; en la tarjeta del proyecto nuevo, el objetivo que ves es el que se envía.
 - **«Enviar» del micrófono se toca bien.** Con el teclado abierto y sin voz activada era pequeño y quedaba pegado a «Activar».

@@ -230,6 +230,52 @@ details.scard>summary::-webkit-details-marker{display:none}
 .props{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px 12px;font-size:var(--letra-1);margin-bottom:20px;align-items:center}
 .props .k{color:var(--muted)}
 .props select,.props input{font:inherit;font-size:var(--letra-1);color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:var(--radio-control);padding:4px 8px;max-width:100%}
+/* La ficha de una tarea: pastillas, resumen, texto corto y pliegues (DESIGN.md, «Ficha de tarea») */
+.tk h2{margin-bottom:12px}
+.tk-pas{display:flex;flex-wrap:wrap;gap:var(--e2);margin-bottom:var(--e3)}
+.tk-sel,.tk-fijo{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--radio-pildora);font-size:var(--letra-2);max-width:100%}
+.tk-sel:hover{background:var(--hover)}
+.tk-fijo{border-color:transparent;background:var(--hover)}
+.tk-sel.tarde,.tk-fijo.tarde{color:var(--peligro-texto)}
+.tk-sel svg,.tk-fijo svg{flex:none}
+.tk-chev{color:var(--muted);flex:none}
+.tk-sel select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;font-size:var(--letra-3)}
+.tk-sel:has(select:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.tk-sel option{color:var(--text);background:var(--panel)}
+.tk-fechas{margin:-4px 0 var(--e3);padding:12px;border:1px solid var(--line);border-radius:var(--radio-tarjeta)}
+.tk-fechas input{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:var(--radio-control);padding:4px 8px}
+.tk-caja,.tk-lista{border:1px solid var(--line);border-radius:var(--radio-tarjeta);margin-bottom:var(--e3);overflow:hidden}
+.tk-fila{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;align-items:baseline;padding:10px var(--e3)}
+.tk-fila+.tk-fila,.tk-f+.tk-f{border-top:1px solid var(--line)}
+.tk-fila .k,.tk-rel .k{color:var(--muted);font-size:var(--letra-1)}
+.tk-dato{min-width:0;overflow-wrap:anywhere}
+.tk-gris{color:var(--muted);font-size:var(--letra-1)}
+.tk-dos{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}
+.tk-esp{display:inline;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.tk-obj.sin:not(:has(select)),.tk-obj:has(select) .tk-meta{display:none}
+.tk-va{margin-bottom:var(--e3)}
+.tk-va h3{margin:0 0 6px;font-size:var(--letra-2);font-weight:600}
+.tk-res{margin:0;max-width:68ch}
+.tk-txt.corta{max-height:84px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
+.tk-txt>:last-child{margin-bottom:0}
+.tk-res+.tk-txt{margin-top:10px}
+.tk-pie{display:flex;gap:var(--e3)}
+.tk-mas{color:var(--accent);min-height:36px}
+.tk-f>summary{display:flex;align-items:center;gap:var(--e2);min-height:44px;padding:0 var(--e3);cursor:pointer;list-style:none}
+.tk-f>summary::-webkit-details-marker{display:none}
+.tk-f>summary:hover{background:var(--hover)}
+.tk-f>summary:focus-visible{outline-offset:-2px}
+.tk-f>summary b{font-weight:500;flex:none}
+.tk-pista{flex:1;min-width:0;text-align:right;color:var(--muted);font-size:var(--letra-1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-f[open]>summary .tk-chev,.tk-sel[aria-expanded="true"] .tk-chev{transform:rotate(180deg)}
+.tk-c{padding:var(--e1) var(--e3) var(--e3)}
+.tk-c>.props,.tk-c>.dv,.tk-c>.gh,.tk-c .md>:last-child{margin-bottom:0}
+.tk-c>.prompt,.tk-c>h4:first-child,.tk-c>.gh>h4:first-child{margin-top:0}
+.tk-rel{display:grid;gap:2px;margin-bottom:10px}
+.tk-rel:last-child{margin-bottom:0}
+.tk-rel button{display:flex;align-items:center;gap:var(--e2);min-height:36px;text-align:left}
+.tk-rel button:hover span{text-decoration:underline}
+.tk-rel button svg{flex:none}
 .dates{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ed-mv{margin-top:6px}
 .ed-dates .dl{display:none}
@@ -1269,7 +1315,7 @@ details.tool.skill .t-resumen{font:500 var(--letra-1) var(--font);color:var(--te
 .c-switch input:checked{background:var(--accent)}
 .c-switch input:checked::after{left:16px}
 /* Hoja de detalle de solo lectura */
-.sh-acts{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 16px}
+.sh-acts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
 pre.ctxedit{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;min-height:0}
 .props>div{min-width:0;overflow-wrap:anywhere}
 /* Dictado por voz: el micro vive dentro del cuadro, abajo a la derecha.*/
@@ -1556,6 +1602,7 @@ button.viva:hover>.cl-dur{color:color-mix(in srgb,var(--ok-texto) 88%,var(--text
 }
 @media (pointer:coarse){
 .sheet .seg button,.sheet .btn.sm{min-height:36px}
+.tk-sel,.tk-mas,.tk-rel button{min-height:44px}
 .row .st{position:relative}
 .row .st::after{content:"";position:absolute;inset:-9px}
 }

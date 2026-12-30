@@ -16,6 +16,10 @@ Si el proyecto o tu encargo traen su propia forma de llevar tareas, sigue la suy
 - Crear: `bandeja tablero set --coll tasks --id <ID> --data '<json>'`, sin `--if-version`.
 - Salida 3: alguien escribió antes (o ese id no existe, o ya existe al crear). Relee y rehaz.
 
+- Al crearla, escribe también `resumen`: una o dos frases llanas para la persona (qué cambia y para qué,
+  sin códigos ni rutas). Es lo primero que lee al abrirla; lo técnico va en `desc`, detrás de «Ver más».
+- `priorityBy: "yo"` quiere decir que la prioridad la puso la persona: no la cambies.
+
 ## Toda escritura
 - Lee justo antes y manda solo lo que cambias, con `--if-version`.
 - Lleva `updatedAt` y `lastAction {at, by, summary}`. La hora sale de `date -u +%Y-%m-%dT%H:%M:%SZ`.

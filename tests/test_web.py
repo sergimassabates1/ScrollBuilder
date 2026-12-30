@@ -413,14 +413,12 @@ def test_solo_se_editan_las_tareas_del_usuario() -> None:
     assert 'type==="personal"' in js.split("const canEdit=", 1)[1].split("\n", 1)[0]
     # Toda escritura pasa por editTask, que vuelve a mirar canEdit; nadie llama a la API a mano.
     assert js.count('metodo:"PATCH"') == 1
-    assert (
-        'if(!canEdit(t)&&!(t&&Object.keys(cambios).join()==="area")) return Promise.resolve(false);'
-        in js
-    )
+    assert "if(!canEdit(t)&&!(t&&Object.keys(cambios).every(k=>SIEMPRE.includes(k)))) return" in js
+    assert 'const SIEMPRE=["area","priority"];' in js  # las dos que se cambian en las de la IA
     assert "cuerpo:{if_version:VER[id]" in js, "cada cambio lleva la versión que se leyó"
     # La ficha solo pinta controles si la tarea es tuya.
     assert "const ed=canEdit(t);" in js
-    assert "${ed?editProps(t):" in js and "${ed?editDesc(t):" in js
+    assert 'ed?selTk("status"' in js and "ed&&ab?editFechas(t)" in js
 
 
 def test_textos_clave() -> None:

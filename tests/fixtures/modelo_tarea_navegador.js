@@ -17,16 +17,17 @@ const [base, carpeta, idioma] = [process.argv[3], process.argv[4], process.argv[
     const r = {};
     await p.goto(base + "#DEM-1");
     await p.reload();
-    const boton = (v) => p.locator(`#sheet-host [data-act="tmodelo"][data-v="${v}"]`);
-    const marcado = (v) => p.locator(`#sheet-host [data-act="tmodelo"][data-v="${v}"][aria-pressed="true"]`);
+    const modelo = p.locator('#sheet-host [data-sel="modelo"]');
+    const marcado = (v) => ({ waitFor: () => p.waitForFunction((x) => { const s = document.querySelector('#sheet-host [data-sel="modelo"] option[selected]'); return s && s.value === x; }, v) });
+    await p.locator('#sheet-host [data-tk="detalles"] > summary').click();
     await marcado("").waitFor();
-    await boton("opus").click();
+    await modelo.selectOption("opus");
     await marcado("opus").waitFor();
-    r.opus = await boton("opus").locator("xpath=../..").innerText();
-    await boton("opus").evaluate((e) => e.scrollIntoView({ block: "center" }));
+    r.opus = await modelo.locator("xpath=../..").innerText();
+    await modelo.evaluate((e) => e.scrollIntoView({ block: "center" }));
     await p.screenshot({ path: `${carpeta}/modelo-ficha-${idioma}-${ancho}.png` });
     r.desbordaFicha = await desborda();
-    await boton("").click();
+    await modelo.selectOption("");
     await marcado("").waitFor();
 
     out.anchos[ancho] = r;

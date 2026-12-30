@@ -143,11 +143,14 @@
 .obj-in{flex:1;min-width:0;font-size:var(--letra-2)}
 .obj-sueltas summary{cursor:pointer;font-size:var(--letra-1);color:var(--muted);min-height:32px;display:flex;align-items:center}
 .obj-alerta{margin:0;font-size:var(--letra-1);color:var(--peligro-texto)}
-.obj-ficha{margin:0 0 14px;font-size:var(--letra-1);color:var(--muted)}
-.obj-ficha label{display:flex;align-items:center;gap:10px}
-.obj-ficha .obj-alerta{margin-top:6px}
 .obj-ficha:empty{display:none}
-.obj-ficha .obj-sel{flex:1;width:auto;min-width:0}
+.obj-ficha .obj-alerta{margin-top:6px}
+.obj-lin{position:relative;display:flex;align-items:center;gap:var(--e2)}
+.obj-lin>span{flex:1;min-width:0}
+.obj-lin small{display:block;color:var(--muted)}
+.obj-lin::after{content:"";flex:none;width:6px;height:6px;margin:0 3px 3px 0;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.obj-ficha .obj-sel{position:absolute;inset:-10px 0;width:100%;height:auto;opacity:0;cursor:pointer}
+.obj-lin:has(select:focus-visible){outline:2px solid var(--accent);outline-offset:4px;border-radius:var(--radio-control)}
 @media (max-width:600px){.obj-nuevo{flex-wrap:wrap}.obj-nuevo>.obj-alta{flex-basis:100%;margin-top:0}}
 .obj>.obj-editar:first-child{border-top:0;padding-top:0}
 .cj-hoja .obj-nota-cambio{margin:0;font-size:var(--letra-1);line-height:1.4;color:var(--muted)}
