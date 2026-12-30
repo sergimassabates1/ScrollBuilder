@@ -186,7 +186,7 @@ def test_un_proyecto_fuera_del_foco_cuenta_si_claude_trabaja_en_el(tmp_path: Pat
     [
         ({"prompt": "Haz además esto otro."}, True),
         ({"desc": "Mira [la guía](https://ejemplo.example/guia)."}, True),
-        ({"desc": "Abre https://ejemplo.example/pagina#paso-2 y sigue."}, False),
+        ({"desc": "Abre https://ejemplo.example/pagina#paso-2 y sigue."}, True),
         ({"desc": "palabra " * 3000}, False),
     ],
 )
@@ -199,7 +199,7 @@ def test_solo_se_ofrece_a_claude_lo_que_la_carta_ensena_entero(
     assert carta["claude"] is se_da
     visto = f"{carta['texto']} {carta['detalle']}"
     if se_da:
-        assert "esto otro" in visto or "https://ejemplo.example/guia" in visto
+        assert any(x in visto for x in ("esto otro", "/guia", "pagina#paso-2"))
 
 
 def test_apartada_no_vuelve_hasta_su_hora(tmp_path: Path) -> None:
@@ -267,4 +267,25 @@ def test_la_tarea_entera_conserva_sus_lineas():
     desc = "1. **Abre** el [formulario](https://example.com)\n2. Pega:\n\n\n\nHello,\nThank you."
     assert esperan._entera({"desc": desc}) == (
         "1. Abre el formulario (https://example.com)\n2. Pega:\n\nHello,\nThank you."
+    )
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "sudo apt install ./pontella_*.deb",
+        "Configuración > Red e Internet > Wi-Fi",
+        "cp src/**/*.py /tmp/* && ls a* b* > salida.txt",
+        "   sudo apt update  # primero",
+        "Mínimo >=3 GB; #42 y C#",
+    ],
+)
+def test_lo_que_se_copia_llega_como_esta_escrito(texto):
+    assert esperan._entera({"desc": texto}) == texto
+
+
+def test_el_markdown_se_quita_sin_tocar_el_codigo():
+    desc = "## Pasos\n> Con **ojo**: `rm *.log`\n* uno\n```sh\n# comentario\n  ls **x**\n```"
+    assert esperan._entera({"desc": desc}) == (
+        "Pasos\nCon ojo: rm *.log\n- uno\n# comentario\n  ls **x**"
     )

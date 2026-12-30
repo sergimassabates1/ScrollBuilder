@@ -55,16 +55,45 @@ NOTA = (
 )
 
 
-def _plano(texto: str) -> str:
-    """El markdown de una descripción, como texto corrido."""
-    sin_enlaces = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", texto)
-    return " ".join(re.sub(r"[*`#>]+", "", sin_enlaces).split())
+# El markdown que se quita es el que lo es sin duda: un comando o una ruta (`./app_*.deb`,
+# `src/**/*.py`, «Red > Wi-Fi») se copia tal cual de la tarjeta.
+_CERCA = re.compile(r"^ {0,3}(?:```|~~~)")
+_CODIGO = re.compile(r"`([^`\n]+)`")
+_ENLACE = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
+_NEGRITA = re.compile(r"(?<![\w*/.\\])\*\*(?![\s*/.])(.+?)(?<![\s*/\\])\*\*(?![\w*/])")
+_TITULO_O_CITA = re.compile(r"^ {0,3}(?:(?:#{1,6}|>)(?:[ \t]+|$))+")
+_VINETA = re.compile(r"^([ \t]*)\*(?=[ \t])")
+
+
+def _sin_marcas(linea: str) -> str:
+    """Una línea de markdown sin sus marcas. Lo que va entre acentos graves no se toca."""
+    codigo: list[str] = []
+
+    def guardar(m: re.Match[str]) -> str:
+        codigo.append(m[1])
+        return f"\0{len(codigo) - 1}\0"
+
+    linea = _CODIGO.sub(guardar, linea.replace("\0", ""))
+    linea = _VINETA.sub(r"\1-", _TITULO_O_CITA.sub("", linea))
+    linea = _NEGRITA.sub(r"\1", _ENLACE.sub(r"\1 (\2)", linea))
+    return re.sub("\0(\\d+)\0", lambda m: codigo[int(m[1])], linea).rstrip()
 
 
 def _lineas(texto: str) -> str:
-    """Como `_plano`, pero sin juntar las líneas: unos pasos o un correo se copian enteros."""
-    limpio = "\n".join(_plano(linea) for linea in texto.split("\n"))
-    return re.sub(r"\n{3,}", "\n\n", limpio).strip()
+    """El markdown de una descripción, con sus líneas y sangrías: unos pasos o un correo se copian
+    enteros."""
+    lineas, en_bloque = [], False
+    for linea in texto.split("\n"):
+        if _CERCA.match(linea):
+            en_bloque = not en_bloque
+        else:
+            lineas.append(linea.rstrip() if en_bloque else _sin_marcas(linea))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lineas)).strip("\n")
+
+
+def _plano(texto: str) -> str:
+    """Como `_lineas`, como texto corrido."""
+    return " ".join(_lineas(texto).split())
 
 
 def _corto(texto: str, tope: int) -> str:
