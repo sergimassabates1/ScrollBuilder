@@ -4057,6 +4057,7 @@
     for (const id of it.recupera || []) await cola.descartar(id);
     // El primero de una fila que abre conversación: los que esperan detrás entran en ella, no abren otra.
     const abierta = it.fila && it.ruta === "/api/sesiones" && r && r.session && r.session.id;
+    if (abierta) window.dispatchEvent(new CustomEvent("sb-fila", { detail: { fila: it.fila, sesion: abierta } }));
     for (const s of abierta ? cola.lista() : []) {
       if (s.fila !== it.fila || s.ruta !== "/api/sesiones" || s.intentos) continue; // uno ya intentado pudo llegar al PC
       s.ruta = `/api/sesiones/${encodeURIComponent(abierta)}/mensajes`;

@@ -109,3 +109,16 @@ def test_en_mas_nada_flota_encima_y_el_punto_se_va_al_contestar(tmp_path: Path) 
     r = _caso(tmp_path, "mas")
     assert r["sobreMas"] == "debajo"
     assert r["puntoAntes"] and r["puntoDespues"] == ""
+
+
+def test_si_la_red_vuelve_a_mitad_la_linea_sigue_a_la_conversacion(tmp_path: Path) -> None:
+    """Si el segundo mensaje deja la línea en «Claude está en ello…» y pregunta por nada."""
+    r = _caso(tmp_path, "red-vuelve")
+    assert len(r["sesiones"]) == 1 and r["sinSesion"] == 0
+    assert r["linea"] != ["Claude está en ello…"] and r["conversacion"] == ["Conversación ›"]
+
+
+def test_tras_un_envio_recargar_tampoco_pierde_lo_tecleado(tmp_path: Path) -> None:
+    """Si el cuadro que ya envió deja de guardar lo que se teclea en él."""
+    r = _caso(tmp_path, "recarga-tras-enviar")
+    assert len(r["filas"]) == 1 and "tecleado despues" in r["filas"][0]

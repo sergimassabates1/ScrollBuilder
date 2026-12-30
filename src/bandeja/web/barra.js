@@ -327,9 +327,15 @@ async function mirar(sesion){
 }
 function enviado(a,sesion){
   seguida=sesion;
+  if(!sesion){decir(`Enviado a ${nombreDe(a)}.`,"ok");return;}
   decir(`Enviado a ${nombreDe(a)}. Claude está en ello…`,"va");
   reloj=setTimeout(()=>mirar(sesion),1500);
 }
+/* La cola abrió una conversación para un proyecto, quizá tras recargar: lo siguiente que se le pida va a ella. */
+window.addEventListener("sb-fila",e=>{
+  const {fila,sesion}=e.detail, a=fila.slice("barra:".length), m=leer();
+  if(fila.startsWith("barra:")) guardar({ultimo:a,sesiones:{...m.sesiones,[a]:sesion}});
+});
 /* Lo que se quedó guardado: cuando sale (o se rechaza, o se descarta), la línea deja de decir que espera. Si mientras
    tanto ya dice otra cosa o la persona la quitó, no se toca. */
 async function alSalir(cid,a,anterior){
@@ -408,7 +414,7 @@ async function enviar(){
     if(!r){decir("Guardado. Se enviará al volver la conexión.","va");if(cid) alSalir(cid,a,sesion);return;}
     enviado(a,sesion);
   }catch(e){falla("No se ha enviado. Tu mensaje sigue aquí.");}
-  finally{clearTimeout(tarda);c.lento=false;c.enviando=false;c.campo.readOnly=false;if(c===caja) pintarProyectos();atender();pintarAparte();}
+  finally{clearTimeout(tarda);c.lento=false;c.fase="";c.enviando=false;c.campo.readOnly=false;if(c===caja) pintarProyectos();atender();pintarAparte();}
 }
 /* Por la cola del móvil (`cid`): si la respuesta se pierde, se reintenta sin mandarlo dos veces. `r` null: queda guardado. */
 async function mandarA(a,texto,recupera){
@@ -421,6 +427,8 @@ async function mandarA(a,texto,recupera){
     catch(e){if(!e||e.status!==404) throw e; sesion=null;} /* la conversación ya no está: se empieza otra */
   }
   if(!sesion){ r=await mandar("/api/sesiones",{texto,scope:a}); sesion=r&&r.session?r.session.id:null; }
+  /* El que esperaba detrás del primero entra en su conversación: la respuesta no la nombra, ya está apuntada. */
+  if(r&&!sesion) sesion=sesionDe(a);
   const m=leer(); guardar({ultimo:a,sesiones:{...m.sesiones,...(sesion?{[a]:sesion}:null)}});
   return {r,sesion,cid};
 }

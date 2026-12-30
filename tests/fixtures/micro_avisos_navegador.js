@@ -68,6 +68,49 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await dormir(20000);
     out.queda = await texto("#pend-envio .pend-txt");
     await p.screenshot({ path: `${carpeta}/sin-red-vuelve.png` });
+  } else if (caso === "red-vuelve") {
+    // La conexión vuelve mientras el segundo mensaje aún está dentro de su espera.
+    await sinVoz();
+    await p.reload();
+    await p.waitForSelector(".bb-mic");
+    await dormir(600);
+    out.sinSesion = 0;
+    p.on("request", (r) => { if (r.url().includes("/api/sesiones/null")) out.sinSesion++; });
+    await ctx.setOffline(true);
+    for (const [x, espera] of [["primero", 11000], ["segundo", 2000]]) {
+      await p.click(".bb-mic");
+      await chip("Taller Ruiz");
+      await escribir(x);
+      await enviar();
+      await dormir(espera);
+    }
+    await ctx.setOffline(false);
+    await dormir(20000);
+    out.linea = await texto(".mic-dice");
+    out.conversacion = await texto(".mic-fila .btn");
+  } else if (caso === "recarga-tras-enviar") {
+    // El cuadro que ya envió una vez se reutiliza: lo tecleado en él tampoco se pierde.
+    await p.evaluate(() => { window.SBN_VOZ_CONTINUA.posible = () => false; });
+    await p.click(".bb-mic");
+    await chip("Taller Ruiz");
+    await parar();
+    await escribir("el enviado");
+    await enviar();
+    await dormir(3000);
+    await p.route(/\/api\/voz\/(parcial|transcribir)/, (route) => route.abort());
+    await p.click(".bb-mic");
+    await grabando();
+    await caja().fill("tecleado despues");
+    await caja().blur();
+    await dormir(1200);
+    await cerrar();
+    await dormir(1000);
+    await p.reload();
+    await p.waitForSelector(".bb-mic");
+    await dormir(1500);
+    await p.click(".bb-mic");
+    await dormir(800);
+    out.filas = await texto(".mic-hoja .mic-ap");
   } else if (caso === "llamada") {
     // La pastilla de una llamada en marcha: la clase y el panel que pone llamada-live.js.
     await p.evaluate(() => {
