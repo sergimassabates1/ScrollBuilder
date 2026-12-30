@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- Boceto de las páginas del alojamiento y de sus dos pantallas en la app (SB-686). Datos inventados.
+     ?e=denuncia | error | acuse | retirada | legal | panel | pie | app-condiciones | app-retirada
+     Las públicas usan alojamiento-estilo.css; las de la app, el CSS real de la app. -->
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alojamiento · boceto</title>
+<body>
+<script>
+const e = new URLSearchParams(location.search).get("e") || "denuncia";
+const css = (h) => document.head.insertAdjacentHTML("beforeend", h);
+const logo = '<svg viewBox="300 300 1000 1000" aria-hidden="true"><rect x="300" y="300" width="1000" height="1000" rx="225" fill="#10140f"/><path d="M828 652C880 590 840 470 719 470C625 470 555 545 555 635C555 735 640 800 775 800L835 800C950 800 1045 868 1045 968C1045 1060 975 1130 878 1130C795 1130 739 1080 739 1010C739 950 785 916 838 922" fill="none" stroke="#c8f542" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/><circle cx="719" cy="632" r="52" fill="#c8f542"/></svg>';
+const enlaces = '<footer><a href="#">Condiciones</a><a href="#">Privacidad</a><a href="#">Aviso legal</a><a href="#">Denunciar una web</a></footer>';
+const publica = (cuerpo) => `<header>${logo}Scroll Builder</header><main>${cuerpo}</main>`;
+
+const form = (err) => publica(`<h1>Denunciar una web</h1><p class="gris">Sin cuenta. Lo lee una persona.</p>
+${err ? '<div class="aviso" role="alert">No se ha enviado: falta el motivo. Lo demás sigue escrito.</div>' : ""}
+<label>Dirección de la página<input value="https://ofertas-ejemplo.sitios.test/pago"></label>
+<label>Motivo${err ? '<span class="error">Elige un motivo.</span>' : ""}<select ${err ? 'aria-invalid="true"' : ""}><option>Elige un motivo</option></select></label>
+<label>Qué pasa<small>Por qué es ilegal o incumple las condiciones. Si es tu obra o tu marca, cuál.</small><textarea rows="4">${err ? "Copia la página de mi banco y pide la clave." : ""}</textarea></label>
+<label>Tu nombre<input value="${err ? "Ana Ejemplo" : ""}"></label>
+<label>Tu correo<small>Nombre y correo no hacen falta si es abuso sexual a menores.</small><input value="${err ? "ana@example.com" : ""}"></label>
+<label class="marca"><input type="checkbox" ${err ? "checked" : ""}>Creo de buena fe que lo que cuento es cierto y está completo</label>
+<button class="pri ancho">Enviar denuncia</button>
+<p class="peq" style="margin-top:8px">Si hay peligro inmediato, llama al 112. También por correo: denuncias@example.com</p>
+<details><summary>Cuándo respondemos</summary><p class="peq">Intentamos actuar en 24 horas con phishing, programas maliciosos, menores, amenazas e imágenes íntimas, y en 72 horas con lo demás. Las órdenes de una autoridad, en el plazo que digan.</p></details>${enlaces}`);
+
+const vistas = {
+  denuncia: () => form(false),
+  error: () => form(true),
+  acuse: () => publica(`<h1>Denuncia recibida</h1><div class="caja"><span class="peq">Tu referencia</span><span class="ref mono">k3Jd9QpL2mXa</span><span class="peq">Cópiala: es lo que te identifica si nos escribes.</span></div>
+<p>Te escribiremos a <b>ana@example.com</b> con la decisión y cómo reclamar.</p><p class="peq">Si no te llega, escribe a denuncias@example.com con la referencia.</p>${enlaces}`),
+  retirada: () => publica(`<div class="centro"><h1>Esta web se ha retirado</h1><p class="gris">Ya no está disponible.</p><p class="peq">Si es tuya, el motivo está en Scroll Builder, en «Publicar».</p><p><a class="btn" href="#">Denunciar o escribir</a></p></div>`),
+  legal: () => publica(`<h1>Privacidad</h1><p class="peq">Versión 2026-12-29 · Responsable: Titular de Ejemplo, NIF 00000000T, Calle de Ejemplo 1, titular@example.com</p>
+<details><summary>En esta página</summary><p><a href="#">Qué datos</a> · <a href="#">Destinatarios</a> · <a href="#">Tus derechos</a></p></details>
+<h2>Qué datos tratamos</h2><table><thead><tr><th>Datos</th><th>Para qué</th><th>Base</th><th>Cuánto</th></tr></thead><tbody>${[
+["Instalación, tus webs y hora de cada publicación","Prestar el servicio","Contrato (6.1.b)","Mientras haya web"],
+["Huella cifrada de tu red (no la IP)","Seguridad y abuso","Interés legítimo (6.1.f)","Un día"],
+["Denuncias: nombre, correo, texto y decisión","Atenderlas y demostrarlo","Obligación legal (6.1.c)","3 años"]].map((f)=>`<tr><td>${f[0]}</td><td data-k="Para qué">${f[1]}</td><td data-k="Base">${f[2]}</td><td data-k="Cuánto">${f[3]}</td></tr>`).join("")}</tbody></table>
+<h2>Destinatarios</h2><p>Cloudflare y las autoridades cuando lo exija la ley. Sin decisiones automatizadas ni perfiles.</p>
+<h2>Tus derechos</h2><p>Acceso, rectificación, supresión, limitación, portabilidad u oposición en denuncias@example.com. Puedes reclamar ante la Agencia Española de Protección de Datos.</p>${enlaces}`),
+  panel: () => publica(`<h1>Denuncias sin decidir · 2</h1>
+<div class="caja"><p><span class="etq u">Phishing</span> <span class="etq">quedan 21 h de 24</span></p><p><b>ofertas-ejemplo</b><br><a href="#">ofertas-ejemplo.sitios.test/pago</a></p><p>Copia la página de mi banco y pide la clave.</p><p class="peq">Ana Ejemplo · ana@example.com · ref. k3Jd9QpL2mXa</p>
+<details><summary>Hechos y base (se envían a quien denuncia y a quien publicó)</summary><label>Hechos<input value="Se hace pasar por otra web o persona (phishing)"></label><label>Base<input value="Condiciones de uso"></label><label class="marca"><input type="checkbox">Orden de una autoridad</label></details>
+<div class="acciones"><button class="peligro">Retirar la web</button><button>No retirar</button></div></div>
+<div class="caja"><p><span class="etq">Usa mi obra</span> <span class="etq">quedan 50 h de 72</span></p><p style="margin:0"><b>fotos-ejemplo</b></p></div>
+<details><summary>Buscar una web</summary></details><details><summary>Retiradas · 1</summary></details><details><summary>Últimas webs · 4</summary></details>
+<details><summary>Invitación, registro y corte general</summary></details>`),
+  pie: () => `<main style="max-width:none;padding:16px"><p class="gris">(la web publicada, con su propio estilo)</p></main><div style="position:fixed;left:0;right:0;bottom:0;border-top:1px solid #ddd;background:#fff;color:#555;font:12px/1.5 system-ui,sans-serif;text-align:center">Alojada con Scroll Builder · <a href="#" style="color:#555;display:inline-block;padding:13px 8px">Denunciar esta web</a></div>`,
+};
+
+const marcoApp = (cuerpo) => `<div class="cab"><i></i>Tienda de ejemplo<span>Publicar</span></div><main>${cuerpo}</main><nav><span>Feed</span><span>Chat</span><span>En directo</span><b>Más</b></nav>`;
+const fila = (k, v) => `<div class="f"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+const app = {
+  "app-condiciones": () => marcoApp(`<h1>Antes de publicar en internet</h1><p class="sub">La podrá ver cualquiera que tenga el enlace.</p>
+<div class="caja">${["Respondes tú de lo que publicas.","Podemos retirarla si incumple o la denuncian.","Datos de otros: los alojamos por tu encargo.",new URLSearchParams(location.search).has("cierre")?"El servicio cierra el 1 mar: guarda tu copia.":"Es una beta: guarda tu copia."].map((t)=>`<div class="f"><span class="v">${t}</span></div>`).join("")}</div>
+<div class="dos"><a class="enlace" href="#">Condiciones</a><a class="enlace" href="#">Encargo de datos</a><a class="enlace" href="#">Privacidad</a></div>
+<div class="pie"><label class="acepto"><input type="checkbox">Tengo 18 años o más</label><label class="acepto"><input type="checkbox">Acepto las condiciones y el encargo de datos</label><button class="btn pri" disabled>Aceptar y publicar</button><button class="enlace">Ahora no</button></div>`),
+  "app-retirada": () => marcoApp(`<h1><b class="r"></b>Retirada</h1><p class="sub">Nadie puede verla desde el 3 ene.</p>
+<div class="caja">${fila("Motivo","Se hace pasar por otra web o persona")}${fila("Hechos","La página copia la de un banco y pide la clave")}${fila("Base","Condiciones de uso")}${fila("Origen","Una denuncia")}${fila("Alcance","Esta web")}${fila("Referencia",'<span style="font-family:var(--mono)">b7Qm2LxP9aTd</span>')}</div>
+<p class="lim">Se decidió sin medios automáticos. Puedes reclamar hasta el 2 feb escribiendo a denuncias@example.com, o acudir a los tribunales.</p>
+<div class="pie"><a class="btn pri" href="#">Reclamar</a><button class="btn">Descargar mis ficheros</button></div>`),
+};
+
+document.documentElement.dataset.theme = "light";
+if (app[e]) {
+  css('<link rel="stylesheet" href="../../src/bandeja/web/styles.css">');
+  css(`<style>body{display:flex;flex-direction:column;background:var(--panel)}
+.cab{flex:none;height:48px;display:flex;align-items:center;gap:var(--e2);padding:0 var(--e3);border-bottom:1px solid var(--line);font-weight:600}
+.cab i{width:8px;height:8px;border-radius:50%;background:var(--viz-1,#2a78d6)}.cab span{margin-left:auto;color:var(--muted)}
+main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:640px;margin:0 auto;padding:var(--e3) var(--e3) var(--e2);gap:var(--e2)}
+h1{margin:0;font-size:var(--letra-5);font-weight:600;line-height:1.15;display:flex;align-items:center;gap:var(--e2)}
+h1 b{width:10px;height:10px;border-radius:50%;background:var(--urgent);flex:none}.sub{margin:0;color:var(--muted)}
+.caja{flex:none;border:1px solid var(--line);border-radius:var(--radio-tarjeta);overflow:hidden}
+.f{display:flex;align-items:center;gap:var(--e2);min-height:44px;padding:var(--e1) var(--e3);border-top:1px solid var(--line)}.f:first-child{border-top:0}
+.f .k{flex:none;width:76px;color:var(--muted);font-size:var(--letra-1)}.f .v{flex:1;min-width:0}
+.pie{margin-top:auto;display:flex;flex-direction:column;gap:var(--e2)}.pie .btn{justify-content:center;min-height:44px;font-size:var(--letra-2);text-decoration:none}
+.acepto{display:flex;gap:var(--e2);align-items:center;min-height:44px}.acepto input{width:20px;height:20px;margin:0;flex:none}
+.dos{display:flex;justify-content:center;gap:var(--e4)}.enlace{min-height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--accent);font-size:var(--letra-2)}
+.lim{margin:0;font-size:var(--letra-1);color:var(--muted)}
+nav{flex:none;height:56px;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);font-size:var(--letra-1);text-align:center;color:var(--muted);align-items:center}
+nav b{color:var(--accent);font-weight:600}</style>`);
+  document.body.innerHTML = app[e]();
+} else {
+  css('<link rel="stylesheet" href="alojamiento-estilo.css">');
+  document.body.innerHTML = vistas[e]();
+}
+</script>

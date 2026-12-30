@@ -1,0 +1,52 @@
+/* Estilo de las páginas públicas y del panel del alojamiento (SB-686). Son los tokens de DESIGN.md §1.1 y §3.
+   El Worker no puede cargar styles.css (CSP `default-src 'none'`): `paginas.js` mete este CSS en su <style>.
+   Sin fuentes ni imágenes externas: Inter solo si el equipo la tiene (DESIGN.md, «Letra de un HTML aislado»). */
+:root{color-scheme:light dark;--bg:#f7f7f9;--panel:#fff;--line:#e4e5ea;--hover:#f0f0f4;--text:#1c1d21;--muted:#6c7079;--accent:#5e6ad2;--accent-soft:rgba(94,106,210,.12);--on-accent:#fff;--urgent:#e0612f;--peligro:#b84a1c}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1012;--panel:#16171a;--line:#25272c;--hover:#1d1f23;--text:#e7e8eb;--muted:#8d929b;--accent:#7c86ea;--accent-soft:rgba(124,134,234,.16);--on-accent:#0f1012;--urgent:#f07b4f;--peligro:#f07b4f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--panel);color:var(--text);font:16px/1.5 Inter,system-ui,sans-serif}
+header{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+header svg{width:22px;height:22px;flex:none}
+main{max-width:640px;margin:0 auto;padding:24px 16px 40px}
+h1{margin:0 0 8px;font-size:28px;font-weight:600;line-height:1.15}
+h2{margin:24px 0 8px;font-size:16px;font-weight:600;scroll-margin-top:16px}
+p{margin:0 0 16px}
+a{color:var(--accent)}
+.gris{color:var(--muted)}
+.peq{font-size:12px;color:var(--muted)}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+label{display:block;margin:0 0 16px;font-size:14px;font-weight:600}
+label small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+input,select,textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font:inherit;font-weight:400}
+[aria-invalid="true"]{border-color:var(--peligro)}
+.marca{display:flex;align-items:flex-start;gap:8px;font-weight:400;min-height:44px}
+.marca input{width:20px;height:20px;min-height:0;margin:0;flex:none}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font:500 14px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none}
+.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.peligro{color:var(--peligro);border-color:var(--peligro)}
+.ancho{width:100%}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.aviso{border:1px solid var(--peligro);border-radius:8px;padding:8px 16px;margin-bottom:16px;font-size:14px}
+.error{display:block;color:var(--peligro);font-size:12px;font-weight:400}
+.caja{border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+.ref{display:block;font-size:28px;margin:4px 0;overflow-wrap:anywhere;user-select:all}
+details{margin-bottom:16px}
+summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--accent);font-size:14px}
+summary::before{content:"›"}
+details[open]>summary::before{content:"⌄"}
+footer{display:flex;flex-wrap:wrap;gap:0 16px;border-top:1px solid var(--line);padding-top:8px;margin-top:24px;font-size:12px}
+footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted)}
+.centro{text-align:center;padding-top:64px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px}
+td,th{border-bottom:1px solid var(--line);padding:8px 8px 8px 0;text-align:left;vertical-align:top}
+@media (max-width:560px){
+  thead{display:none}
+  tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}
+  td{display:block;border:0;padding:0}
+  td[data-k]::before{content:attr(data-k) ": ";color:var(--muted)}
+  td:first-child{font-weight:600}
+}
+.etq{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;color:var(--muted)}
+.etq.u{color:var(--peligro);border-color:var(--peligro)}
+.acciones{display:flex;gap:8px;flex-wrap:wrap}
+.acciones>*{flex:1}
