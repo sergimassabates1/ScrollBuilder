@@ -496,6 +496,8 @@ function datosMas(){
   const grupos=rep.grupos.map(g=>({titulo:g.titulo,vistas:g.vistas.map(([k,n])=>fila(k,n))}));
   const proy=scopesArr().map(s=>({id:"empresa:"+s.id,empresa:s.id,clave:ESP.activo?"":"empresa:"+s.id,nombre:s.name||s.id,icono:`<span class="dot" style="background:${col(s.color)}"></span>`,insignia:"",fija:pins.includes("empresa:"+s.id),on:ahora==="empresa:"+s.id}));
   if(proy.length) grupos.push({titulo:"Proyectos",vistas:proy});
+  /* «Volver atrás» no es una vista: solo sale al escribirlo, y abre Ajustes por su bloque. */
+  if(rep.grupos.some(g=>g.vistas.some(([k])=>k===/*id*/"ajustes:modelos"))) grupos.push({titulo:"Ajustes",soloBuscar:true,vistas:[fila(/*id*/"ajustes:versiones","Volver atrás")]});
   grupos.push({titulo:"En la barra",soloBuscar:true,vistas:rep.barra.map(([k,n])=>Object.assign(fila(k,n),{clave:"",insignia:""}))});
   return {esc,q:masQ,grupos,directo:ESP.activo||esMovil()||!got.config||!rep.sencilla?null:!esSencilla()};
 }
@@ -1310,7 +1312,7 @@ document.addEventListener("click",e=>{
     if(act==="flotano"){cerrarPanel();return;}
     if(act==="flotaentera"){setView(view,{origen:"mas",reemplazar:true});return;}
     if(act==="goscope"){e.preventDefault();const deMas=!!a.closest(".mas-hoja"),de=flota?flotaDe:{v:view,clave:claveVista(),s:curScope,e:empTab};curScope=id;lsSet("sl2-scope",id);closeSheet();setView("empresa",deMas?{origen:"mas",reemplazar:masAbierta,flota:true,de}:undefined);return;}
-    if(act==="ajsec"){SBN.irAAjustes(id,{origen:"mas",reemplazar:masAbierta,flota:true});return;}
+    if(act==="ajsec"){if(id===/*id*/"versiones"&&view==="empresa"&&window.SBPP)SBPP.elegir(curScope);SBN.irAAjustes(id,{origen:"mas",reemplazar:masAbierta,flota:true});return;}
     if(act==="emptab"){empTab=id;lsSet("sl2-emptab",id);render();const c=$("#content");if(c)c.scrollTop=0;navPush();return;}
     if(act==="fscope"){fScope=id;render();return;}
     if(act==="fowner"){fOwner=id;render();return;}

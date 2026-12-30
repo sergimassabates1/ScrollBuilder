@@ -85,8 +85,8 @@ def fuera(ruta: str) -> bool:
 
 def aviso() -> str:
     return i18n.t(
-        "Vuelven los ficheros del proyecto. La base de datos de una app, las claves y las "
-        "dependencias no vuelven."
+        "Vuelven tus archivos. La base de datos de tu app no vuelve, ni las claves ni lo que se "
+        "descarga solo."
     )
 
 
@@ -100,7 +100,12 @@ class Versiones:
     # ------------------------------------------------------------ git
 
     def _git(
-        self, *args: str, entrada: bytes | None = None, env: dict[str, str] | None = None
+        self,
+        *args: str,
+        entrada: bytes | None = None,
+        env: dict[str, str] | None = None,
+        cwd: Path | None = None,
+        vale: tuple[int, ...] = (0,),
     ) -> bytes:
         limpio = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         limpio.update(
@@ -113,18 +118,18 @@ class Versiones:
             GIT_AUTHOR_EMAIL="versiones@localhost",
             GIT_COMMITTER_NAME="Scroll Builder",
             GIT_COMMITTER_EMAIL="versiones@localhost",
-            **(env or {}),
         )
+        limpio.update(env or {})
         ajustes = ("core.hooksPath", "core.excludesFile", "core.attributesFile")
         r = subprocess.run(
             ["git", *(a for k in ajustes for a in ("-c", f"{k}={os.devnull}")), *args],
-            cwd=self.carpeta,
+            cwd=cwd or self.carpeta,
             env=limpio,
             input=entrada,
             capture_output=True,
             timeout=ESPERA_GIT_S,
         )
-        if r.returncode:
+        if r.returncode not in vale:
             raise OSError(f"git {args[0]}: {r.stderr.decode(errors='replace').strip()[:300]}")
         return r.stdout
 
@@ -186,16 +191,26 @@ class Versiones:
                 )
         return dentro
 
-    def _foto(self, tipo: str, forzar: bool, ahora: datetime) -> str | None:
+    def _arbol(self) -> str:
+        """El árbol de la carpeta tal como está, sin guardar ninguna versión."""
         self._crear()
-        quiero = self._ficheros()
+        problema = self.base / "problema"
+        try:
+            quiero = self._ficheros()
+        except SinVersiones as e:
+            problema.write_text(str(e), "utf-8")  # la pantalla lo dice; el turno no se rompe
+            raise
+        problema.unlink(missing_ok=True)
         indice = os.fsdecode(self._git("ls-files", "-z")).split("\0")
         sobran = [r for r in indice if r and r not in set(quiero)]
         for orden, rutas in (("--force-remove", sobran), ("--add --remove", quiero)):
             if rutas:
                 entrada = b"".join(os.fsencode(r) + b"\0" for r in rutas)
                 self._git("update-index", *orden.split(), "-z", "--stdin", entrada=entrada)
-        arbol = self._git("write-tree").decode().strip()
+        return self._git("write-tree").decode().strip()
+
+    def _foto(self, tipo: str, forzar: bool, ahora: datetime) -> str | None:
+        arbol = self._arbol()
         punta = self._punta()
         if (
             punta
@@ -248,9 +263,67 @@ class Versiones:
         medianoche = hoy.replace(hour=0, minute=0, second=0, microsecond=0)
         return self._buscar(f"--until=@{int(medianoche.timestamp()) - 1}")
 
-    def de_antes_de_volver(self) -> str | None:
-        """Lo que había justo antes de la última vez que se volvió atrás."""
-        return self._buscar(f"--grep=^{ANTES_DE_VOLVER}$")
+    def ficha(self, ident: str) -> dict[str, str]:
+        """`{id, fecha}` de una versión, esté o no entre las que enseña `lista`."""
+        fecha = self._git("log", "--max-count=1", "--format=%cI", ident, "--").decode().strip()
+        return {"id": ident, "fecha": fecha}
+
+    def iguales(self, a: str, b: str) -> bool:
+        """Si dos versiones guardan exactamente los mismos ficheros."""
+        arbol_a, arbol_b = self._git("rev-parse", f"{a}^{{tree}}", f"{b}^{{tree}}").split()
+        return bool(arbol_a == arbol_b)
+
+    def igual_que_ahora(self, *versiones_: str) -> list[bool]:
+        """Para cada versión, si la carpeta está ahora mismo como en ella (aunque se haya
+        tocado a mano y aún no haya foto)."""
+        with self._cerrojo():
+            try:
+                actual = self._arbol()
+            except SinVersiones:
+                return [False] * len(versiones_)
+            return [
+                self._git("rev-parse", f"{v}^{{tree}}").decode().strip() == actual
+                for v in versiones_
+            ]
+
+    def vuelta(self) -> dict[str, Any] | None:
+        """Si lo último fue volver atrás, `{a, deshacer}`: la versión que se ve y la que lo
+        deshace. None si después hubo cambios, o si ya se ha deshecho. `a` es None si la vuelta
+        se cortó a medias (se apagó el equipo, o git no contestó).
+
+        Deshacer lleva a lo que había antes de la **primera** de las vueltas seguidas: volver a
+        ayer y luego al día 26 se deshace volviendo a hoy, no a ayer."""
+        punta = self._punta()
+        if punta is None:
+            return None
+        a = deshacer = ""
+        cortada = False
+        salida = self._git("log", "--format=%H%x09%s", REF, "--").decode()
+        for n, linea in enumerate(salida.splitlines()):
+            ident, tipo = linea.split("\t", 1)
+            if tipo.startswith("vuelta:"):
+                a = a or tipo.removeprefix("vuelta:")
+            elif tipo == ANTES_DE_VOLVER:
+                cortada = cortada or n == 0
+                deshacer = ident
+            else:
+                break
+        if not deshacer:
+            return None
+        if cortada:  # la punta es lo de antes: se compara con la carpeta
+            if self.igual_que_ahora(deshacer)[0]:
+                return None
+            return {"a": None, "deshacer": self.ficha(deshacer)}
+        if self.iguales(deshacer, punta):
+            return None
+        return {"a": self.ficha(a), "deshacer": self.ficha(deshacer)}
+
+    def problema(self) -> str | None:
+        """Por qué no se pudo guardar la última vez; None si se guardó."""
+        try:
+            return (self.base / "problema").read_text("utf-8") or None
+        except OSError:
+            return None
 
     def _resolver(self, a: str, ahora: datetime) -> str:
         if a == "ayer":
@@ -258,8 +331,8 @@ class Versiones:
                 return ident
             raise SinVersiones(i18n.t("Todavía no hay ninguna versión de antes de hoy."))
         if a == "hoy":
-            if ident := self.de_antes_de_volver():
-                return ident
+            if vuelta := self.vuelta():
+                return str(vuelta["deshacer"]["id"])
             raise SinVersiones(i18n.t("No has vuelto atrás: ya estás en la versión de hoy."))
         if len(a) >= 7 and all(c in "0123456789abcdef" for c in a):
             with contextlib.suppress(OSError):
@@ -308,6 +381,30 @@ class Versiones:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(tmp)
 
+    def _ignorados(self, version: str, rutas: list[str]) -> set[str]:
+        """De `rutas`, las que los `.gitignore` de esa versión dejaban fuera: que no estén en
+        ella no significa que no existieran, así que no se borran."""
+        if not rutas:
+            return set()
+        with tempfile.TemporaryDirectory(dir=self.base) as tmp:
+            raiz = Path(tmp)
+            listado = self._git("ls-tree", "-r", "-z", version).split(b"\0")
+            for linea in filter(None, listado):
+                meta, nombre = linea.split(b"\t", 1)
+                modo, _, blob = meta.decode().split()
+                ruta = os.fsdecode(nombre)
+                if modo != "120000" and ruta.rsplit("/", 1)[-1] == ".gitignore":
+                    (raiz / ruta).parent.mkdir(parents=True, exist_ok=True)
+                    (raiz / ruta).write_bytes(self._git("cat-file", "blob", blob))
+            salida = self._git(
+                "check-ignore", "--no-index", "-z", "--stdin",
+                entrada=b"".join(os.fsencode(r) + b"\0" for r in rutas),
+                env={"GIT_WORK_TREE": tmp},
+                cwd=raiz,
+                vale=(0, 1),  # 1: ninguna
+            )  # fmt: skip
+        return {r for r in os.fsdecode(salida).split("\0") if r}
+
     def volver(self, a: str, *, ahora: datetime | None = None) -> dict[str, Any]:
         """Deja la carpeta como en la versión `a` («ayer», «hoy» o un id), tras guardar la de
         ahora. `saltados`: lo que no se ha tocado porque pisaría algo que no está guardado."""
@@ -327,26 +424,39 @@ class Versiones:
             cambios = self._diferencias(actual, destino)
             saltados: list[str] = []
             borrados = cambiados = 0
+            quedan = self._ignorados(destino, [r for _, _, e, r in cambios if e == "D"])
+            # Un fichero que falle (sin permiso, disco lleno) no deja los demás a medias.
             for _, _, estado, ruta in cambios:
-                if estado == "D" and (f := self._hueco(ruta)) is not None:
-                    f.unlink(missing_ok=True)
+                if estado != "D":
+                    continue
+                if ruta in quedan:
+                    saltados.append(ruta)
+                elif (f := self._hueco(ruta)) is not None:
+                    try:
+                        f.unlink(missing_ok=True)
+                    except OSError:
+                        saltados.append(ruta)
+                        continue
                     self._quitar_vacias(f.parent)
                     borrados += 1
             for modo, blob, estado, ruta in cambios:
                 if estado == "D":
                     continue
-                f = self._hueco(ruta)
-                if f is not None and f.is_dir() and not f.is_symlink():
-                    with contextlib.suppress(OSError):
-                        f.rmdir()
-                    if f.exists():
-                        f = None
-                # «A»: hoy no está guardado; si aun así existe, es algo que quedó fuera.
-                if f is None or (estado == "A" and os.path.lexists(f)):
+                try:
+                    f = self._hueco(ruta)
+                    if f is not None and f.is_dir() and not f.is_symlink():
+                        with contextlib.suppress(OSError):
+                            f.rmdir()
+                        if f.exists():
+                            f = None
+                    # «A»: hoy no está guardado; si aun así existe, es algo que quedó fuera.
+                    if f is None or (estado == "A" and os.path.lexists(f)):
+                        saltados.append(ruta)
+                        continue
+                    self._escribir(f, modo, self._git("cat-file", "blob", blob))
+                    cambiados += 1
+                except OSError:
                     saltados.append(ruta)
-                    continue
-                self._escribir(f, modo, self._git("cat-file", "blob", blob))
-                cambiados += 1
             self._foto(f"vuelta:{destino}", True, ahora)
             self._copiar()
             return {

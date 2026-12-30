@@ -513,7 +513,9 @@
   bloques.set("ide", { id: "ide", orden: 20, pintar: () => bloqueIdentidad() });
   bloques.set("git", { id: "git", orden: 40, pintar: () => bloqueGit() });
   bloques.set("quitar", { id: "quitar", orden: 900, guarda: false, pintar: () => bloqueQuitar() });
-  window.SBPP = { bloque: anadirBloque, textos };
+  // Quien llega desde un proyecto («Volver atrás» en «Más») ve ese, no el último que miró aquí.
+  const elegir = (id) => { if (!S.lista || !S.lista.length) S.id = id; else if (S.lista.some((p) => p.id === id)) elegirProyecto(id); };
+  window.SBPP = { bloque: anadirBloque, textos, elegir };
 
   async function pedirMarca() {
     const id = S.id;

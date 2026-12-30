@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«Volver atrás» tiene pantalla.** En «Ajustes › Por proyecto» (o escribiendo «volver» en «Más») vuelves con un toque a como estaba tu proyecto ayer, y lo de hoy queda guardado. Desde ahí ves las versiones anteriores y, si quieres, pones una copia en otra carpeta.
 - **Un chat cortado se sigue reanudando solo con el equipo muy cargado.** Si el turno tardaba en cerrarse más que la espera, el reintento se perdía y quedaba solo el botón.
 - **La cola de publicación instala y comprueba Scroll Builder antes de guardar en `main`**: no lo hacía si la dirección del repositorio estaba escrita con otras mayúsculas. Si hay algo abierto que un reinicio cortaría, no se queda parada: el cambio sale como «en main, sin instalar» hasta que la app instalada lo lleve.
 - **Lo que pides en el chat y no se acaba allí, queda apuntado.** Si algo sigue en marcha, es para después, se queda a medias o espera algo tuyo, Claude lo convierte en tarea y vuelve a tu Feed.

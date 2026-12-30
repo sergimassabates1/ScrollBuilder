@@ -94,3 +94,28 @@
 .pp-sin-marca .btn{min-height:44px}
 .pp-sin-marca .pn-entrar{margin:var(--e2) 0}
 .pp-web{align-self:flex-start;min-height:44px}
+
+/* «Volver atrás» (ajustes-versiones.js): el estado, un botón, el aviso y las filas; lo demás, en su hoja. */
+.pp-vv{display:flex;flex-direction:column;gap:var(--e2);padding-bottom:var(--e3)}
+.pp-vv p,.pp-hoja p{margin:0}
+.pp-vv-estado{font-size:var(--letra-3);font-weight:600}
+.pp-vv-estado:focus{outline:none}
+.pp-vv-btn{min-height:44px;flex:none;justify-content:center;border-radius:var(--radio-control);font-size:var(--letra-2)}
+.pp-vv-caja{flex:none;border:1px solid var(--line);border-radius:var(--radio-tarjeta);overflow:hidden}
+.pp-vv-fila{display:flex;align-items:center;gap:var(--e2);width:100%;min-height:44px;padding:var(--e1) var(--e3);border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--text);font:inherit;font-size:var(--letra-2);text-align:left}
+.pp-vv-fila:first-child{border-top:0}
+button.pp-vv-fila{cursor:pointer}
+button.pp-vv-fila:hover{background:var(--hover)}
+button.pp-vv-fila:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.pp-vv-v{flex:1;min-width:0;overflow-wrap:anywhere}
+.pp-vv-v small{display:block;color:var(--muted);font-size:var(--letra-1)}
+.pp-vv-d{flex:none;color:var(--muted);font-size:var(--letra-1)}
+.pp-vv-d.ir{color:var(--accent)}
+.pp-vv-subir{align-self:flex-start;min-height:44px}
+.pp-hoja{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:92dvh;margin:0;padding:0 var(--e3) calc(var(--e3) + env(safe-area-inset-bottom,0px));border:0;border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;background:var(--panel);color:var(--text);box-shadow:var(--shadow);overflow:auto;font-size:var(--letra-2)}
+.pp-hoja::backdrop{background:var(--scrim)}
+.pp-hoja header{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:var(--e2) 0}
+.pp-hoja h2{margin:0;font-size:var(--letra-3);font-weight:600}
+.pp-hoja-x{width:44px;min-height:44px;justify-content:center;border-color:transparent}
+.pp-hoja-d{display:flex;flex-direction:column;gap:var(--e2)}
+@media (min-width:761px){.pp-hoja{inset:0 0 0 auto;width:460px;max-height:none;height:100dvh;border-left:1px solid var(--line);border-radius:0}}

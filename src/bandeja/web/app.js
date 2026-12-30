@@ -2377,12 +2377,14 @@
   function irAAjustes(sitio, como) {
     if (window.SBAJ) SBAJ.ir("modelos");
     if (window.SBT) SBT.setView("ajustes", como);
+    const buscado = () => sitio === "permisos" ? document.getElementById("aj-permisos")
+      : sitio === /*id*/"versiones" ? document.querySelector('.pp [data-bloque="versiones"]') : window.SBAJ && SBAJ.nodo;
     let suyo = false;
     for (const ev of ["pointerdown", "wheel", "keydown"]) window.addEventListener(ev, () => { suyo = true; }, { once: true, capture: true, passive: true });
     const hasta = Date.now() + 4000;
     const colocar = () => {
       if (suyo || Date.now() > hasta) return;
-      const n = sitio === "permisos" ? document.getElementById("aj-permisos") : window.SBAJ && SBAJ.nodo;
+      const n = buscado();
       if (n && n.getClientRects().length) n.scrollIntoView({ block: "start" });
       setTimeout(colocar, 100);
     };
@@ -6305,7 +6307,7 @@
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
     hayEnMarcha, // () -> bool: una tarea o una conversación en marcha
-    irAAjustes, // ("modelos" | "permisos", opciones de setView)
+    irAAjustes, // ("modelos" | "permisos" | "versiones", opciones de setView)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
     asignadoDe: (id) => (S.scopes.find((s) => s.id === id) || {}).asignado || 0, // tablero.js: el orden de los proyectos
     esProyecto: (id) => S.scopes.some((s) => s.id === id),

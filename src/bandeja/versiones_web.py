@@ -1,6 +1,8 @@
 """Rutas de las versiones de un proyecto y la orden `bandeja versiones`.
 
-- `GET /api/proyectos/<id>/versiones`: la lista, a dónde llevan «ayer» y «hoy», la copia y el aviso.
+- `GET /api/proyectos/<id>/versiones`: la lista, la de ayer (`ayer_igual`: no cambió nada desde
+  entonces), `vuelta` (si se está viendo una anterior y cómo deshacerlo), `problema`, `web` (hay
+  una web publicada), la copia y el aviso. La pantalla es `web/ajustes-versiones.js`.
 - `POST /api/proyectos/<id>/versiones/volver`: `{a: "ayer" | "hoy" | <id>}`.
 - `PUT /api/proyectos/<id>/versiones/copia`: `{carpeta, confirmado: true}` o `{carpeta: null}`.
 
@@ -21,7 +23,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import i18n, versiones
+from bandeja import i18n, publicar, versiones
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp, Nucleo
 
@@ -39,10 +41,21 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         return v
 
     def estado(v: versiones.Versiones) -> dict[str, Any]:
+        publicada = nucleo.store.get(publicar.COLECCION, v.scope)
+        lista, ayer = v.lista(), v.ayer()
+        ayer_igual, ultima_igual = (
+            v.igual_que_ahora(ayer or lista[0]["id"], lista[0]["id"]) if lista else (False, True)
+        )
         return {
-            "versiones": v.lista(),
-            "ayer": v.ayer(),
-            "hoy": v.de_antes_de_volver(),
+            "versiones": lista,
+            "ayer": v.ficha(ayer) if ayer else None,
+            "ayer_igual": ayer is not None and ayer_igual,
+            # Tocado a mano desde la última versión: la primera de la lista no es «Ahora».
+            "cambiado": not ultima_igual,
+            "vuelta": v.vuelta(),
+            "problema": v.problema(),
+            # La pantalla avisa de que volver aquí no cambia la web publicada.
+            "web": bool(publicada and publicada["data"].get("actual")),
             "copia": v.copia(),
             "aviso": versiones.aviso(),
         }

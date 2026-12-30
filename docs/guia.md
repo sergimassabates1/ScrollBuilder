@@ -316,7 +316,7 @@ Claude Code guarda su historial de sesiones donde siempre.
 
 ### Versiones de tus proyectos
 
-Antes y después de cada turno que cambia algo, la app guarda una versión del proyecto en sus datos (`versiones/<proyecto>`), fuera de la carpeta del proyecto: si usa git, no toca sus ramas, índice ni registro, y no sube nada. Para volver, pídeselo a Claude o usa `bandeja versiones volver ayer` (`hoy` lo deshace; `lista` las enseña).
+Antes y después de cada turno que cambia algo, la app guarda una versión del proyecto en sus datos (`versiones/<proyecto>`), fuera de la carpeta del proyecto: si usa git, no toca sus ramas, índice ni registro, y no sube nada. Para volver, abre «Ajustes › Por proyecto › Volver atrás», pídeselo a Claude o usa `bandeja versiones volver ayer` (`hoy` lo deshace; `lista` las enseña).
 
 Quedan fuera lo que el proyecto ignora, los ficheros de claves por su nombre (`.env`, `*.pem`…), las dependencias, las bases de datos y lo que pese más de 10 MB. Una clave escrita dentro del código sí se guarda. La copia en otra carpeta está apagada: solo se enciende con tu sí desde la web.
 

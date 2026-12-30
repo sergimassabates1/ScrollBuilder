@@ -203,3 +203,102 @@ def test_sin_git_se_reconoce_tambien_con_git_en_espanol(
     monkeypatch.setenv("LANGUAGE", "es")
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(carpeta.parent))
     assert versiones.sin_remoto(carpeta) == "sin-git"
+
+
+def test_volver_a_hoy_dos_veces_no_lleva_a_ayer(v: versiones.Versiones, carpeta: Path) -> None:
+    _, de_hoy = _dos_cambios(v, carpeta)
+    assert v.vuelta() is None
+    v.volver("ayer", ahora=AHORA)
+    v.volver("hoy", ahora=AHORA)
+    assert v.vuelta() is None
+    with pytest.raises(versiones.SinVersiones):
+        v.volver("hoy", ahora=AHORA)
+    assert _huellas(carpeta) == de_hoy
+
+
+def test_deshacer_varias_vueltas_lleva_a_lo_de_antes_de_la_primera(
+    v: versiones.Versiones, carpeta: Path
+) -> None:
+    _poner(carpeta, {"a": "26"})
+    vieja = v.foto(ahora=AHORA - timedelta(days=4))
+    _poner(carpeta, {"a": "ayer"})
+    v.foto(ahora=AYER)
+    _poner(carpeta, {"a": "hoy"})
+    v.foto(ahora=AHORA)
+    v.volver("ayer", ahora=AHORA)
+    v.volver(vieja or "", ahora=AHORA)
+    vuelta = v.vuelta()
+    assert vuelta and vuelta["a"]["id"] == vieja
+    v.volver(vuelta["deshacer"]["id"], ahora=AHORA)
+    assert (carpeta / "a").read_text() == "hoy" and v.vuelta() is None
+    v.volver("ayer", ahora=AHORA)
+    _poner(carpeta, {"a": "nuevo"})  # después de volver se sigue trabajando
+    v.foto(ahora=AHORA)
+    assert v.vuelta() is None
+
+
+def test_la_de_ayer_igual_que_ahora_y_el_proyecto_demasiado_grande(
+    v: versiones.Versiones, carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _poner(carpeta, {"a": "1"})
+    v.foto(ahora=AYER)
+    ayer, ultima = v.ayer(AHORA), v.lista()[0]["id"]
+    assert ayer and v.iguales(ayer, ultima) and v.problema() is None
+    monkeypatch.setattr(versiones, "TOPE_FICHEROS", 0)
+    with pytest.raises(versiones.SinVersiones):
+        v.foto()
+    assert v.problema() and v.lista()[0]["id"] == ultima
+    monkeypatch.setattr(versiones, "TOPE_FICHEROS", 10)
+    v.foto()
+    assert v.problema() is None
+
+
+def test_deshacer_no_borra_lo_que_la_version_de_hoy_ignoraba(
+    v: versiones.Versiones, carpeta: Path
+) -> None:
+    _poner(carpeta, {"a": "ayer"})
+    v.foto(ahora=AYER)
+    _poner(carpeta, {"a": "hoy", ".gitignore": "subidas/\n", "subidas/foto.jpg": "foto"})
+    v.foto(ahora=AHORA)
+    v.volver("ayer", ahora=AHORA)  # sin el .gitignore de hoy, `subidas/` entra en la foto
+    hecho = v.volver("hoy", ahora=AHORA)
+    assert (carpeta / "subidas/foto.jpg").read_text() == "foto"
+    assert hecho["saltados"] == ["subidas/foto.jpg"] and (carpeta / "a").read_text() == "hoy"
+
+
+def test_un_fichero_que_no_se_puede_escribir_no_deja_sin_deshacer(
+    v: versiones.Versiones, carpeta: Path
+) -> None:
+    _poner(carpeta, {"a": "ayer", "cerrada/b": "ayer"})
+    v.foto(ahora=AYER)
+    _poner(carpeta, {"a": "hoy", "cerrada/b": "hoy"})
+    (carpeta / "cerrada").chmod(0o500)
+    try:
+        hecho = v.volver("ayer", ahora=AHORA)
+        assert hecho["saltados"] == ["cerrada/b"] and (carpeta / "a").read_text() == "ayer"
+        v.volver("hoy", ahora=AHORA)
+    finally:
+        (carpeta / "cerrada").chmod(0o700)
+    assert (carpeta / "a").read_text() == "hoy"
+
+
+def test_una_vuelta_cortada_a_medias_se_puede_deshacer(
+    v: versiones.Versiones, carpeta: Path
+) -> None:
+    _poner(carpeta, {"a": "hoy"})
+    v.foto(ahora=AHORA)
+    antes = v.foto(versiones.ANTES_DE_VOLVER, forzar=True, ahora=AHORA)
+    assert v.vuelta() is None  # no llegó a tocar nada
+    _poner(carpeta, {"a": "a medias"})
+    vuelta = v.vuelta()
+    assert vuelta and vuelta["a"] is None and vuelta["deshacer"]["id"] == antes
+
+
+def test_lo_tocado_a_mano_no_cuenta_como_igual_que_ayer(
+    v: versiones.Versiones, carpeta: Path
+) -> None:
+    _poner(carpeta, {"a": "1"})
+    ident = v.foto(ahora=AYER)
+    assert ident and v.igual_que_ahora(ident) == [True]
+    _poner(carpeta, {"a": "2"})
+    assert v.igual_que_ahora(ident) == [False] and len(v.lista()) == 1
