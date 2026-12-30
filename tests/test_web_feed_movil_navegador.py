@@ -30,7 +30,7 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
             "texto": "Cambia lo que paga cada cliente y no se puede deshacer sin avisarles.",
         },
         "desbloquea": "La página de precios",
-        # largo a propósito: la lámina no cabe entera y hay algo que desplegar
+        # largo a propósito: hay algo que desplegar
         "si_no": "Se queda como está, con el precio de siempre y sin avisar a nadie. " * 4,
     }
     tres = [
@@ -62,7 +62,11 @@ def test_con_el_feed_a_medias_se_contesta_en_la_bandeja(res: dict[str, Any], pie
 
 
 def test_el_menu_del_feed_solo_se_ve_con_algo_dentro(res: dict[str, Any]) -> None:
-    movil = {k: v for k, v in res["menu_390"].items() if k not in ("cabe", "seSalen", "verMas")}
+    movil = {
+        k: v
+        for k, v in res["menu_390"].items()
+        if k not in ("cabe", "seSalen", "verMas", "desplegar")
+    }
     assert movil == {"errores": [], "vacio": False, "conPospuesta": True}
     assert res["menu_1280"]["errores"] == []
 
@@ -80,6 +84,9 @@ def test_en_una_pantalla_baja_ningun_post_plegado_se_sale(res: dict[str, Any], a
 
 
 @pytest.mark.parametrize("ancho", [390, 1280])
-def test_ver_mas_va_dentro_de_la_lamina_que_despliega(res: dict[str, Any], ancho: int) -> None:
+def test_ver_mas_va_al_final_del_texto_y_el_detalle_no_ocupa(
+    res: dict[str, Any], ancho: int
+) -> None:
     ver_mas = res[f"menu_{ancho}"]["verMas"]
-    assert ver_mas and set(ver_mas) == {True}
+    assert ver_mas and set(ver_mas) == {True}, ver_mas
+    assert res[f"menu_{ancho}"]["desplegar"] == [True, True, "Ver menos", 0, "Ver más"]
