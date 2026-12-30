@@ -46,7 +46,7 @@ const PRI={1:"Urgente",2:"Alta",3:"Media",4:"Baja"};
 /* En la barra lateral solo van Mazo, Chat, En directo, lo que la persona fije y «Más» (el buscador de vistas, nav-movil.js).
    La vista abierta a pantalla completa se ve siempre en ella, aunque no esté fijada. Las vistas de extensión (BandejaExt.vista) se añaden en syncViews(): las que nadie
    registra no salen. */
-const VIEWS_BASE=[["bandeja","Bandeja"],["chat","Chat"],["ajustes","Ajustes"],["silla","Mi silla"],["directo","En directo"],["empresas","Por empresa"],["roles","Por responsable"],["todas","Todas"]];
+const VIEWS_BASE=[["bandeja","Bandeja"],["chat","Chat"],["ajustes","Ajustes"],["silla","Mi silla"],["directo","En directo"],["empresas","Por empresa"],["roles","Por responsable"],["todas","Tareas"]];
 const MAS_BASE=["empresas","roles","todas"];
 /* Estas vistas siguen existiendo (y sus ids quedan reservados), pero no salen en el menú. */
 const VIEWS_OCULTAS=new Set(["silla","empresas","roles"]);
@@ -492,7 +492,7 @@ function datoInsignia(k){return EXT_IDS.has(k)&&SBN.insigniaVista?SBN.insigniaVi
 /* «Más» vive fuera de #root: repintar el tablero no lo cierra ni le quita el scroll, el foco ni lo escrito (solo se rehace la lista). */
 function datosMas(){
   const nbMas=SBN.pendientes(), rep=sitiosVistas(), pins=fijadas(rep), ahora=claveVista();
-  const fila=(k,n)=>({id:k,nombre:n,icono:iconoMas(k),clave:k==="ajustes"||k==="bandeja"||ESP.activo?"":k,fija:pins.includes(k),on:ahora===k,insignia:k==="bandeja"?(nbMas?`<span class="mf-cnt" title="Tarjetas pendientes en la Bandeja">${nbMas}</span>`:""):k==="todas"||k==="ajustes"?"":insigniaNav(k,"mf-cnt")});
+  const fila=(k,n)=>k.startsWith("ajustes:")?{id:k,nombre:n,icono:iconoMas(k),clave:"",seccion:k.slice(8),insignia:""}:({id:k,nombre:n,icono:iconoMas(k),clave:k==="ajustes"||k==="bandeja"||ESP.activo?"":k,fija:pins.includes(k),on:ahora===k,insignia:k==="bandeja"?(nbMas?`<span class="mf-cnt" title="Tarjetas pendientes en la Bandeja">${nbMas}</span>`:""):k==="todas"||k==="ajustes"?"":insigniaNav(k,"mf-cnt")});
   const grupos=rep.grupos.map(g=>({titulo:g.titulo,vistas:g.vistas.map(([k,n])=>fila(k,n))}));
   const proy=scopesArr().map(s=>({id:"empresa:"+s.id,empresa:s.id,clave:ESP.activo?"":"empresa:"+s.id,nombre:s.name||s.id,icono:`<span class="dot" style="background:${col(s.color)}"></span>`,insignia:"",fija:pins.includes("empresa:"+s.id),on:ahora==="empresa:"+s.id}));
   if(proy.length) grupos.push({titulo:"Proyectos",vistas:proy});
@@ -548,7 +548,7 @@ function rowHtml(t,opts){
   const late=lateOf(t);
   const s=scope(t.scope); const isF=isFocus(t.scope);
   const a=areaOf(t);
-  const ar=opts.area?SBAreas.nombreArea(SBAreas.areaDe(t)):""; /* «Todas»: «Área · tipo» bajo el título */
+  const ar=opts.area?SBAreas.nombreArea(SBAreas.areaDe(t)):""; /* «Tareas»: «Área · tipo» bajo el título */
   const sub=opts.area?[ar,KIND_ES[t.kind]].filter(Boolean).join(" · "):"";
   const o=!isMine(t)&&!(ar&&ownerName(t.owner,true)===ar)?`<span class="tag role">${esc(ownerName(t.owner,true))}</span>`:"";
   const og=!opts.noGoal&&t.goal?goalOf(t.goal):null;
@@ -973,7 +973,7 @@ function viewEmpresa(){
   return `<div class="scopes"><section class="scard ${isFocus(s.id)?"isfocus":""}" style="--sc:${col(s.color)}">${scopeHead(s,true)}${scopeBody(s)}</section></div>`;
 }
 
-/* ---------- Todas ---------- */
+/* ---------- Tareas (todas) ---------- */
 function filtersHtml(){
   const sc=[["all","Todos"]].concat(scopesArr().map(s=>[s.id,s.name])).map(([k,n])=>`<button class="chip ${fScope===k?"on":""}" data-act="fscope" data-id="${esc(k)}" type="button">${k!=="all"?`<span class="dot" style="background:${col(scope(k).color)}"></span>`:""}${esc(n)}</button>`).join("");
   const ow=[["all","Cualquiera"],["yo","Mías"]].concat(rolesArr().map(r=>[r.id,ownerName(r.id)])).map(([k,n])=>`<button class="chip ${fOwner===k?"on":""}" data-act="fowner" data-id="${esc(k)}" type="button">${esc(n)}</button>`).join("");
@@ -1307,6 +1307,7 @@ document.addEventListener("click",e=>{
     if(act==="flotano"){cerrarPanel();return;}
     if(act==="flotaentera"){setView(view,{origen:"mas",reemplazar:true});return;}
     if(act==="goscope"){e.preventDefault();const deMas=!!a.closest(".mas-hoja"),de=flota?flotaDe:{v:view,clave:claveVista(),s:curScope,e:empTab};curScope=id;lsSet("sl2-scope",id);closeSheet();setView("empresa",deMas?{origen:"mas",reemplazar:masAbierta,flota:true,de}:undefined);return;}
+    if(act==="ajsec"){SBN.irAAjustes(id,{origen:"mas",reemplazar:masAbierta,flota:true});return;}
     if(act==="emptab"){empTab=id;lsSet("sl2-emptab",id);render();const c=$("#content");if(c)c.scrollTop=0;navPush();return;}
     if(act==="fscope"){fScope=id;render();return;}
     if(act==="fowner"){fOwner=id;render();return;}
