@@ -6,6 +6,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Si sigues `main`, lo fusionado con las pruebas del equipo también llega:** la actualización sola acepta la nota de fusión del dueño del repositorio cuando lo probado es exactamente lo que entró.
+- **Las tareas que nombra el Feed se abren.** El código de una tarea en una publicación (título, texto o detalle) se toca y abre su ficha, como en el chat.
+
 - **Los textos de varias líneas para copiar ya no se montan unos sobre otros.** En las tareas que te esperan, un encargo largo se lee dentro de su recuadro, que crece hasta seis líneas y se desliza.
 - **Lo mismo ya no se pregunta dos veces en el Feed.** Un trabajo terminado sale en una sola publicación: su imagen ya no aparece además suelta, y si ya la habías valorado no vuelve como «Resultado». Si algo se vuelve a enseñar con el mismo título en su conversación, sube arriba y la versión de antes se quita.
 - **Lo que te espera llega de una en una y ya preparado.** Cada tarea tuya es su propia publicación, cinco a la vez como mucho; al resolver una entra la siguiente. Claude la lee antes: si hay que escribir a alguien, el correo está redactado (con su destinatario, si la tarea lo dice) y lo envías desde ahí; si hay que decidir, tienes las opciones; si hay que hacer algo, los pasos, con un icono para copiar cada dato. Si puede hacerla Claude, lo dice. En todas puedes comentar, dejarla para mañana o decir que no la harás. Gasta un poco de tu suscripción: una lectura corta por tarea.

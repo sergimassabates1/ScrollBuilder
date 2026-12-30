@@ -521,7 +521,7 @@
 
     // «Acción en tu PC»: se distingue de una pregunta por el icono del ordenador y por sus pasos (pasos.js).
     const pastillaPc = (tipo) => h("span", { class: "cj-pill cj-pill-pc" }, window.SBPASOS.iconoPc(13), tipo.nombre);
-    const ENL = (t) => window.SBPASOS.enlazar(t); // las direcciones se tocan
+    const ENL = (t) => window.SBPASOS.enlazar(t); // las direcciones y las tareas se tocan
     const manualDom = (c) => (c.tipo === "accion" ? window.SBPASOS.dom(c.manual || []) : null);
 
     // Como en una red social: logo, proyecto y hace cuánto. El tipo solo se ve en una «Acción en tu PC» (se hace fuera de aquí) y la
@@ -531,7 +531,7 @@
       const etiqueta = medios.some(esRecorrido) ? "Recorrido" : c.tipo !== "accion" && medios.some((m) => m.clase === "html") ? "HTML" : null;
       return h("header", { class: "cj-post-cab" },
         h("span", { class: "cj-post-av", "aria-hidden": "true" }, marca(c.scope, 32)),
-        h("span", { class: "cj-post-quien" }, h("b", {}, proyecto), h("small", {}, hace)),
+        h("span", { class: "cj-post-quien" }, h("b", {}, proyecto), h("small", {}, ENL(hace))),
         h("span", { class: "cj-post-der" }, nav,
           c.prioridad < 2 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
           c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre),
@@ -575,13 +575,13 @@
       // quién: el logo de la empresa hace de avatar, el proyecto de autor; a la derecha, el «⋯»
       const cab = cabPost(c, tipo, proyecto, hace, null);
       // un permiso se lee entero antes de contestar: su título nunca se recorta
-      const titulo = h("h2", { class: `cj-post-titulo${String(decision).length > P.TITULO_LARGO ? " largo" : ""}${pasos.some((p) => p.permiso) ? " entero" : ""}` }, decision);
+      const titulo = h("h2", { class: `cj-post-titulo${String(decision).length > P.TITULO_LARGO ? " largo" : ""}${pasos.some((p) => p.permiso) ? " entero" : ""}` }, ENL(decision));
       // el texto: recortado a 2 líneas con «Ver más», que despliega el post entero (título, texto, efectos y el detalle: Hicimos / Necesito…)
       const { filas: todas, sueltas } = P.partirDetalle(c);
       const filas = todas.filter((f) => !c.aLaVista || f.k !== c.aLaVista.k); // lo que ya está a la vista no se repite en la lámina
       const hnd = tablaDom(filas);
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
-      const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
+      const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, ENL(f))))) : null;
       const detalle = [hnd, extra, ficha].filter(Boolean);
       const cuerpo = c.texto ? h("div", { class: "cj-post-cuerpo" }, h("p", { class: "cj-post-texto" }, ENL(c.texto))) : null;
       // lo que una carta no deja plegar: se lee antes de contestar
@@ -1144,7 +1144,7 @@
       if (decide) decide.addEventListener("click", () => responder(J, c, { id: "noimporta" }, decide));
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
       // Lo que no hace falta para decidir (códigos, ids, secciones) va plegado.
-      const ficha = (c.ficha || []).length ? h("details", { class: "cj-ficha" }, h("summary", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
+      const ficha = (c.ficha || []).length ? h("details", { class: "cj-ficha" }, h("summary", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, ENL(f))))) : null;
       // Se lee en cinco segundos con título, subtítulo, pregunta y opciones: el detalle (Hicimos / Necesito / Desbloquea, lo suelto y la ficha) va plegado tras «Ver más».
       // Solo en las cartas que redactó el editor: las demás (Rumbo, resultados…) traen su detalle («Si no contestas», «Desbloquea») para decidir y se ven.
       const plegar = c.editor === "publicada";

@@ -75,11 +75,12 @@
   const iconoPc = (px) => icono(px, /*id*/"M2 3h12v8H2zM6 13.5h4");
   const iconoCopiar = () => icono(14, /*id*/"M6 6h7.5v7.5H6zM3.5 10H2.5V2.5H10v1");
 
-  // Las direcciones de un texto, como enlaces que se abren en otra pestaña (las reconoce enlaces.js); lo demás, texto.
-  function enlazar(texto) {
+  // Las direcciones de un texto, como enlaces que se abren en otra pestaña (las reconoce enlaces.js); en lo demás, las
+  // tareas y los PRs se tocan como en el chat. Un comando o un valor para pegar (`literal`) se queda tal cual.
+  function enlazar(texto, literal) {
     const t = String(texto == null ? "" : texto), frag = document.createDocumentFragment();
     for (const c of root.SBL ? root.SBL.partir(t, {}) : [{ tipo: "txt", t }]) {
-      if (c.tipo !== "url" && c.tipo !== "web") { frag.append(c.t); continue; }
+      if (c.tipo !== "url" && c.tipo !== "web") { frag.append(!literal && root.SBL ? root.SBL.nodos(c.t) : c.t); continue; }
       const a = nodo("a", "enlace-web", c.t.replace(/^https?:\/\/(?:www\.)?/, "").replace(/\/$/, ""));
       a.href = c.url; a.title = c.url; a.target = "_blank"; a.rel = "noopener noreferrer";
       frag.append(a);
@@ -122,7 +123,7 @@
       const pega = p.comando || p.valor; // `valor`: lo que se pega en un campo, no en la terminal
       if (pega) {
         const bloque = nodo("div", /\n/.test(pega.trim()) ? "pasos-pc-cmd varias" : "pasos-pc-cmd"); // un encargo de varias líneas no cabe en una
-        const code = nodo("code"); code.append(p.valor && !p.comando ? enlazar(pega) : pega); code.translate = false;
+        const code = nodo("code"); code.append(p.valor && !p.comando ? enlazar(pega, true) : pega); code.translate = false;
         bloque.append(code, boton("pasos-pc-b", "Copiar", `Copiar: ${pega}`, pega));
         dentro.append(bloque);
       }
