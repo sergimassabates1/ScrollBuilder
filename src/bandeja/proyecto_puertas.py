@@ -1,5 +1,6 @@
-"""Lo que hay detrás de las cuatro puertas de un proyecto en «Proyectos»: marca, trabajo, finanzas y
-contenido. Solo lee lo que la app ya guarda; lo que no tiene fuente sale vacío, nunca estimado.
+"""Lo que hay detrás de las puertas de un proyecto en «Proyectos»: objetivos, marca, contenido,
+trabajo, finanzas y aprendizajes. Solo lee lo que la app (y el plugin de marca) ya guarda; lo que no
+tiene fuente sale vacío, nunca estimado.
 
 De finanzas no hay ni ingresos ni gastos por proyecto: solo las tareas del área."""
 
@@ -10,9 +11,20 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
-from bandeja import ajustes_proyecto_web, areas, publicar, reparto
+from bandeja import (
+    ajustes_proyecto_web,
+    aprendizajes,
+    areas,
+    objetivos,
+    objetivos_vista,
+    proyecto_marca_plugin,
+    publicar,
+    reparto,
+)
 from bandeja.extensiones import Nucleo
+from bandeja.objetivos_arbol import Arbol
 from bandeja.objetivos_vista import SIN_AVANZAR, terminada
+from bandeja.plugins import Plugins
 from bandeja.proyecto_nuevo.marca import texto_identidad
 from bandeja.tareas import KIND_RECORDATORIO, lane_vivo
 from bandeja.tareas import estado as estado_tarea
@@ -137,12 +149,85 @@ def _contenido(nucleo: Nucleo, sid: str, tareas: list[dict[str, Any]]) -> dict[s
     }
 
 
+def _objetivos(nucleo: Nucleo, sid: str) -> dict[str, Any]:
+    """El árbol del proyecto con su avance, y los propuestos que esperan un sí."""
+    docs = {d["id"]: d["data"] for d in nucleo.store.list("goals")}
+    tareas = {d["id"]: {"id": d["id"], **d["data"]} for d in nucleo.store.list("tasks")}
+    a = Arbol(docs, tareas, sid)
+    lista = []
+    for f in objetivos.arbol(nucleo.store, sid)["objetivos"]:
+        pr = a.progreso(f["id"])
+        k = pr.kpi if pr.kpi and isinstance(pr.kpi.get("target"), int | float) else None
+        lista.append(
+            {
+                "id": f["id"],
+                "titulo": f["title"],
+                "horizonte": f["horizon"],
+                "logrado": f["status"] == "logrado",
+                "version": f["version"],
+                "padre": f["parent"],
+                "due": docs[f["id"]].get("due"),
+                "hechos": pr.hechas,
+                "total": pr.total,
+                "cifra": {
+                    "valor": k.get("value") or 0,
+                    "meta": k["target"],
+                    "unidad": str(k.get("unit") or ""),
+                }
+                if k
+                else None,
+                "tareas": [
+                    {"id": t["id"], "titulo": t["title"], "hecha": t["status"] == "done"}
+                    for t in f["tareas"]
+                ],
+            }
+        )
+    propuestos = [
+        {
+            "id": c["id"],
+            "titulo": c["title"],
+            "horizonte": c["horizon"],
+            "due": c["due"],
+            "version": c["version"],
+        }
+        for c in objetivos_vista.propuestos(nucleo.store, sid)
+    ]
+    return {"lista": lista, "propuestos": propuestos}
+
+
+def _aprendizajes(nucleo: Nucleo, sid: str) -> list[dict[str, Any]]:
+    """Lo que valen en este proyecto (los suyos y los generales), lo último primero."""
+    out = []
+    for d in reversed(aprendizajes.listar(nucleo.store)):
+        donde = aprendizajes.ambito(d["data"])
+        if donde is None or sid in donde:
+            out.append(
+                {
+                    "id": d["id"],
+                    "version": d["version"],
+                    "texto": str(d["data"].get("texto") or ""),
+                    "activo": d["data"].get("estado") == "activo",
+                    "general": donde is None,
+                }
+            )
+    return out
+
+
 def puertas(nucleo: Nucleo, sid: str, ahora: datetime) -> dict[str, Any]:
     tareas = _de(nucleo, sid)
     gasto = reparto.compartido(nucleo.store, nucleo.cfg).de_proyecto(sid, ahora, espera=0.5)
+    plugin = proyecto_marca_plugin.leer(
+        Plugins(nucleo.cfg.data_dir), sid, nucleo.cfg.scope(sid).name
+    )
     return {
-        "marca": marca(nucleo, sid),
+        "objetivos": _objetivos(nucleo, sid),
+        "marca": {**marca(nucleo, sid), "guia": plugin["guia"], "plugin": plugin["instalado"]},
         "trabajo": {**_trabajo(tareas, ahora), "tokens": gasto},
         "finanzas": _finanzas(tareas),
-        "contenido": _contenido(nucleo, sid, tareas),
+        "contenido": {
+            **_contenido(nucleo, sid, tareas),
+            "calendario": plugin["calendario"],
+            "plugin": plugin["instalado"],
+        },
+        "aprendizajes": _aprendizajes(nucleo, sid),
     }
