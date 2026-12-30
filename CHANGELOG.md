@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Si sigues `main`, lo fusionado con las pruebas del equipo también llega:** la actualización sola acepta la nota de fusión del dueño del repositorio cuando lo probado es exactamente lo que entró.
 - **Lo que te espera llega de una en una y ya preparado.** Cada tarea tuya es su propia publicación, cinco a la vez como mucho; al resolver una entra la siguiente. Claude la lee antes: si hay que escribir a alguien, el correo está redactado (con su destinatario, si la tarea lo dice) y lo envías desde ahí; si hay que decidir, tienes las opciones; si hay que hacer algo, los pasos, con un icono para copiar cada dato. Si puede hacerla Claude, lo dice. En todas puedes comentar, dejarla para mañana o decir que no la harás. Gasta un poco de tu suscripción: una lectura corta por tarea.
 - **«Proyectos», segunda versión.** Objetivos es la primera vista: destino, mes, semana y día con su avance, y ahí mismo se aceptan, se cambian o se ponen. Marca es una guía (logo, color, letra, voz y personaje opcional) y Contenido un calendario con cada publicación; las dos leen también lo que guarda el plugin «Lanza tu Marca» en la marca de ese proyecto. Al final, Aprendizajes. Sin redes sociales.
 - **El Feed dice cuántas decisiones tienes** («Feed · 3 decisiones»; los avisos para leer no cuentan). Sin ninguna y con algo en marcha, «Nada que decidir. Claude sigue». La vista «Todas» ahora se llama «Tareas», y en «Más», bajo «Avanzado», «Modelos» y «Permisos» abren Ajustes por su sitio.
