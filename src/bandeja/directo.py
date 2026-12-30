@@ -19,7 +19,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -372,6 +372,7 @@ def humanas(
     ahora: datetime,
     *,
     toca: Callable[[dict[str, Any], datetime], bool] = recordatorio_llegado,
+    tambien: Collection[str] = (),
 ) -> dict[str, Any]:
     """Lo que espera a la persona (owner «yo» o una pregunta suya abierta), listo para hacerse
     ahora, con cuánto trabajo de IA frena cada cosa y desde cuándo espera. Orden: prioridad (1
@@ -380,9 +381,10 @@ def humanas(
 
     `bloquea` = tareas de IA abiertas, que correrían (no pausadas), que dependen de ella por
     `blockedBy` directa o indirectamente; si la tarea es de la IA y espera su respuesta, cuenta
-    también ella misma. `toca(tarea, ahora)`: si un recordatorio ya la espera.
+    también ella misma. `toca(tarea, ahora)`: si un recordatorio ya la espera. `tambien`: proyectos
+    que cuentan aunque estén fuera del foco (los de las tareas automáticas).
     """
-    en_foco = foco(store)
+    en_foco = foco(store) | set(tambien)
     scopes: dict[str, dict[str, Any]] = {d["id"]: d["data"] for d in store.list("scopes")}
     docs = store.list("tasks")
     tareas = {d["id"]: d["data"] for d in docs}
