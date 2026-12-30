@@ -35,7 +35,7 @@ escribir). Claro y oscuro según el sistema. Sin scripts ni recursos externos: l
   sin logo ni color: la web es de quien la publica.
 
 ## Las dos pantallas de la app (dentro de «Publicar», tabla de `publicar-brief.md`)
-Solo para el destino «alojamiento de Scroll Builder», **que el motor aún no tiene**. Piezas: las de «Publicar», y una
+Solo para el destino «alojamiento de Scroll Builder», **que el motor aún no tiene**. Piezas: las de «Publicar», y
 casillas de 20 px (las de «Lista con casillas»).
 
 - **`app-condiciones`** sale al pulsar «Aprobar y publicar», no antes: la persona ya ha visto qué sale y a dónde (APR-1).
@@ -44,6 +44,7 @@ casillas de 20 px (las de «Lista con casillas»).
   (cambió la versión): vuelve a pedir `GET /v1/condiciones`, se desmarcan y dice «Han cambiado las condiciones». 
 - **Cierre:** con `cierre` (en `GET /v1/instalacion` o en las condiciones), la línea «El servicio cierra el D: guarda tu
   copia» sale en `app-condiciones` **y en todos los estados de «Publicar»** de este destino, también para quien ya aceptó.
+  En `app-condiciones` **sustituye** a la línea «Es una beta» (como quinta línea no cabe a 375×667): `?e=app-condiciones&cierre`.
 - **`app-retirada`** gana a todos los estados de «Publicar» salvo `sinred`. Pinta `retirada` de `GET /v1/sitios/<nombre>`:
 
 | Fila | Campo | Cómo se dice |

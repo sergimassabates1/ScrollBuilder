@@ -54,7 +54,7 @@ const marcoApp = (cuerpo) => `<div class="cab"><i></i>Tienda de ejemplo<span>Pub
 const fila = (k, v) => `<div class="f"><span class="k">${k}</span><span class="v">${v}</span></div>`;
 const app = {
   "app-condiciones": () => marcoApp(`<h1>Antes de publicar en internet</h1><p class="sub">La podrá ver cualquiera que tenga el enlace.</p>
-<div class="caja">${["Respondes tú de lo que publicas.","Podemos retirarla si incumple o la denuncian.","Datos de otros: los alojamos por tu encargo.","Es una beta: guarda tu copia."].map((t)=>`<div class="f"><span class="v">${t}</span></div>`).join("")}</div>
+<div class="caja">${["Respondes tú de lo que publicas.","Podemos retirarla si incumple o la denuncian.","Datos de otros: los alojamos por tu encargo.",new URLSearchParams(location.search).has("cierre")?"El servicio cierra el 1 mar: guarda tu copia.":"Es una beta: guarda tu copia."].map((t)=>`<div class="f"><span class="v">${t}</span></div>`).join("")}</div>
 <div class="dos"><a class="enlace" href="#">Condiciones</a><a class="enlace" href="#">Encargo de datos</a><a class="enlace" href="#">Privacidad</a></div>
 <div class="pie"><label class="acepto"><input type="checkbox">Tengo 18 años o más</label><label class="acepto"><input type="checkbox">Acepto las condiciones y el encargo de datos</label><button class="btn pri" disabled>Aceptar y publicar</button><button class="enlace">Ahora no</button></div>`),
   "app-retirada": () => marcoApp(`<h1><b class="r"></b>Retirada</h1><p class="sub">Nadie puede verla desde el 3 ene.</p>
