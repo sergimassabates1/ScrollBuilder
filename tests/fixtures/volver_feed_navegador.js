@@ -1,6 +1,7 @@
 // Los botones reales del Feed que abren una conversación, lo escrito a medias y recargar (móvil).
 // Uso: node volver_feed_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas.js");
 const base = process.argv[3];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -122,7 +123,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.route("**/api/plugins/x/redes/preparar**", json(409, { error: "reconectar", detail: "Ha caducado." }));
   await publicar();
   out.publicarConectar = await pasaAConectar("Conectar");
-  await p.unroute("**/api/plugins/x/redes/preparar**");
+  await quitar(p, "**/api/plugins/x/redes/preparar**");
   await p.route("**/api/plugins/x/redes/preparar**", json(200, { nombre: "X", usuario: "@ejemplo", texto: "Hola", avisos: [], huella: "h" }));
   await p.route("**/api/plugins/x/redes/publicar**", json(200, { id: "e", estado: "fallido", error: "reconectar", motivo: "Ha caducado." }));
   await publicar();
