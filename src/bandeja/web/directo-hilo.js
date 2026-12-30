@@ -8,7 +8,7 @@
 // La primera mitad es pura (tests/test_directo_hilo_js.py, con Node); la segunda, DOM con textContent.
 (function (root) {
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  // De entrada, solo los dos que más gastan; los demás, tras «Ver más».
+  // De entrada, solo los dos con más asignado (el servidor los da en orden); los demás, tras «Ver los N proyectos».
   const VISIBLES = 2;
 
   // Hasta dónde llegan las líneas: el techo o, si ya se ha pasado, lo usado.
@@ -40,7 +40,13 @@
     return r;
   }
 
-  const API = { enteros, escala, cifra, ancho, limiteDeX, limiteDeTecla, alTope };
+  // `ps` en el orden de `ids`; los que no estaban, al final.
+  function enSuSitio(ps, ids) {
+    const sitio = (p) => { const i = ids.indexOf(p.id); return i < 0 ? ids.length : i; };
+    return [...ps].sort((a, b) => sitio(a) - sitio(b));
+  }
+
+  const API = { enSuSitio, enteros, escala, cifra, ancho, limiteDeX, limiteDeTecla, alTope };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (typeof window === "undefined" || !root.BandejaExt) return;
 
@@ -59,13 +65,53 @@
   const conAsignado = () => S.d.limitable || S.d.proyectos.some((p) => limite(p) !== null || p.conLimite);
   const usado = (v) => [cifra(v), h("small", {}, " %")];
 
+  // Las tareas automáticas (directo-automaticas.js): sin ellas (otro lanzador), el hilo es el de siempre.
+  const auto = () => root.SBN_AUTO || null;
+  const autos = () => (auto() ? auto().proyectos() : []);
+  // Sin dato de uso todavía no hay líneas, pero los interruptores tienen que estar
+  const falla = () => !!(auto() && auto().fallo());
+  const visible = () => hay() || autos().length > 0 || falla();
+  const enPausaDe = (id) => {
+    const pausa = auto() && auto().proyecto(id) ? auto().pausa() : null;
+    if (pausa) return pausa.todo || pausa.scopes.includes(id);
+    return !!(root.SBN_BLOQUEOS && root.SBN_BLOQUEOS.bloqueado(id));
+  };
+  function ayudaDe() {
+    const punto = !hay() || !S.d.limitable ? "" : partes() ? (num(S.d.techo) !== null && S.d.techo < 100 ? /*tr*/`Punto: se reparte el ${cifra(S.d.techo)} %, tu techo.` : "Punto: cuánto le toca.") : "Punto: hasta dónde gasta.";
+    if (!autos().length) return !S.d.limitable ? "Lo que ha usado cada uno esta semana." : partes() ? (num(S.d.techo) !== null && S.d.techo < 100 ? /*tr*/`Arrastra el punto: se reparte el ${cifra(S.d.techo)} %, tu techo.` : "Arrastra el punto: cuánto le toca a cada proyecto.") : "Arrastra el punto: hasta dónde puede gastar cada proyecto.";
+    const encendidos = autos().filter((p) => p.activo);
+    if (!encendidos.length) return "Enciende un proyecto y Claude hará solo sus tareas. Gasta tu suscripción.";
+    // Sin líneas las filas van plegadas: se dice cuáles están encendidos
+    if (!hay()) return encendidos.map((p) => p.nombre).join(", ");
+    return h("span", {}, h("span", {}, "Interruptor: Claude trabaja solo."), punto ? " " : null, punto ? h("span", {}, punto) : null);
+  }
+
   function cabecera() {
+    if (!hay()) {
+      return h("header", { class: "hilo-cab" },
+        h("div", { class: "hilo-tit" }, h("h2", {}, "Tareas automáticas"), S.modo || null,
+          h("button", { class: "dx-conf", type: "button", "data-mas": "1", "aria-expanded": String(S.todos), onclick: () => { S.todos = !S.todos; pintar(); } }, S.todos ? "Cerrar" : "Elegir proyectos")),
+        h("p", {}, ayudaDe()), frase());
+    }
     const titulo = !conAsignado() ? "Uso por proyecto" : partes() ? "Reparto de la suscripción" : "Límite por proyecto";
-    const ayuda = !S.d.limitable ? "Lo que ha usado cada uno esta semana." : partes() ? (num(S.d.techo) !== null && S.d.techo < 100 ? /*tr*/`Arrastra el punto: se reparte el ${cifra(S.d.techo)} %, tu techo.` : "Arrastra el punto: cuánto le toca a cada proyecto.") : "Arrastra el punto: hasta dónde puede gastar cada proyecto.";
     return h("header", { class: "hilo-cab" },
       h("div", { class: "hilo-tit" }, h("h2", {}, titulo), S.modo || null),
-      h("p", {}, ayuda),
+      h("p", {}, ayudaDe()),
+      frase(),
       h("div", { class: "hilo-cols", "aria-hidden": "true" }, h("span", {}, "Usado"), conAsignado() ? h("span", {}, partes() ? "Asignado" : "Límite") : null));
+  }
+
+  const frase = () => (auto() && auto().frase() ? h("p", { class: "hilo-parado" }, auto().frase()) : null);
+  const abrirFila = (id) => { S.abierto = S.abierto === id ? null : id; pintar(); foco(`[data-ver="${CSS.escape(id)}"]`); };
+
+  // Un proyecto sin línea: aún no hay dato de uso, o el reparto de la instalación no lo cuenta
+  function filaSinUso(p) {
+    const abierta = S.abierto === p.id, dentro = `hilo-d-${p.id}`;
+    return h("li", { class: `hilo-f sin-uso${abierta ? " abierta" : ""}`, style: `--c:${color(p.color)}` },
+      h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom" },
+        h("button", { class: "hilo-pro", type: "button", "data-ver": p.id, "aria-expanded": String(abierta), "aria-controls": abierta ? dentro : null, onclick: () => abrirFila(p.id) }, p.nombre),
+        enPausaDe(p.id) ? h("small", {}, "en pausa") : null, auto().interruptor(p.id))),
+      abierta ? h("div", { class: "hilo-d", id: dentro }, auto().mandos(p.id), h("span", {}, auto().listas(p.id))) : null);
   }
 
   function fila(p, max, parte) {
@@ -73,8 +119,8 @@
     const mueve = S.d.limitable && !p.fijo, dentro = `hilo-d-${p.id}`;
     const oculto = lim === null && p.conLimite && !(p.id in S.local);
     const texto = oculto ? "con límite, aún sin %" : dicho(dice);
-    const enPausa = !!(root.SBN_BLOQUEOS && root.SBN_BLOQUEOS.bloqueado(p.id));
-    const abrir = () => { S.abierto = abierta ? null : p.id; pintar(); foco(`[data-ver="${CSS.escape(p.id)}"]`); };
+    const enPausa = enPausaDe(p.id), sw = auto() ? auto().interruptor(p.id) : null;
+    const abrir = () => abrirFila(p.id);
     const n = h("button", { class: "hilo-n", type: "button", "data-ver": p.id, "aria-expanded": String(abierta), "aria-controls": abierta ? dentro : null, "aria-label": `${p.name}: ${cifra(p.pct)} % de la semana, ${texto}`, "aria-description": enPausa ? "en pausa" : null, onclick: abrir }, ...usado(p.pct));
     const punto = !mueve && lim === null ? null : h("span", {
       class: `hilo-punto${libre(lim) ? " libre" : ""}${mueve ? "" : " fijo"}`, style: `left:${ancho(fin, max)}%`,
@@ -85,7 +131,7 @@
       h("i", { class: "hilo-gasto", style: `width:${ancho(p.pct, max)}%` }), punto);
     // El nombre abre lo mismo que el número: con teclado y lector ya está el número.
     return h("li", { class: `hilo-f${abierta ? " abierta" : ""}${!partes() && alTope({ ...p, limite: lim }) ? " tope" : ""}`, style: `--c:${color(p.color)}` },
-      n, h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom", onclick: abrir }, h("span", { "aria-hidden": "true" }, p.name, enPausa ? h("small", {}, " · ", h("span", {}, "en pausa")) : null), botonTareas(p), conAsignado() ? h("b", { "aria-hidden": "true" }, asignado(dice, oculto)) : null), linea), abierta ? detalle(p, lim, dentro) : null, S.tareas === p.id ? lista(p) : null);
+      n, h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom", onclick: abrir }, h("span", { "aria-hidden": "true" }, p.name, enPausa ? h("small", {}, " · ", h("span", {}, "en pausa")) : null), botonTareas(p), conAsignado() ? h("b", { "aria-hidden": "true" }, asignado(dice, oculto)) : null, sw ? h("span", { class: "hilo-sw", onclick: (ev) => ev.stopPropagation() }, sw) : null), linea), abierta ? detalle(p, lim, dentro) : null, S.tareas === p.id ? lista(p) : null);
   }
 
   // Lo que le queda por hacer a un proyecto, en lista: primero lo prioritario (urgente o alta).
@@ -109,41 +155,57 @@
   }
 
   function detalle(p, lim, id) {
-    const mandos = root.SBN_BLOQUEOS, parado = mandos && mandos.bloqueado ? mandos.bloqueado(p.id) : null;
+    // Con las automáticas, «Pausar» va con sus mandos; sin ellas (otro lanzador), el de los bloqueos
+    const suyo = auto() && auto().proyecto(p.id);
+    const mandos = suyo ? null : root.SBN_BLOQUEOS, parado = mandos && mandos.bloqueado ? mandos.bloqueado(p.id) : null;
     // El nombre, lo usado y lo asignado ya están en la fila: aquí, solo lo que no se ve.
     const datos = [...(lim === null && p.conLimite && !(p.id in S.local) ? ["Con límite, aún sin %"] : partes() && !lim ? ["Fuera del reparto"] : !partes() && alTope({ ...p, limite: lim }) ? [/*tr*/`Al tope de su ${cifra(lim)} %`] : []),
+      ...(p.sinCarpeta ? ["Sin carpeta: aún no se lanza nada aquí"] : []),
       p.enMarcha === 1 ? "1 tarea ahora" : /*tr*/`${p.enMarcha || 0} tareas ahora`,
       ...(num(p.dia) === null ? [] : [/*tr*/`${cifra(p.dia)} % en 24 h`])];
     return h("div", { class: "hilo-d", id },
+      suyo ? auto().mandos(p.id) : null,
+      ...(suyo ? [h("span", {}, auto().listas(p.id))] : []),
       ...datos.map((t) => h("span", {}, t)),
       h("span", { class: "hilo-acc" },
+        p.sinCarpeta && root.SBN && root.SBN.sinCarpeta().some((s) => s.id === p.id) ? h("button", { class: "btn sm", type: "button", "data-carpeta": p.id, onclick: () => root.SBN.ponerCarpeta(p.id, () => recargar().then(() => foco(`[data-ver="${CSS.escape(p.id)}"]`))) }, "Ponerle carpeta") : null,
         parado === null ? null : h("button", { class: "btn sm", type: "button", "data-pausar": p.id, onclick: () => mandos.alternar(p.id) }, parado ? "Reanudar" : "Pausar"),
         lim !== null && S.d.quitable && S.d.limitable && !p.fijo ? h("button", { class: "btn sm", type: "button", onclick: () => { S.local[p.id] = null; pintar(); guardar(p.id); } }, "Quitar límite") : null));
   }
 
   function cuerpo() {
-    const max = escala(S.d), ps = S.d.proyectos, corta = !S.todos && ps.length > VISIBLES;
-    const vistos = corta ? ps.slice(0, VISIBLES) : ps;
-    const redondas = partes() ? enteros(ps.map((p) => limite(p) || 0), num(S.d.techo) || 100) : [];
+    const conUso = hay() ? S.d.proyectos : [];
+    const ps = [...conUso, ...autos().filter((a) => !conUso.some((p) => p.id === a.id)).map((a) => ({ ...a, sinUso: true }))];
+    // Sin líneas ni números no hay nada que mirar: las filas salen al pedirlas, y lo de debajo se ve entero
+    const max = hay() ? escala(S.d) : 100, caben = hay() ? VISIBLES : 0, corta = !S.todos && ps.length > caben;
+    const vistos = corta ? ps.slice(0, caben) : ps;
+    const redondas = partes() ? enteros(conUso.map((p) => limite(p) || 0), num(S.d.techo) || 100) : [];
     return h("ul", { class: `hilo-ls${S.abierto && vistos.some((p) => p.id === S.abierto) ? " con-abierta" : ""}` },
-      ...vistos.map((p, i) => fila(p, max, redondas[i])),
-      !corta && num(S.d.resto) >= 1 ? h("li", { class: "hilo-f resto", style: "--c:var(--faint)" }, h("span", { class: "hilo-n" }, ...usado(S.d.resto)),
+      ...vistos.map((p, i) => (p.sinUso ? filaSinUso(p) : fila(p, max, redondas[i]))),
+      !corta && hay() && num(S.d.resto) >= 1 ? h("li", { class: "hilo-f resto", style: "--c:var(--faint)" }, h("span", { class: "hilo-n" }, ...usado(S.d.resto)),
         h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom" }, h("span", {}, "Fuera de tus proyectos")), h("div", { class: "hilo-l" }, h("i", { class: "hilo-gasto", style: `width:${ancho(S.d.resto, max)}%` })))) : null,
-      ps.length > VISIBLES ? h("li", {}, h("button", { class: "hilo-mas", type: "button", "data-mas": "1", "aria-expanded": String(S.todos), onclick: () => { S.todos = !S.todos; pintar(); } }, corta ? "Ver más" : "Ver menos")) : null);
+      hay() && ps.length > VISIBLES ? h("li", {}, h("button", { class: "hilo-mas", type: "button", "data-mas": "1", "aria-expanded": String(S.todos), onclick: () => { S.todos = !S.todos; pintar(); } }, corta ? /*tr*/`Ver los ${ps.length} proyectos` : "Ver menos")) : null);
   }
 
   const foco = (sel) => { const el = S.nodo.querySelector(sel); if (el) el.focus({ preventScroll: true }); };
+  const MARCAS = ["punto", "ver", "mas", "pausar", /*id*/"carpeta", /*id*/"tareas", "t", "estrella", "sw", "prio", "orden"];
+  const marca = (el) => { const k = MARCAS.find((x) => el.dataset[x]); return k ? `[data-${k}="${CSS.escape(el.dataset[k])}"]` : null; };
   function pintar() {
     if (!S.nodo) return;
-    S.nodo.hidden = !hay();
+    S.nodo.hidden = !visible();
     // Con el hilo a la vista, el Automode va plegado junto al título y, en el móvil, la franja no repite la semana.
     document.documentElement.classList.toggle("con-hilo", hay());
-    if (!hay() || S.mano) return;
+    if (!visible() || S.mano) return;
     const a = S.nodo.contains(document.activeElement) ? document.activeElement : null;
-    const vuelve = a && ["punto", "ver", "mas", "pausar", /*id*/"tareas", "t", "estrella"].filter((k) => a.dataset[k]).map((k) => `[data-${k}="${CSS.escape(a.dataset[k])}"]`)[0];
-    S.nodo.replaceChildren(cabecera(), cuerpo());
+    const vuelve = a && marca(a);
+    S.nodo.classList.toggle("cerrado", !hay() && !S.todos && !falla());
+    S.filas.replaceChildren(cabecera(), cuerpo());
     if (vuelve) foco(vuelve);
   }
+
+  // Lo que llega de fuera (una lectura, un guardado): con el desplegable de foco o veto abierto, o un toque a medias, no
+  // se rehace debajo, sino al soltar. Lo que pide la persona se pinta al momento.
+  const pintarDeFuera = () => { if (!S.nodo || !(root.SBN && root.SBN.aplazar && root.SBN.aplazar(S.nodo, pintarDeFuera))) pintar(); };
 
   // --- el límite: arrastrar, teclado y guardar -----------------------------------------------------
   function mover(id, v) {
@@ -202,6 +264,11 @@
     clearTimeout(S.espera[id]);
     S.espera[id] = setTimeout(() => guardar(id), 450);
   }
+  // Con un punto en la mano o enfocado, o un detalle abierto, las filas siguen donde estaban: mover un punto no se las lleva de debajo del dedo.
+  function quietas(d) {
+    const enUso = S.abierto || S.tareas || S.mano || (S.nodo && S.nodo.contains(document.activeElement) && document.activeElement.dataset.punto);
+    return enUso && hay() && Array.isArray(d.proyectos) ? { ...d, proyectos: enSuSitio(d.proyectos, S.d.proyectos.map((p) => p.id)) } : d;
+  }
   // Un solo envío a la vez: dos seguidos podrían acabar en otro orden y dejar guardado el primero.
   async function guardar(id) {
     S.sucios.add(id);
@@ -216,12 +283,12 @@
       S.vez++;
       try {
         const d = await api(`/api/directo/semana/${encodeURIComponent(k)}`, { metodo: "PUT", cuerpo: { limite: v } });
-        if (num(d.u) !== null) S.d = d;
+        if (num(d.u) !== null) S.d = quietas(d);
       } catch (e) { avisoBreve(`No se pudo guardar: ${e && e.message ? e.message : "sin conexión"}`); }
       S.vez++;
       S.enviando = null;
       if (S.local[k] === v && !S.sucios.has(k) && S.mano !== k) delete S.local[k]; // si se movió otra vez, manda lo nuevo
-      pintar();
+      pintarDeFuera(); // la respuesta no se lleva un desplegable abierto ni un toque a medias
     }
     if (root.SBN && root.SBN.refrescarSecciones) root.SBN.refrescarSecciones("directo");
   }
@@ -233,15 +300,15 @@
       const d = await api("/api/directo/semana").catch(() => null);
       S.pide = null;
       if (vez !== S.vez) return recargar(); // se guardó algo mientras: esto ya es viejo
-      if (d && d.calculando) { clearTimeout(S.reloj); S.reloj = setTimeout(recargar, 3000); } else if (d) S.d = d;
-      pintar();
+      if (d && d.calculando) { clearTimeout(S.reloj); S.reloj = setTimeout(recargar, 3000); } else if (d) S.d = quietas(d);
+      pintarDeFuera();
     })());
   }
 
   root.SBN_HILO = {
     // El botón del Automode (directo-bloqueos.js) va en la esquina de la cabecera.
     ponerModo(el) { S.modo = el; pintar(); },
-    pintar,
+    pintar: pintarDeFuera,
   };
   root.BandejaExt.seccion("directo", {
     id: "hilo",
@@ -249,20 +316,23 @@
     montar(donde) {
       if (!donde) return;
       if (!S.nodo) {
-        S.nodo = h("section", { class: "hilo", "aria-label": "La suscripción por proyecto", hidden: true });
+        S.filas = h("div", {});
+        S.nodo = h("section", { class: "hilo", "aria-label": "La suscripción por proyecto", "data-sin-repintar": "", hidden: true }, S.filas);
         S.nodo.addEventListener("pointerdown", alBajar);
         S.nodo.addEventListener("keydown", alTeclado);
         // La vista se rehace entera al repintarse: el foco vuelve a donde estaba, si no se fue a otro sitio.
-        S.nodo.addEventListener("focusin", (ev) => { const k = ["punto", "ver", "mas", "pausar", /*id*/"tareas", "t", "estrella"].find((x) => ev.target.dataset[x]); S.foco = k ? `[data-${k}="${CSS.escape(ev.target.dataset[k])}"]` : null; });
+        S.nodo.addEventListener("focusin", (ev) => { S.foco = marca(ev.target); });
         S.nodo.addEventListener("focusout", () => setTimeout(() => { if (!S.nodo.contains(document.activeElement)) S.foco = null; }, 0));
       }
       const vuelve = S.foco;
       donde.replaceChildren(S.nodo);
+      if (auto()) { if (auto().nodo.parentNode !== S.nodo) S.nodo.append(auto().nodo); auto().montar(); }
       pintar();
       if (vuelve && document.activeElement === document.body) foco(vuelve);
       if (!S.d) recargar();
     },
     ocupado: () => S.mano !== null,
-    refrescar: () => recargar(),
+    refrescar: () => { if (auto()) auto().refrescar(); return recargar(); },
+    cambios: (lista) => { if (auto()) auto().cambios(lista); },
   });
 })(typeof window !== "undefined" ? window : globalThis);

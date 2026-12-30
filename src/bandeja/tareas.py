@@ -70,6 +70,10 @@ def _sin_veto(task: dict[str, Any], t: object) -> str | None:
     return None
 
 
+def _no_consta(task: dict[str, Any], t: object) -> bool:
+    return False
+
+
 @dataclass(frozen=True)
 class Reglas[T: Tablero]:
     """Lo propio de cada instalación. Los dos vetos devuelven el motivo o None y van en puntos
@@ -78,6 +82,9 @@ class Reglas[T: Tablero]:
     veto_antes: Callable[[dict[str, Any], T], str | None] = _sin_veto
     veto_despues: Callable[[dict[str, Any], T], str | None] = _sin_veto
     neutrales: Callable[[str | None], Collection[str]] = neutrales_de_serie
+    # ¿Consta que quien hizo la última anotación ya no está en ella? Entonces solo frena
+    # `TRASPASO_MIN`, no `ACTIVIDAD_HORAS`. De serie no consta: quien lo sabe es cada lanzador.
+    ausente: Callable[[dict[str, Any], T], bool] = _no_consta
     textos: Textos = field(default_factory=Textos)
 
 
@@ -103,6 +110,48 @@ def es_ia(task: Mapping[str, Any]) -> bool:
     """`owner` presente y distinto de "yo" (el usuario): es un rol de IA."""
     owner = task.get("owner")
     return bool(owner) and owner != "yo"
+
+
+def aceptada(task: Mapping[str, Any]) -> bool:
+    """La persona ya aceptó en el Feed la entrega que tiene ahora."""
+    v, d = task.get("veredicto"), task.get("deliverable")
+    if not isinstance(v, Mapping) or not isinstance(d, Mapping):
+        return False
+    return v.get("accion") == "aceptar" and v.get("entrega") == d.get("at")
+
+
+def fusiones(task: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Los PRs fusionados de la tarea si su cambio ya está en la rama principal y no le queda PR
+    abierto ni rama por subir; vacío en otro caso (`git_tareas` rellena `git`)."""
+    git = task.get("git")
+    if not isinstance(git, Mapping) or git.get("fase") not in (
+        "integrado",
+        "desplegado",
+        "fusionado",
+    ):
+        return []
+    prs = [p for p in git.get("prs") or [] if isinstance(p, dict)]
+    if any(p.get("state") == "open" for p in prs):
+        return []
+    return [p for p in prs if p.get("state") == "merged" and p.get("mergeSha")]
+
+
+def por_revisar(task: Mapping[str, Any]) -> bool:
+    """Tiene un cambio ya fusionado que ninguna revisión ha visto y que `bandeja.integradas` puede
+    entregar: no se devuelve a la cola, que se rehacería trabajo hecho. Lo que allí no se entrega
+    (lo de la persona, epics, servicios) tampoco se retiene."""
+    lane, etiquetas = task.get("lane"), task.get("labels")
+    if (
+        not es_ia(dict(task))
+        or (isinstance(lane, Mapping) and lane.get("by") == "yo")
+        or task.get("kind") in ("epic", "plan-epic", KIND_RECORDATORIO)
+        or (isinstance(etiquetas, list) and "servicio" in etiquetas)
+    ):
+        return False
+    marca = task.get("integrada")
+    vistos = marca.get("commits") if isinstance(marca, Mapping) else None
+    vistos = vistos if isinstance(vistos, list) else []
+    return any(p["mergeSha"] not in vistos for p in fusiones(task))
 
 
 def es_recordatorio(task: Mapping[str, Any] | None) -> bool:
@@ -224,12 +273,15 @@ def _ventana(task: Mapping[str, Any], ahora: datetime) -> timedelta | None:
     return timedelta(minutes=TRASPASO_MIN) if _traspaso_explicito(task, ahora) else None
 
 
-def libre_desde(task: Mapping[str, Any], ahora: datetime) -> datetime | None:
-    """Cuándo deja de contar como reciente la última acción de la tarea."""
+def libre_desde(
+    task: Mapping[str, Any], ahora: datetime, ventana: timedelta | None = None
+) -> datetime | None:
+    """Cuándo deja de contar como reciente la última acción de la tarea (`ventana`, si ya se
+    sabe cuánto cuenta)."""
     ultima = _ultima_marca(task)
     if ultima is None:
         return None
-    return ultima + (_ventana(task, ahora) or timedelta(hours=ACTIVIDAD_HORAS))
+    return ultima + (ventana or _ventana(task, ahora) or timedelta(hours=ACTIVIDAD_HORAS))
 
 
 def _actor_ajeno(
@@ -329,7 +381,8 @@ def motivo_no_lista[T: Tablero](
         return "lane vivo"
     if task.get("kind") == "plan-epic" and _hijas(task, t):
         return "plan-epic con hijas"
-    if _actor_ajeno(task, r.neutrales) and _actividad_viva(task, ahora, _ventana(task, ahora)):
+    ventana = timedelta(minutes=TRASPASO_MIN) if r.ausente(task, t) else _ventana(task, ahora)
+    if _actor_ajeno(task, r.neutrales) and _actividad_viva(task, ahora, ventana):
         return "actividad ajena reciente"
     padre = t.tasks.get(str(task.get("epic") or ""))
     if (

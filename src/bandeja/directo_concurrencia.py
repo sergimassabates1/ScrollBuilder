@@ -1,13 +1,14 @@
 """La franja de tareas a la vez de «En directo»: cuántas, con cuánta RAM y hasta qué % de la semana.
 
-- `GET /api/concurrencia`: `{ajustes: {min, media, max, ramMaxGb, techo}, ahora: {enMarcha,
-  ramUsadaGb, ramTotalGb, gpuUsadaGb, gpuTotalGb}, estado, uso: {at, u, resetsAt, porHora}}`; `{}`
-  si no hay tareas automáticas encendidas, y entonces la franja no sale.
-- `PUT /api/concurrencia`: `{min, media, max, ramMaxGb, gpuMaxGb, techo}`, los que cambian (`null`
+- `GET /api/concurrencia`: `{encendidas, ajustes: {min, media, max, tope, ramMaxGb, techo},
+  ahora: {enMarcha, ramUsadaGb, ramTotalGb, gpuUsadaGb, gpuTotalGb}, uso: {at, u, resetsAt,
+  porHora}}`; `{}`
+  si no hay proyectos, y entonces la franja no sale. Con las tareas automáticas apagadas
+  (`encendidas: false`) solo sale al ir a encenderlas: el tope se ve antes de gastar.
+- `PUT /api/concurrencia`: `{min, media, max, ramMaxGb, techo}`, los que cambian (`null`
   lo quita). 400 con el motivo si no vale. Devuelve lo mismo que el GET.
 
-El mínimo y la media vienen sin poner (0). Por debajo de la media, «Repartir el límite en la semana»
-no frena; por debajo del mínimo, la franja dice por qué no hay más en marcha.
+El mínimo y la media vienen sin poner (0).
 
 Una instalación con su propio lanzador los da en `Directo(concurrencia=...)`; si lanza las tareas y
 no los da, no sale.
@@ -31,19 +32,9 @@ VENTANA_RITMO = timedelta(hours=6)  # con cuánto historial se prevé cuándo se
 MIN_RITMO = timedelta(minutes=30)
 
 
-def _estado(nucleo: Nucleo, ahora: datetime, en_marcha: int, minimo: int) -> dict[str, Any]:
-    if en_marcha >= minimo:
-        return {"nivel": "ok"}
-    causa = automaticas.frase_de_parada(automaticas.resumen(nucleo, ahora))
-    return {
-        "nivel": "bajo_minimo",
-        "causaTexto": causa or i18n.t("aún no han arrancado las tareas que faltan"),
-    }
-
-
 def _ver(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
     store = nucleo.store
-    if not automaticas.leer(store).proyectos:
+    if not nucleo.cfg.scopes:
         return {}
     lectura = recursos.leer()
     a_la_vez = automaticas.a_la_vez(store)
@@ -58,10 +49,12 @@ def _ver(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
     techo = automaticas.limite_semanal(store) / 100
     semana = ritmo.calcular(uso.leer(store, ahora), ahora, techo=techo, zona=UTC)
     return {
+        "encendidas": bool(automaticas.leer(store).proyectos),
         "ajustes": {
             "min": minimo,
             "media": media,
             "max": a_la_vez,
+            "tope": concurrencia.TOPE,
             "ramMaxGb": ram_max,
             "techo": techo,
         },
@@ -72,7 +65,6 @@ def _ver(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
             "gpuUsadaGb": lectura.gpu_usada_gb if lectura else None,
             "gpuTotalGb": lectura.gpu_total_gb if lectura else None,
         },
-        "estado": _estado(nucleo, ahora, en_marcha, minimo),
         "uso": {
             "at": iso(ahora),
             "u": semana.u,

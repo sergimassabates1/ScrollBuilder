@@ -3,8 +3,13 @@ la carta «Nuevo objetivo» y «Aún no toca».
 
 - `GET  /api/objetivos` y `POST /api/objetivos/{id}/decidir` (`objetivos_vista.py`).
 - `GET  /api/arbol`: por proyecto, sus objetivos con sus tareas y las abiertas sin objetivo.
-- `POST /api/arbol` `{scope, title, horizon, parent?}`: añade uno.
-- `PATCH /api/arbol/{id}` `{if_version, title?, status?}`: renombra, logrado o abandonado.
+- `POST /api/arbol` `{scope, title, horizon, parent?, due?}`: añade uno.
+- `PATCH /api/arbol/{id}` `{if_version, title?, due?, status?}`: renombra, fecha, logrado o
+  abandonado.
+- `GET  /api/proyectos-estado`: objetivo, pasos y estado de cada proyecto y `hayParados`
+  (`objetivos_vista.py`), para la vista «Proyectos», «Tus proyectos» y la barra.
+- `GET  /api/proyectos-estado/{id}`: marca, trabajo, finanzas y contenido de un proyecto
+  (`proyecto_puertas.py`).
 - `PUT  /api/arbol-tarea/{id}` `{goal}`: cuelga la tarea (`null`: la suelta).
 - `/api/mazo/aun-no`, `/aun-no/deshacer` y `/ya` (`objetivos_momento.py`).
 
@@ -22,6 +27,7 @@ editor de objetivos, sus cartas y sus reglas puede cargarla solo para la vista, 
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -31,7 +37,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import i18n, objetivos, objetivos_foto, objetivos_momento, objetivos_vista
+from bandeja import (
+    bienvenida,
+    i18n,
+    objetivos,
+    objetivos_foto,
+    objetivos_momento,
+    objetivos_vista,
+    proyecto_puertas,
+)
 from bandeja.bandeja import MAZO
 from bandeja.extensiones import Extension, Nucleo, Vista
 from bandeja.store import Store
@@ -44,6 +58,11 @@ NOMBRE = "objetivos"
 ICONO = (
     '<circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.4"/>'
     '<circle cx="7" cy="7" r="2" fill="currentColor"/>'
+)
+ICONO_PROYECTOS = (
+    '<path d="M1.6 4.2a1.4 1.4 0 0 1 1.4-1.4h2.6l1.5 1.6H11a1.4 1.4 0 0 1 1.4 1.4v4.6'
+    'a1.4 1.4 0 0 1-1.4 1.4H3a1.4 1.4 0 0 1-1.4-1.4z" fill="none" stroke="currentColor" '
+    'stroke-width="1.4" stroke-linejoin="round"/>'
 )
 REGLA = (
     "Los objetivos de cada proyecto están en la colección `goals`: míralos con `bandeja objetivos "
@@ -103,6 +122,31 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         quien=str(conf.get("quien") or "la persona"),
         origen=str(conf.get("origen") or objetivos.ORIGEN),
     )
+
+    @protegido(False)
+    async def estado_proyectos(request: Request) -> Response:
+        nombres = {sid: s.name for sid, s in n.cfg.scopes.items()}
+
+        def calcular() -> Response:  # en otro hilo: mientras, el servidor sigue contestando
+            foto = n.store.foto()
+            datos = objetivos_vista.como_van(foto, nombres, ahora(), aparta=aun_no_activo(n.cfg))
+            for p in datos["proyectos"]:
+                p["logo"] = bienvenida.url_logo_aceptado(n.store, n.cfg, p["id"])
+            return JSONResponse({**datos, "editable": propia})
+
+        return await asyncio.to_thread(calcular)
+
+    @protegido(False)
+    async def puertas_de(request: Request) -> Response:
+        sid = request.path_params["id"]
+        n.cfg.scope(sid)  # KeyError → 404
+        return JSONResponse(await asyncio.to_thread(proyecto_puertas.puertas, n, sid, ahora()))
+
+    vista = [
+        *vista,
+        Route("/api/proyectos-estado", estado_proyectos),
+        Route("/api/proyectos-estado/{id}", puertas_de),
+    ]
     if not propia:
         return vista
 
@@ -129,7 +173,14 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         body = await leer_json(request)
         scope = str(body.get("scope") or "")
         n.cfg.scope(scope)  # KeyError → 404
-        objetivos.crear(n.store, scope, body.get("title"), body.get("horizon"), body.get("parent"))
+        objetivos.crear(
+            n.store,
+            scope,
+            body.get("title"),
+            body.get("horizon"),
+            body.get("parent"),
+            body.get("due"),
+        )
         return JSONResponse(_estado())
 
     @protegido(True)
@@ -172,6 +223,15 @@ def extension(cfg: Config) -> Extension:
         rutas=rutas,
         # Cargan al entrar: el selector de la ficha y la carta del Feed se ven sin abrir la vista.
         vistas=(
+            # Carga al entrar: además de su pestaña, pone «Tus proyectos» junto al Feed.
+            Vista(
+                "proyectos",
+                "Proyectos",
+                "proyectos.js",
+                css=("proyectos.css",),
+                icono=ICONO_PROYECTOS,
+                grupo="mas",
+            ),
             Vista(
                 "objetivos",
                 "Objetivos",

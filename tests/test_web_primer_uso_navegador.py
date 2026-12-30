@@ -87,7 +87,8 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     assert sorted(res["candidatos"]) == ["Añadir blog", "Añadir mi-tienda"]
     assert "no existe" in res["error"]
     assert res["cuerpo"]["scope"] == "mi-tienda" and res["elegido"] == ["mi-tienda"]
-    assert res["enNueva"] == ["mi-tienda", "notas"] and res["elegidoTras"] == ["notas"]
+    # El recién añadido, el primero.
+    assert res["enNueva"] == ["notas", "mi-tienda"] and res["elegidoTras"] == ["notas"]
     assert res["borrador"] == "no me borres"
     assert res["guia"] == 0  # con conversaciones y proyectos, ya no sale
     assert res["acceso"] is True
@@ -96,15 +97,23 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     assert sorted(s.name for s in cargar_config(ruta).scopes.values()) == ["mi-tienda", "notas"]
 
 
+@pytest.mark.parametrize("barra", ["clasica", "sencilla"])
 def test_la_guia_cabe_en_el_movil_con_cualquier_paso(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, barra: str
 ) -> None:
     cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
     (casa / "proyectos/web/.git").mkdir(parents=True)  # tres: el máximo que ofrece la guía
     with servidor(
-        tmp_path, store, RunnerFalso(store), registro_de(cfg), cfg=cfg, config_ruta=ruta
+        tmp_path,
+        store,
+        RunnerFalso(store),
+        registro_de(cfg),
+        cfg=cfg,
+        config_ruta=ruta,
+        barra=barra,
     ) as url:
         res = guion("primer_uso_alto.js", url, carpeta_capturas(tmp_path), timeout=120)
+    assert set(res["sencillas"]) == {barra == "sencilla"}
     assert len(res["pasos"]) == 20  # 2 tamaños: 6 pasos, y GitHub con sus otros 4 requisitos
     assert [p for p in res["pasos"] if p["sobra"] > 0] == []
     assert res["errores"] == []

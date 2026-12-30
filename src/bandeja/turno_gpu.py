@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import concurrencia, i18n, recursos
+from bandeja import i18n, recursos
 from bandeja.linea import instante, iso
 from bandeja.store import Store, VersionConflict, Write
 
@@ -185,25 +185,22 @@ def leer_memoria(drm: Path = recursos.DRM) -> tuple[float, float, float] | None:
     return g.usada_gb, g.total_gb, libre
 
 
-def falta_memoria(
-    memoria: tuple[float, float, float], pide_gb: float | None, tope_gb: float | None
-) -> str | None:
+def falta_memoria(memoria: tuple[float, float, float], pide_gb: float | None) -> str | None:
     """Por qué aún no se puede arrancar por memoria; None si cabe."""
-    usada, _, libre = memoria
+    libre = memoria[2]
     pide = pide_gb if pide_gb is not None else MARGEN_GB
-    if tope_gb is not None and (usada >= tope_gb or usada + (pide_gb or 0) > tope_gb):
-        libre = min(libre, max(0.0, tope_gb - usada))
-    elif libre >= pide:
+    if libre >= pide:
         return None
     return i18n.t("Espera memoria: pide {0} GB y quedan {1}").format(f"{pide:g}", f"{libre:.1f}")
 
 
-def no_cabe(total_gb: float, pide_gb: float | None, tope_gb: float | None) -> str | None:
+def no_cabe(total_gb: float, pide_gb: float | None) -> str | None:
     """Una petición que no cabrá nunca: se rechaza en vez de dejarla esperando para siempre."""
-    techo = min(total_gb, tope_gb) if tope_gb is not None else total_gb
-    if pide_gb is None or pide_gb <= techo:
+    if pide_gb is None or pide_gb <= total_gb:
         return None
-    return i18n.t("Pide {0} GB y aquí como mucho caben {1}.").format(f"{pide_gb:g}", f"{techo:.1f}")
+    return i18n.t("Pide {0} GB y aquí como mucho caben {1}.").format(
+        f"{pide_gb:g}", f"{total_gb:.1f}"
+    )
 
 
 # --- el turno de una orden ------------------------------------------------------------------------
@@ -233,9 +230,6 @@ class Turno:
 
     def _mio(self, entrada: Any) -> bool:
         return isinstance(entrada, dict) and all(entrada.get(k) == v for k, v in self.marca.items())
-
-    def _tope(self) -> float | None:
-        return concurrencia.propios(self.store).gpu_max_gb
 
     def intentar(self) -> bool:
         """Un paso: se pone en la cola y, si le toca y cabe, toma el turno. True si ya es suyo."""
@@ -297,7 +291,7 @@ class Turno:
                     "Espera: nvidia-smi no contesta y no se sabe qué memoria queda"
                 )
             else:
-                self.espera = memoria and falta_memoria(memoria, self.pide_gb, self._tope())
+                self.espera = memoria and falta_memoria(memoria, self.pide_gb)
             if not self.espera:
                 entrada = cola.pop(mio)
                 datos["holder"] = {
@@ -428,8 +422,7 @@ def usar(
                 "la memoria ni --gb."
             )
         )
-    tope = concurrencia.propios(store).gpu_max_gb
-    if memoria and (motivo := no_cabe(memoria[1], pide_gb, tope)):
+    if memoria and (motivo := no_cabe(memoria[1], pide_gb)):
         _aviso(motivo)
         return 2
     turno = Turno(store, task, by, " ".join(orden)[:80], pide_gb, leer)
@@ -457,7 +450,7 @@ def usar(
                         )
                     )
             # Si al empezar no se pudo leer, lo que no cabe nunca se ve en cuanto se lea
-            if turno.total and (motivo := no_cabe(turno.total, pide_gb, tope)):
+            if turno.total and (motivo := no_cabe(turno.total, pide_gb)):
                 _aviso(motivo)
                 return 2
             if espera_max_s is not None and time.monotonic() - desde >= espera_max_s:

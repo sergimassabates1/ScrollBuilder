@@ -32,7 +32,7 @@ They come with new installs. If you had it from before, add to `extensiones` in
   first line of what its delivery says, how many things are waiting for your answer and their titles, and the
   goals with their progress and whether they are open or achieved. Tokens and your conversations are not included.
   “Ask in a chat” also sends the whole report to that conversation.
-- **Paused:** with “Pause everything”, the full shutdown or the project paused, the automatic ones wait.
+- **Paused:** with the Automode off (soft or full) or the project paused, the automatic ones wait.
   On resuming, at most one of each kind comes out, the one for the last finished period: never the late ones.
   “Run one now” does work while paused, because you ask for it. The view says how many tokens the last one spent.
 - **Asking:** “Ask in a chat” opens a conversation about that report; Claude receives it with
@@ -47,6 +47,11 @@ counting those of everything hanging from it. At the top you see what is due now
 
 - **Proposed:** a proposed goal is accepted or discarded in the view or in the Feed (“New goal”). “Change” discards the
   proposal and keeps your reason in its history; to get another one, ask Claude for it.
+- **Next goals:** when the active goals of a project average 90% or more (leaving out the destination, and with no
+  month goal under half), or all of them are achieved, the Feed asks what's next with up to three to pick from. A goal
+  with a figure counts by its figure, not by its tasks. The one you pick, or your own in your words, becomes active for
+  a month with its first task; if the project is focused on others, it joins them. It asks at most once every 14 days per project, uses your subscription and is turned
+  off in Settings.
 - **“Not yet due”:** with active goals in the project, you can set aside a card from the Feed because
   something else comes first. Nothing is set aside on its own. It comes back after 14 days, with “See it now” or, if its task has
   a date, 72 hours before it. It does not appear in permissions, in what the question or its task marks as legal, or

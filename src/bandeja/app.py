@@ -41,16 +41,23 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from bandeja import (
+    __version__,
     acceso_web,
+    actualizacion,
+    actualizaciones_web,
     ajustes_proyecto_web,
     asesor_web,
     automaticas_web,
     bandeja,
+    barra,
+    bienvenida,
     bienvenida_web,
     brevedad_web,
     cancelar_web,
     ci_web,
+    circulo,
     codex,
+    comprobar_web,
     dictado_log,
     directo,
     directo_concurrencia,
@@ -62,6 +69,7 @@ from bandeja import (
     git_tareas,
     github_estado,
     hilo,
+    hoja,
     i18n,
     limpieza_web,
     llevar,
@@ -70,6 +78,7 @@ from bandeja import (
     movil,
     opencode,
     opencode_web,
+    orden_proyectos,
     pareto,
     pedir_estrella,
     pedir_permiso,
@@ -82,8 +91,10 @@ from bandeja import (
     suscripciones,
     telemetria_web,
     uso,
+    versiones_web,
     voz_config,
     voz_gpu,
+    voz_prioridad,
     voz_vocabulario,
     voz_ws,
 )
@@ -103,7 +114,7 @@ from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
 from bandeja.llamada import sin_arrancar
-from bandeja.proyecto_nuevo import atender, desde_chat
+from bandeja.proyecto_nuevo import atender, desde_chat, hablado_web, quitar_chat, sin_carpeta
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -117,7 +128,7 @@ from bandeja.voz import (
     Grabaciones,
     TranscriptorLike,
 )
-from bandeja.webpush import Extras, Push
+from bandeja.webpush import Extras, Feed, Push
 
 COOKIE = "bandeja_sesion"  # de serie; cada instalación usa `cfg.cookie`
 COOKIE_CONFIANZA = "bandeja_dispositivo"  # ya se escribió aquí la contraseña (`cuentas.py`)
@@ -408,7 +419,12 @@ class RunnerApp(bandeja.RunnerLike, Protocol):
 Handler = Callable[[Request], Awaitable[Response]]
 
 
-def push_defecto(cfg: Config, data: Path | None = None, extras: Extras | None = None) -> Push:
+def push_defecto(
+    cfg: Config,
+    data: Path | None = None,
+    extras: Extras | None = None,
+    feed: Feed | None = None,
+) -> Push:
     """Las claves del push, en `Config.push_path` y nunca dentro de un repo ni de los
     datos. `sub` (el contacto VAPID) es el primer nombre público de `hosts`."""
     publico = next(
@@ -424,6 +440,8 @@ def push_defecto(cfg: Config, data: Path | None = None, extras: Extras | None = 
             *([cfg.respaldo_repo] if cfg.respaldo_repo else []),
         ],
         extras=extras,
+        feed=feed,
+        ficha_de=Visuales(cfg.visuales, ()).ficha,  # como `/api/bandeja`: lo construido no avisa
     )
 
 
@@ -464,17 +482,34 @@ def crear_app(
 
     def poner_fichas() -> None:
         # Con una extensión sin cargar no se sabe si los proyectos son solo los del tablero.
-        if registro_.omitidas or registro_.ajustes_proyecto().solo_tablero:
-            return
         try:
+            if registro_.omitidas or registro_.ajustes_proyecto().solo_tablero:
+                fichas.desmarcar(store, cfg)
+                return
             fichas.sincronizar(store, cfg)
         except Exception:  # sin fichas se ve peor; sin arrancar no se ve nada
             log.exception("no se pudieron poner las fichas de los proyectos")
 
+    avisados = set(cfg.scopes)
+    altas: dict[str, str] = {}  # cuándo se creó cada proyecto: no cambia, se lee una vez
+
     def al_anadir() -> None:
         poner_fichas()
+        # Las páginas abiertas (otro móvil, otra pestaña) se enteran por `/api/cambios`, aunque el
+        # proyecto no tenga ficha en el tablero.
+        for sid in avisados ^ cfg.scopes.keys():
+            store.avisar("scopes", sid)
+            altas.pop(sid, None)
+        avisados.clear()
+        avisados.update(cfg.scopes)
         getattr(runner, "config_cambiada", lambda: None)()
 
+    barra.sembrar(store)  # antes de `poner_fichas`: mira si la instalación ya se usaba
+    try:
+        cfg.quitados = frozenset(proyectos.quitados_de(config_ruta)) - cfg.scopes.keys()
+    except ValueError:
+        cfg.quitados = None
+        log.exception("no se pudo leer qué proyectos están quitados")
     poner_fichas()
     # Las últimas versiones de la web servidas (huella → huella de cada fichero), para decir a una
     # página abierta qué cambió desde la suya. Se guardan en disco: cada despliegue reinicia el
@@ -616,13 +651,7 @@ def crear_app(
     base_hosts = hosts or hosts_validos(cfg)
     cuentas_ = cuentas or Cuentas(cfg.auth_path.parent, cfg.cuentas_url)
     visuales_ = Visuales(cfg.visuales, ())  # solo se lee: lo guarda el servidor MCP
-
-    def ficha_visual(vid: str) -> dict[str, Any] | None:
-        """La ficha pública de un visual del almacén, o None si ya no está."""
-        try:
-            return Visuales.publico(visuales_.meta(vid))
-        except KeyError:
-            return None
+    ficha_visual = visuales_.ficha
 
     # Un solo login a la vez: así `bloqueada` y `check` no se cuelan en paralelo.
     candado_login = asyncio.Lock()
@@ -753,11 +782,19 @@ def crear_app(
             mirando_github = asyncio.create_task(asyncio.to_thread(github_estado.comprobar))
         return JSONResponse(await asyncio.shield(mirando_github))
 
+    commit = actualizacion.commit_instalado()  # el que se cargó, aunque luego cambie el disco
+
     async def salud(request: Request) -> Response:
-        """Sin login y sin datos: solo dice que es una bandeja y de quién. `/api/yo`
-        sigue igual para los clientes ya instalados."""
+        """Sin login y sin datos: que es una bandeja, de quién, qué versión corre y si un
+        reinicio cortaría algo (para el actualizador). `/api/yo` sigue igual."""
         return JSONResponse(
-            {"bandeja": True, "instalacion": huella_instalacion(cfg.data_dir)},
+            {
+                "bandeja": True,
+                "instalacion": huella_instalacion(cfg.data_dir),
+                "version": __version__,
+                "commit": commit,
+                "ocupada": actualizacion.ocupada(),
+            },
             headers={"Cache-Control": "no-store"},
         )
 
@@ -773,8 +810,9 @@ def crear_app(
         return JSONResponse(await asyncio.to_thread(_scopes))
 
     def _scopes() -> list[dict[str, Any]]:
-        out = []
+        out: list[dict[str, Any]] = []
         foto = store.foto()  # la misma lectura para todos los proyectos
+        color = circulo.colores(cfg.scopes, {d["id"]: d["data"] for d in foto.list("scopes")})
         for sid, s in cfg.scopes.items():
             items = bandeja.items(foto, sid, _ahora(), ficha_visual, registro_)
             pendientes = (
@@ -793,8 +831,32 @@ def crear_app(
                 modelo = lista[0]
             else:
                 modelo = modelos.modelo_de_tipo(store, "conversacion", sid)
-            out.append({"id": sid, "name": s.name, "pendientes": pendientes, "modelo": modelo})
-        return out
+            out.append(
+                {
+                    "id": sid,
+                    "name": s.name,
+                    "color": color[sid],
+                    "pendientes": pendientes,
+                    "modelo": modelo,
+                }
+            )
+        # El logo con el que nació, si lo tiene: el mismo en el Feed y en «Proyectos».
+        for fila in out:
+            if logo := bienvenida.url_logo_aceptado(foto, cfg, fila["id"]):
+                fila["logo"] = logo
+        # Los que solo están en el tablero también son proyectos: la web les pide la carpeta al
+        # elegirlos.
+        for sid, nombre in sin_carpeta(store, cfg).items():
+            suyo = {"pendientes": 0, "modelo": "", "sinCarpeta": True}
+            out.append({"id": sid, "name": nombre, "color": color.get(sid), **suyo})
+        for fila in out:
+            if fila["id"] not in altas:
+                altas[fila["id"]] = store.alta_de("scopes", fila["id"])
+            fila["creado"] = altas[fila["id"]]
+        partes = orden_proyectos.asignado(store, cfg, registro_)
+        for fila in out:
+            fila["asignado"] = round(partes.get(fila["id"], 0.0), 2)
+        return sorted(out, key=lambda f: -f["asignado"])
 
     @protegido(escribe=False)
     async def ver_bandeja(request: Request) -> Response:
@@ -875,8 +937,9 @@ def crear_app(
             nota=nota_tarea,
             adjuntos=adjuntos,
         )
-        _mostrar_run(rid)  # contestar es intervenir: la conversación pasa a ser del usuario
-        return JSONResponse({"run": _run(rid)})
+        if rid is not None:
+            _mostrar_run(rid)  # contestar es intervenir: la conversación pasa a ser del usuario
+        return JSONResponse({"run": _run(rid) if rid is not None else None})
 
     @protegido(escribe=True)
     async def lanzar_encargo(request: Request) -> Response:
@@ -945,6 +1008,17 @@ def crear_app(
         ]
         return JSONResponse(docs)
 
+    def con_color(foto: Store, docs: list[Any]) -> list[Any]:
+        """Un proyecto sin color propio sale en el tablero con el mismo que en el resto."""
+        fichas = {d["id"]: d["data"] for d in foto.list("scopes")}
+        color = circulo.colores(cfg.scopes, fichas)
+        return [
+            d
+            if d["data"].get("color") or d["id"] not in color
+            else {**d, "data": {**d["data"], "color": color[d["id"]]}}
+            for d in docs
+        ]
+
     @protegido(escribe=False)
     async def datos(request: Request) -> Response:
         """El tablero entero (solo lectura), o solo `?docs=coll/id,…` para refrescar lo cambiado."""
@@ -955,6 +1029,7 @@ def crear_app(
             def tablero() -> Response:
                 foto = store.foto()
                 body: dict[str, Any] = {c: foto.list(c) for c in COLECCIONES_TABLERO}
+                body["scopes"] = con_color(foto, body["scopes"])
                 body["seq"] = seq
                 return JSONResponse(body)
 
@@ -972,6 +1047,8 @@ def crear_app(
                 borrados.append(ref)
             else:
                 out[coll].append(doc)
+        if out.get("scopes"):
+            out["scopes"] = con_color(store, out["scopes"])
         out["borrados"] = borrados
         out["seq"] = seq
         return JSONResponse(out)
@@ -982,6 +1059,11 @@ def crear_app(
         if doc is None:
             raise KeyError(request.path_params["id"])
         return JSONResponse(doc)
+
+    @protegido(escribe=False)
+    async def pregunta_de_tarea(request: Request) -> Response:
+        tid = request.path_params["id"]
+        return JSONResponse(bandeja.pregunta_de_tarea(store, tid, ficha_visual))
 
     @protegido(escribe=True)
     async def editar_tarea(request: Request) -> Response:
@@ -1102,17 +1184,19 @@ def crear_app(
         csp = {"html": CSP_HTML, "pdf": CSP_PDF}.get(meta["clase"], CSP_VISUAL)
         if meta["tipo"] == "image/svg+xml":
             csp = CSP_SVG
-        return FileResponse(
-            meta["ruta"],
-            media_type=meta["tipo"],
-            headers={
-                "Content-Disposition": f"inline; filename*=UTF-8''{quote(meta['nombre'])}",
-                "Content-Security-Policy": csp,
-                "X-Content-Type-Options": "nosniff",
-                "Cross-Origin-Resource-Policy": "same-origin",
-                "Referrer-Policy": "no-referrer",
-            },
-        )
+        descarga = "descargar" in request.query_params
+        modo = "attachment" if descarga else "inline"
+        cabeceras = {
+            "Content-Disposition": f"{modo}; filename*=UTF-8''{quote(meta['nombre'])}",
+            "Content-Security-Policy": csp,
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Referrer-Policy": "no-referrer",
+        }
+        if meta["clase"] == "html" and not descarga:  # el fichero que se baja va tal cual
+            datos = await asyncio.to_thread(Path(meta["ruta"]).read_bytes)
+            return Response(hoja.con_tema(datos), media_type=meta["tipo"], headers=cabeceras)
+        return FileResponse(meta["ruta"], media_type=meta["tipo"], headers=cabeceras)
 
     @protegido(escribe=False)
     async def enlace_visual(request: Request) -> Response:
@@ -1164,7 +1248,13 @@ def crear_app(
                 vid,
                 str(meta.get("clase") or "imagen"),
             )
-            run = _run(await runner.start(sid, texto))
+            sesion = store.get("sessions", sid)
+            # Ajustar una imagen con su propia carta no contesta a lo demás que espera
+            deja = sesion is not None and bandeja.imagen_suelta(store, sesion["data"], vid)
+            enviar = (
+                runner.start(sid, texto, deja_pendientes=True) if deja else runner.start(sid, texto)
+            )
+            run = _run(await enviar)
         store.set(
             "veredictos",
             vid,
@@ -1487,11 +1577,18 @@ def crear_app(
             )
         return out
 
+    quitandose: set[str] = set()  # peticiones de `quitar_proyecto` que se están haciendo ahora
+
     @protegido(escribe=True)
     async def mensaje(request: Request) -> Response:
         body = await _json(request)
         sid = request.path_params["id"]
-        if store.get("sessions", sid) is None:
+        sesion = store.get("sessions", sid)
+        if sesion is not None and cfg.quitado(sesion["data"].get("scope")):
+            # Aquí, y no solo en el runner: antes de conceder un permiso o apuntar una respuesta.
+            cuerpo = {"error": "proyecto_quitado", "detalle": i18n.t(proyectos.QUITADO)}
+            return JSONResponse(cuerpo, status_code=409)
+        if sesion is None:
             raise KeyError(sid)
         texto, adjuntos = _mensaje(body)
         cid = _cid(body)
@@ -1561,7 +1658,18 @@ def crear_app(
             _marcar_cid(rid, cid)
             _mostrar(sid)
             return JSONResponse({"run": _run(rid)})
-        proyecto = desde_chat.accion_de(store, sid, responde_a) if responde_a else None
+        # Antes que el store: al acabar un run, sus pasos se guardan y después dejan de estar aquí
+        mirar = getattr(runner, "preguntas_en_curso", None)
+        vivas = mirar(sid) if mirar and responde_a else []
+        if tambien and any(
+            desde_chat.accion_de(store, sid, str(i), clave, vivas)
+            for i in (responde_a, *tambien)
+            for clave in ("proyecto", quitar_chat.CLAVE)
+        ):
+            raise ValueError(i18n.t("esa tarjeta se contesta sola, no junto con otras preguntas"))
+        proyecto = (
+            desde_chat.accion_de(store, sid, responde_a, en_curso=vivas) if responde_a else None
+        )
         if proyecto is not None:
             # El botón de crear un proyecto: Claude recibe un mensaje fijo y el usuario ve lo suyo.
             visto, texto = texto, desde_chat.contestar(store, sid, proyecto, respuestas)
@@ -1571,11 +1679,60 @@ def crear_app(
             _marcar_cid(rid, cid)
             _mostrar(sid)
             return JSONResponse({"run": _run(rid)})
+        quitando = (
+            desde_chat.accion_de(store, sid, responde_a, quitar_chat.CLAVE, vivas)
+            if responde_a
+            else None
+        )
+        if (
+            quitando is None
+            and responde_a
+            and not desde_chat.hay_tarjeta(store, sid, responde_a, vivas)
+            and quitar_chat.sin_tarjeta(store, sid, respuestas)
+        ):
+            # Pulsó un botón cuya tarjeta aún no se encuentra (p. ej. tras un reinicio): a Claude
+            # no le llega, porque lo contaría como hecho.
+            espera = i18n.t("Claude aún está trabajando. Vuelve a pulsar en un momento.")
+            return JSONResponse({"error": "espera", "detalle": espera}, status_code=409)
+        if quitando is not None:
+            # El botón de quitar o recuperar un proyecto: se hace aquí, con lo que se vio en la
+            # tarjeta, y Claude solo recibe lo que ha pasado.
+            if quitando in quitandose:  # otro dispositivo la acaba de contestar
+                return JSONResponse(
+                    {"error": "respondida", "detalle": i18n.t("esa pregunta ya tiene respuesta")},
+                    status_code=409,
+                )
+            quitandose.add(quitando)
+            try:
+                visto = texto
+                texto, cambiados = await asyncio.to_thread(
+                    quitar_chat.contestar, store, cfg, config_ruta, sid, quitando, respuestas
+                )
+                if cambiados:
+                    al_anadir()
+                rid = await runner.start(
+                    sid, texto, display=visto, responde_a=responde_a, respuestas=respuestas
+                )
+            finally:
+                quitandose.discard(quitando)
+            _marcar_cid(rid, cid)
+            _mostrar(sid)
+            return JSONResponse({"run": _run(rid), "proyectos": cambiados})
         # `tambien_responde_a` solo va si hay grupo: los runners de siempre no lo conocen
         grupo: dict[str, Any] = {"tambien_responde_a": tambien} if tambien else {}
+        opciones: list[dict[str, Any]] = []
+        elegida = None
+        if isinstance(responde_a, str) and responde_a.startswith(bandeja.ELIGE):
+            opciones = bandeja.opciones_de(store, sid, responde_a)
+        if opciones:  # eligió entre varias imágenes: a Claude le llega cuál es cada una
+            dichas = {e for r in respuestas for e in r["elegidas"]}
+            elegida = next((f for f in opciones if f["opcion"] in dichas), None)
+            grupo["display"] = texto
+            texto = bandeja.texto_eleccion(opciones, elegida, texto)
         rid = await runner.start(
             sid, texto, adjuntos=adjuntos, responde_a=responde_a, respuestas=respuestas, **grupo
         )
+        bandeja.apuntar_eleccion(store, sid, opciones, elegida, _ahora())
         _marcar_cid(rid, cid)
         if "borrador" in (store.get("sessions", sid) or {"data": {}})["data"]:  # ya se envió
             _cambiar_sesion(sid, {"borrador": {"__delete__": True}})
@@ -1982,6 +2139,7 @@ def crear_app(
         except ValueError:
             return JSONResponse({"error": i18n.t("El audio es demasiado largo.")}, status_code=413)
         try:
+            voz_prioridad.dictando()
             bucle = asyncio.get_running_loop()
             t_pasada = time.monotonic()
             if parte == 0:
@@ -2134,6 +2292,7 @@ def crear_app(
         Route("/api/tareas", tareas),
         Route("/api/tareas/{id}", tarea),
         Route("/api/tareas/{id}", editar_tarea, methods=["PATCH"]),
+        Route("/api/tareas/{id}/pregunta", pregunta_de_tarea),
         Route("/api/tareas/{id}/responder", responder, methods=["POST"]),
         Route("/api/tareas/{id}/tu-decides", tu_decides, methods=["POST"]),
         Route("/api/encargos/{id}/lanzar", lanzar_encargo, methods=["POST"]),
@@ -2186,7 +2345,7 @@ def crear_app(
             leer_json=_json,
             version=_version,
         ),
-        # Ajustes: las tareas automáticas (apagadas de serie).
+        # Las tareas automáticas (apagadas de serie).
         *automaticas_web.rutas(nucleo),
         # «En directo»: lo que corre de verdad y lo que espera a la persona.
         *directo_web.rutas(nucleo),
@@ -2196,12 +2355,14 @@ def crear_app(
         *cancelar_web.rutas(nucleo),
         # Ajustes: las comprobaciones de GitHub de cada proyecto (solo lectura).
         *ci_web.rutas(nucleo),
+        *comprobar_web.rutas(nucleo),
         # La limpieza del tablero: propone qué sobra; la persona acepta o descarta.
         *limpieza_web.rutas(nucleo),
         # Ajustes: regla de brevedad de las conversaciones.
         *brevedad_web.rutas(store, protegido=protegido, leer_json=_json, version=_version),
         *asesor_web.rutas(nucleo),
         *pedir_estrella.rutas(store, protegido=protegido),
+        *barra.rutas(store, protegido=protegido, leer_json=_json),
         # Ajustes: desarrollo con OpenCode, cadenas de modelos por tipo.
         *opencode_web.rutas(
             store,
@@ -2230,8 +2391,19 @@ def crear_app(
             leer_json=_json,
             al_anadir=al_anadir,
         ),
+        # Crear un proyecto hablando: su borrador y «Crear proyecto».
+        *hablado_web.rutas(
+            store,
+            cfg,
+            config_ruta,
+            runner,
+            protegido=protegido,
+            leer_json=_json,
+            al_anadir=al_anadir,
+        ),
         # Detrás: `/api/proyectos/{id}` no tapa a `/api/proyectos/candidatos`.
         *ajustes_proyecto_web.rutas(nucleo),
+        *versiones_web.rutas(nucleo),
         # La bienvenida: agentes, proyectos y análisis con marca y objetivos.
         *bienvenida_web.rutas(
             store,
@@ -2282,6 +2454,7 @@ def crear_app(
             acceso=acceso_,
             cookie_intento=nombre_cookie(cfg, cuentas_web.COOKIE_INTENTO),
         ),
+        *actualizaciones_web.rutas(protegido=protegido, leer_json=_json),
         # Lo de cada extensión: sus rutas y sus ficheros (las vistas los cargan de /ext/<nombre>/).
         *_rutas_de_extensiones(registro_, nucleo),
         *(
@@ -2301,6 +2474,7 @@ def crear_app(
             # /api/datos pesa ~0,9 MB. Starlette no comprime text/event-stream: el SSE no se toca.
             Middleware(GZipMiddleware, minimum_size=1000, compresslevel=4),
             Middleware(CabecerasHtml, version_valida=_version_valida),
+            Middleware(actualizacion.Conexiones),
         ],
     )
     # El servidor carga la voz al arrancar (oído siempre encendido): `cli` lo llama en su lifespan.

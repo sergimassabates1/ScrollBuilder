@@ -6,7 +6,7 @@
 #   ./ci-local.sh --ref mi-rama   comprueba otra rama, etiqueta o commit
 #   ./ci-local.sh --publicar      además: estado `ci-local` en el commit y comentario en su PR
 #
-# Pasos (los mismos que el workflow, en orden): uv sync, ruff, ruff format, mypy, pytest,
+# Pasos (los mismos que el workflow, en orden): uv sync sin modo editable, ruff, ruff format, mypy, pytest,
 # test_sin_credenciales, «sin datos de nadie en el repo», instalación como paquete y
 # `bandeja init` sin servicio con config y datos en carpetas vacías, e `install.sh`. Fuera de alcance, porque no se puede en un equipo
 # solo: macOS real (launchd), WSL, Windows y el arranque con systemd de usuario de verdad.
@@ -148,11 +148,16 @@ instalador() {
 }
 
 echo "ci-local: commit $CORTO ($REF), clon limpio en $PAQUETE"
-paso "uv sync" bash -c 'uv python install 3.13 && uv sync'
+# Como en el workflow: la app instalada, no en modo editable, también en cada `uv run`.
+export UV_NO_EDITABLE=1
+paso "uv sync (app instalada)" bash -c 'uv python install 3.13 && uv sync --reinstall-package bandeja \
+  && uv run python -c "import bandeja; assert \"site-packages\" in bandeja.__file__, bandeja.__file__"'
 paso "ruff check" uv run ruff check .
 paso "ruff format --check" uv run ruff format --check .
 paso "mypy" uv run mypy
-paso "pytest (todo)" uv run pytest
+# En paralelo: en serie son unos 14 minutos. Como mucho la mitad de los núcleos, y nunca más de 10.
+N=$(($(getconf _NPROCESSORS_ONLN) / 2)); [ "$N" -gt 10 ] && N=10; [ "$N" -lt 1 ] && N=1
+paso "pytest (todo)" uv run --with pytest-xdist==3.8.0 pytest -n "$N"
 paso "test_sin_credenciales" uv run pytest tests/test_sin_credenciales.py
 paso "sin datos de nadie en el repo" sin_datos
 paso "paquete: uv tool install + --help" bash -c 'uv tool install . && bandeja --help'

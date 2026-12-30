@@ -40,12 +40,18 @@ URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
     "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2"
 )
+# Los pesos del `encoder` van aparte y se mueven los primeros: con él ya en su sitio, están.
+PESOS = "encoder.int8.weights"
 FICHEROS = {
-    "encoder.int8.onnx": "b43072e1b721f18a3df03fcfeb763ff7c4debdf29843598a3aba2f703e2780a3",
+    PESOS: "db43529de7127784ec7caddc94e1fe59bedd9571ac27efbd249d6ffb14e9b53d",
+    "encoder.int8.onnx": "8acac1919699fbb0e1d10bb60fd502e41929e3850c739534cbc5a6a451720c22",
     "decoder.int8.onnx": "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922",
     "joiner.int8.onnx": "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2",
     "tokens.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
 }
+# El `encoder` de antes del 25-12-2026 llevaba los pesos dentro (~650 MB): quien lo tiene no lo
+# vuelve a bajar. El de ahora, sin ellos, ocupa unos 40 MB.
+ENTERO_MIN = 300_000_000
 DIR_POR_DEFECTO = Path.home() / ".local" / "share" / "bandeja" / "voz" / MODELO
 OCIOSO_S = 10 * 60.0
 HILOS_MAX = 4  # con más apenas va más rápido y se nota en lo demás que esté abierto
@@ -60,7 +66,8 @@ FUERZA_PISTAS = 4.0
 # `PASADA_MAX_S`, se oye sin ellos.
 CONTEXTO_S = 6.0
 CONTEXTO_VENTANA_S = 15.0  # con más que esto por oír (vuelve la conexión), no hace falta
-PASADA_MAX_S = 1.0
+PASADA_MAX_S = 0.4  # la web espera otro tanto entre pasadas: cada décima aquí se nota doble
+PASADA_FIJO_S = 0.04  # lo que cuesta una pasada por corta que sea; el resto crece con el audio
 CADA_S = 0.4  # entre pasadas del texto en vivo: seguidas tendrían el procesador siempre ocupado
 
 
@@ -91,7 +98,10 @@ class Descarga:
         self._candado = threading.Lock()
 
     def lista(self) -> bool:
-        return all((self.carpeta / f).is_file() for f in FICHEROS)
+        if not all((self.carpeta / f).is_file() for f in FICHEROS if f != PESOS):
+            return False
+        encoder = self.carpeta / "encoder.int8.onnx"
+        return (self.carpeta / PESOS).is_file() or encoder.stat().st_size >= ENTERO_MIN
 
     def bajando(self) -> bool:
         return self._hilo is not None and self._hilo.is_alive()
@@ -140,7 +150,7 @@ class Descarga:
 
     @staticmethod
     def _sacar(tar: Path, sale: Path) -> None:
-        """Saca solo los cuatro ficheros, por su nombre, y comprueba que son los medidos."""
+        """Saca solo los ficheros de `FICHEROS`, por su nombre, y comprueba que son los medidos."""
         with tarfile.open(tar) as t:
             for m in t:
                 nombre = Path(m.name).name
@@ -180,12 +190,15 @@ def a_palabras(
     """Las piezas del modelo juntas en palabras `{ini, fin, texto}`: una que empieza por espacio
     abre palabra; la puntuación se pega a la anterior."""
     out: list[dict[str, Any]] = []
+    abre = False  # las cifras llegan tras un espacio suelto: la siguiente pieza abre palabra
     for k, (pieza, ini) in enumerate(zip(tokens, tiempos, strict=False)):
         fin = ini + (duraciones[k] if k < len(duraciones) else 0.08)
         texto = pieza.replace("▁", " ")
-        if not out or texto.startswith(" "):
-            if not texto.strip():
-                continue
+        if not texto.strip():
+            abre = True
+            continue
+        nueva, abre = abre or texto.startswith(" "), False
+        if not out or nueva:
             out.append({"ini": ini, "fin": fin, "texto": texto.strip()})
         else:
             out[-1]["texto"] += texto
@@ -218,7 +231,8 @@ class OidoLigero(_OidoGPU):
         self._piezas: dict[str, int] = {}
         self._pistas = ""
         self._terminos: list[str] = []
-        self._ritmo = 0.0  # segundos que tarda por cada segundo de audio, en la última pasada
+        # Segundos que tarda por cada segundo de audio, en la última pasada y sin su coste fijo.
+        self._ritmo = 0.0
         self._turno = threading.Lock()  # el vivo y la pasada final comparten el modelo
 
     # --- cargar y soltar ---
@@ -308,15 +322,19 @@ class OidoLigero(_OidoGPU):
             s.accept_waveform(MUESTREO, pcm)
             r.decode_stream(s)
             if len(pcm) >= MUESTREO:
-                self._ritmo = (time.monotonic() - t) * MUESTREO / len(pcm)
+                self._medir(len(pcm) / MUESTREO, time.monotonic() - t)
             return s.result
+
+    def _medir(self, segundos: float, tarda: float) -> None:
+        # Sin descontar lo fijo, una pasada corta parecería lenta y la siguiente iría sin contexto.
+        self._ritmo = max(0.0, tarda - PASADA_FIJO_S) / segundos
 
     def _con_contexto(self, pcm: Any, desde: float) -> float:
         """Desde qué segundo se oye para dar el texto de `desde` en adelante."""
         nuevo = len(pcm) / MUESTREO - desde
         if desde <= 0 or not SEGUNDOS_MIN <= nuevo <= CONTEXTO_VENTANA_S:
             return desde
-        if self._ritmo * (nuevo + CONTEXTO_S) > PASADA_MAX_S:
+        if PASADA_FIJO_S + self._ritmo * (nuevo + CONTEXTO_S) > PASADA_MAX_S:
             return desde
         huecos = pausas(pcm[int(desde * MUESTREO) :], 0.0)
         if len(huecos) == 1 and huecos[0]["ini"] <= 0.01 and huecos[0]["fin"] >= nuevo - 0.01:

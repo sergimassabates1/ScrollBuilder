@@ -26,9 +26,9 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.waitForSelector(".dxa-c");
   await p.mouse.move(Number(ancho) - 20, 700);
   const out = { deEntrada: await p.locator(".hilo:not(.dxc) .hilo-punto").count() };
-  await p.locator(".hilo:not(.dxc) .hilo-mas").click();
+  await p.locator(".hilo:not(.dxc) [data-mas]").click();
   out.numeros = await p.locator(".hilo:not(.dxc) .hilo-n").allTextContents();
-  const filas = () => p.locator(".hilo:not(.dxc) .hilo-nom").evaluateAll((es) => es.map((e) => [...e.children].filter((x) => x.tagName !== "BUTTON").map((x) => x.textContent).join(" · ")));
+  const filas = () => p.locator(".hilo:not(.dxc) .hilo-nom").evaluateAll((es) => es.map((e) => [...e.children].filter((x) => x.tagName !== "BUTTON" && !x.classList.contains("hilo-sw")).map((x) => x.textContent).join(" · ")));
   out.filas = await filas();
   const ver = p.locator('[data-tareas="tienda"]');
   await ver.click();
@@ -110,15 +110,16 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await foto("3-oscuro");
   // Los extremos: muchos proyectos, uno con el nombre largo, uno al tope y lo de fuera.
   await p.emulateMedia({ colorScheme: "light" });
-  if (await p.locator(".hilo:not(.dxc) .hilo-mas").count()) await p.locator(".hilo:not(.dxc) .hilo-mas").click(); // «Ver menos»
-  const hilo = (nombre, color, pct, limite) => ({ id: nombre, name: nombre, color, pct, dia: 1, limite, conLimite: limite !== null, enMarcha: 0 });
+  if (await p.locator(".hilo:not(.dxc) [data-mas]").count()) await p.locator(".hilo:not(.dxc) [data-mas]").click(); // «Ver menos»
+  // El id es el del proyecto (el de las automáticas, si lo tiene): «Tienda» es «tienda»
+  const hilo = (nombre, color, pct, limite) => ({ id: nombre.split(" ")[0].toLowerCase(), name: nombre, color, pct, dia: 1, limite, conLimite: limite !== null, enMarcha: 0 });
   await p.route("**/api/directo/semana", (r) => r.fulfill({ json: { u: 80, techo: 90, at: new Date().toISOString(), resetsAt: null, porHora: null, resto: 6, limitable: true, quitable: true,
     proyectos: [hilo("Tienda", "#2a78d6", 30, 30), hilo("Blog de recetas de temporada para toda la familia", "#eb6834", 16, 40), hilo("App", "#2a78d6", 12, null), hilo("Web", "#1baf7a", 9, 20), hilo("Docs", "#b88a00", 4, null), hilo("Taller", "#c9557a", 2, null), hilo("Notas", "#00929e", 0.6, null), hilo("Otro", "#8a6f52", 0, null)] } }));
   await p.evaluate(() => window.SBN.refrescarSecciones("directo"));
   await p.waitForSelector(".hilo:not(.dxc) .hilo-f.tope"); // los datos nuevos, no los de antes
   out.extremos = { filas: await p.locator(".hilo:not(.dxc) .hilo-punto").count(), tope: await p.locator(".hilo-f.tope").count() };
   await foto("4-extremos");
-  const mas = p.locator(".hilo:not(.dxc) .hilo-mas");
+  const mas = p.locator(".hilo:not(.dxc) [data-mas]");
   out.extremos.mas = [await mas.textContent()];
   await mas.click();
   out.extremos.todas = await p.locator(".hilo:not(.dxc) .hilo-punto").count();
@@ -129,10 +130,10 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.route("**/api/directo/semana", (r) => r.fulfill({ json: { u: 40, techo: 90, at: new Date().toISOString(), resetsAt: null, porHora: null, resto: 0, limitable: true, quitable: false, partes: true,
     proyectos: [hilo("Tienda", "#2a78d6", 30, 20), hilo("Blog", "#eb6834", 10, 70), hilo("App", "#1baf7a", 0, 0)] } }));
   await p.evaluate(() => window.SBN.refrescarSecciones("directo"));
-  await p.waitForSelector('[data-ver="Blog"]');
-  await p.locator(".hilo:not(.dxc) .hilo-mas").click(); // son tres: el tercero, tras «Ver más»
-  await p.locator('[data-ver="Tienda"]').click();
-  out.partes = { filas: await filas(), cabecera: await p.locator(".hilo:not(.dxc) .hilo-cab h2, .hilo-cols span").allTextContents(), detalle: await p.locator(".hilo-d").textContent(), tope: await p.locator(".hilo-f.tope").count(), punto: await p.locator('[data-punto="App"]').getAttribute("aria-valuetext") };
+  await p.waitForSelector('[data-ver="blog"]');
+  await p.locator(".hilo:not(.dxc) [data-mas]").click(); // son tres: el tercero, tras «Ver los 3 proyectos»
+  await p.locator('[data-ver="tienda"]').click();
+  out.partes = { filas: await filas(), cabecera: await p.locator(".hilo:not(.dxc) .hilo-cab h2, .hilo-cols span").allTextContents(), detalle: await p.locator(".hilo-d").textContent(), tope: await p.locator(".hilo-f.tope").count(), punto: await p.locator('[data-punto="app"]').getAttribute("aria-valuetext") };
   await foto("6-partes");
   out.sinScrollLateral = out.sinScrollLateral && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   out.errores = errores;

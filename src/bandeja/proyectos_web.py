@@ -3,11 +3,15 @@
 - `GET /api/proyectos/candidatos`: repos git del equipo que aún no son proyectos.
 - `POST /api/proyectos` `{ruta, nombre?}`: añade la carpeta (`proyectos.py`).
 - `POST /api/proyectos/nuevo` `{nombre, origen, tipo, unidoA?, idea?, madre?, carpeta?}`: el
-  proyecto entero, todo o nada (`proyecto_nuevo.py`). `origen: "cero"` crea la carpeta `nombre`
+  proyecto entero, todo o nada (`proyecto_nuevo`). `origen: "cero"` crea la carpeta `nombre`
   dentro de `madre` (sin ella, la personal); `"empezado"` usa `carpeta`, que ya existe. `tipo`:
   `"empresa"` o `"personal"`. Responde `{id, name, carpeta, origen, tipo, unidoA, idea, creado}`;
   repetir la misma petición devuelve el mismo proyecto con `creado: false`. Lo que no vale es un
   400 `{error, detalle}`, con `scope` si la carpeta ya es otro proyecto.
+- `POST /api/proyectos/<id>/carpeta` `{ruta?}`: se la pone a un proyecto que solo está en el
+  tablero; sin `ruta`, crea una vacía con su nombre. Responde `{id, name, carpeta}`.
+- `DELETE /api/proyectos/<id>`: lo quita (`proyectos_quitar.py`); 409 si está trabajando.
+- `GET /api/proyectos/quitados` y `POST /api/proyectos/quitados/<id>`: los quitados y recuperar uno.
 - `POST /api/proyectos/plugins`: sin proyectos, añade la carpeta de los plugins propios; `{id}`
   (null si ya hay otros).
 """
@@ -16,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,10 +28,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import i18n, proyecto_nuevo, proyectos
+from bandeja import i18n, proyecto_nuevo, proyectos, proyectos_quitar
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
 from bandeja.store import Store
+
+
+def _at() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
 
 Handler = Callable[[Request], Awaitable[Response]]
 
@@ -53,8 +63,18 @@ def rutas(
             raise ValueError(
                 i18n.t("Escribe la ruta de la carpeta, por ejemplo ~/proyectos/mi-web.")
             )
+
+        def poner() -> tuple[str, str]:
+            real = proyectos.validar_ruta(cfg, ruta, config_ruta)
+            previo = proyectos.quitado_en(config_ruta, real)
+            if previo is None:
+                return proyectos.anadir(cfg, config_ruta, ruta, nombre)
+            # Se quitó antes: vuelve con sus conversaciones y sus tareas.
+            sid = previo[0]
+            return sid, proyectos_quitar.recuperar(store, cfg, config_ruta, sid, _at())
+
         try:
-            sid, nombre = await asyncio.to_thread(proyectos.anadir, cfg, config_ruta, ruta, nombre)
+            sid, nombre = await asyncio.to_thread(poner)
         except proyectos.YaAnadida as e:
             cuerpo = {"error": "inválido", "detalle": str(e), "scope": e.scope}
             raise ErrorHttp(400, cuerpo) from None
@@ -74,13 +94,58 @@ def rutas(
         return JSONResponse(hecho)
 
     @protegido(True)
+    async def carpeta(request: Request) -> Response:
+        ruta = (await leer_json(request)).get("ruta")
+        if not isinstance(ruta, str | None):
+            raise ValueError(i18n.t("{0}: tiene que ser un texto").format("ruta"))
+        sid = request.path_params["id"]
+        try:
+            hecho = await asyncio.to_thread(
+                proyecto_nuevo.poner_carpeta, store, cfg, config_ruta, sid, ruta
+            )
+        except proyectos.YaAnadida as e:
+            cuerpo = {"error": "inválido", "detalle": str(e), "scope": e.scope}
+            raise ErrorHttp(400, cuerpo) from None
+        al_anadir()
+        return JSONResponse(hecho)
+
+    @protegido(True)
     async def plugins(request: Request) -> Response:
         sid = await asyncio.to_thread(proyectos.anadir_plugins, cfg, config_ruta)
         if sid:
             al_anadir()
         return JSONResponse({"id": sid})
 
+    @protegido(True)
+    async def quitar(request: Request) -> Response:
+        sid = request.path_params["id"]
+        try:
+            nombre = await asyncio.to_thread(
+                proyectos_quitar.quitar, store, cfg, config_ruta, sid, _at()
+            )
+        except proyectos_quitar.Trabajando as e:
+            raise ErrorHttp(409, {"error": "trabajando", "detalle": str(e)}) from None
+        al_anadir()
+        return JSONResponse({"id": sid, "name": nombre})
+
+    @protegido(False)
+    async def quitados(request: Request) -> Response:
+        return JSONResponse(await asyncio.to_thread(proyectos_quitar.quitados, cfg, config_ruta))
+
+    @protegido(True)
+    async def recuperar(request: Request) -> Response:
+        sid = request.path_params["id"]
+        nombre = await asyncio.to_thread(
+            proyectos_quitar.recuperar, store, cfg, config_ruta, sid, _at()
+        )
+        al_anadir()
+        return JSONResponse({"id": sid, "name": nombre})
+
     return [
+        Route("/api/proyectos/quitados", quitados),
+        Route("/api/proyectos/quitados/{id}", recuperar, methods=["POST"]),
+        Route("/api/proyectos/{id}/carpeta", carpeta, methods=["POST"]),
+        Route("/api/proyectos/{id}", quitar, methods=["DELETE"]),
         Route("/api/proyectos/plugins", plugins, methods=["POST"]),
         Route("/api/proyectos/candidatos", candidatos),
         Route("/api/proyectos/nuevo", entero, methods=["POST"]),

@@ -85,4 +85,5 @@ def test_se_busca_llegan_las_cartas_se_prueba_se_deshace_y_se_descarta(
     assert idea in texto
     assert ("WHAT YOU DO" if idioma == "en" else "QUÉ HACES") in texto.upper()
     assert ("Opportunities" if idioma == "en" else "Oportunidades") in ajustes
+    assert [d["data"]["voto"] for d in store.list("valoraciones")] == ["like"]
     assert store.list("tasks") == []  # la prueba se deshizo y la otra se descartó

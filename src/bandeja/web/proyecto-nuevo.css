@@ -1,0 +1,202 @@
+/* Crear un proyecto hablando (DESIGN.md, «Proyecto nuevo»): la pregunta en pantalla, una columna de 560 px como mucho. */
+.pn{position:fixed;inset:0;z-index:48;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font-size:var(--letra-2);line-height:1.45}
+.pn [hidden]{display:none !important}
+.pn :where(h1,h2,p,ul){margin:0;padding:0}
+.pn :where(ul){list-style:none}
+.pn-cab{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:var(--e2);min-height:52px;padding:env(safe-area-inset-top,0px) var(--e2) 0}
+.pn-titulo{padding:var(--e1) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);font-weight:600}
+.pn-descartar{justify-self:end}
+.pn-cerrar{justify-self:start;min-width:44px}
+.pn-enlace{min-height:44px;padding:0 var(--e2);border:0;background:none;color:var(--muted);font:inherit;font-weight:500;cursor:pointer}
+.pn-enlace:hover{color:var(--text)}
+.pn-centro{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--e2);width:100%;max-width:560px;margin:0 auto;padding:0 var(--e4) max(var(--e3),env(safe-area-inset-bottom,0px))}
+.pn-cuerpo{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
+.pn-dentro{display:flex;flex-direction:column;align-items:center;gap:var(--e2);margin:auto 0;padding:var(--e1) 0;text-align:center}
+.pn-dentro>*{flex:none;max-width:100%}
+.pn[data-paso="1"] .pn-dentro{align-items:flex-start;gap:var(--e3);padding:var(--e1) var(--e3);text-align:left}
+.pn-pregunta{font-size:var(--letra-5);font-weight:600;line-height:1.2;letter-spacing:-.02em;text-wrap:balance}
+.pn-pregunta:focus{outline:none}
+.pn-siguiente{margin-top:var(--e3) !important;text-align:center}
+.pn-apoyo{max-width:320px !important;font-size:var(--letra-3);color:var(--muted)}
+.pn-nombre{font:600 var(--letra-5)/1.2 var(--font);letter-spacing:-.02em;color:inherit;background:none;border:0;padding:0 var(--e2);min-height:44px;cursor:pointer;overflow-wrap:anywhere;text-align:center}
+.pn-idea{flex:none;width:100%;min-height:44px;padding:0 var(--e2);border:0;background:none;color:var(--muted);font:inherit;text-align:center;cursor:pointer;overflow-wrap:anywhere}
+.pn-idea .pn-t,.pn-p-objetivo .pn-t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pn-justo .pn-p-objetivo .pn-t{-webkit-line-clamp:1}
+.pn-vacio{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.pn-editar{width:100%;min-height:44px;padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel);color:var(--text);font:var(--letra-3)/1.45 var(--font);text-align:center;resize:none}
+.pn-nota{font-size:var(--letra-1);color:var(--muted);text-align:center}
+.pn-muestras{display:flex;gap:var(--e2);margin:var(--e1) 0}
+.pn-muestra{position:relative;width:64px;height:64px;border-radius:var(--radio-tarjeta);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer}
+.pn-muestra input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pn-muestra:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.pn-pildoras{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--e2);width:100%}
+.pn-pildora{min-height:44px;max-width:100%;padding:0 var(--e3);color:var(--text);font-size:var(--letra-2);background:none;cursor:pointer}
+.pn-pildora small{font-size:var(--letra-1);color:var(--muted)}
+.pn-supuesto{border-style:dashed}
+.pn-quitable{padding-right:0;cursor:default}
+.pn-p-objetivo{display:flex;align-items:center;gap:var(--e1);min-width:0}
+.pn-p-texto{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer}
+button.pn-p-texto{min-height:44px}
+.pn-p-objetivo .pn-p-texto{white-space:normal;text-align:left;line-height:1.25;max-width:min(320px,56vw)}
+.pn-p-objetivo .pn-editar{min-height:44px;width:min(260px,52vw);white-space:normal}
+.pn-quitar{flex:none;min-width:44px;min-height:44px;border:0;background:none;color:var(--muted);cursor:pointer}
+.pn-unir{position:relative;color:var(--muted)}
+.pn-unir select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:var(--letra-3)}
+.pn-unir:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.pn-sin-guardar{width:100%;color:var(--muted);text-align:center;overflow-wrap:anywhere}
+.pn-estado{display:flex;align-items:center;gap:var(--e2);color:var(--muted)}
+.pn-giro{flex:none;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%}
+.pn-dicho{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:100%;color:var(--muted);overflow-wrap:anywhere}
+.pn-fallo{display:flex;flex-direction:column;align-items:inherit;gap:var(--e2)}
+.pn-entrar{display:flex;flex-direction:column;align-items:flex-start;gap:var(--e2)}
+.pn .pn-entrar{align-items:inherit}
+.pn-entrar p{margin:0}
+.pn-entrar code{font-family:var(--mono);padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg);user-select:all}
+.pn-error{color:var(--peligro-texto);font-weight:600;text-align:center;overflow-wrap:anywhere}
+/* Sin sitio y con un fallo (sin sesión, con su orden): se junta antes que desplazarse. */
+.pn-justo .pn-dicho{-webkit-line-clamp:1}
+.pn-justo .pn-fallo,.pn .pn-justo .pn-entrar{gap:var(--e1)}
+.pn-justo .pn-entrar code{padding-block:var(--e1)}
+.pn-justo .pn-pildora:not(.pn-quitable){padding-inline:var(--e2)}
+
+/* Abajo: la caja de dictado, la carpeta y el botón. */
+.pn-pie,.pn-bajo{flex:none;display:flex;flex-direction:column;gap:var(--e2)}
+.pn-caja{display:flex;align-items:flex-end;gap:var(--e1);min-height:56px;padding:var(--e1) var(--e2) var(--e1) var(--e3);border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel)}
+.pn-caja:focus-within{border-color:var(--accent)}
+.pn-caja:has(.voz-caja[data-voz="grabando"]){border-color:var(--urgent)}
+.pn-caja .voz-caja{flex:1;display:flex;align-items:center;gap:var(--e1)}
+.pn-caja .voz-texto{flex:1;min-width:0}
+.pn-caja .voz-ctl{position:static;min-height:46px}
+.pn-caja .voz-btn,.pn-caja .voz-x{min-width:44px;min-height:44px}
+/* Dictando y al repasar lo dicho, como en el chat: el texto a todo el ancho y los mandos debajo. */
+.pn-caja .voz-caja:not([data-voz="reposo"]),.pn-caja:has(.pn-texto:not(:placeholder-shown)) .voz-caja{flex-wrap:wrap;justify-content:flex-end}
+.pn-caja .voz-caja:not([data-voz="reposo"]) .voz-texto,.pn-caja:has(.pn-texto:not(:placeholder-shown)) .voz-texto{flex-basis:100%}
+/* El relleno va fuera del cuadro y el alto es de líneas enteras: al desplazarse no queda ninguna a medias. */
+.pn-caja .voz-texto{padding:var(--e2) 0}
+.pn-texto{display:block;width:100%;max-height:calc(var(--lineas,8) * 22px);padding:0;border:0;background:transparent;color:var(--text);font:var(--letra-3)/22px var(--font);resize:none;overflow-y:auto}
+.pn-texto:focus-visible{outline:0}
+.pn-texto::placeholder{color:var(--muted);opacity:1}
+.pn-enviar{flex:none;width:44px;height:44px;margin-bottom:1px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);cursor:pointer}
+.pn-enviar .voz-ico{width:20px;height:20px}
+/* En el paso 1, sin nada escrito, hablar es la acción principal; con texto, enviar. */
+.pn[data-paso="1"] .pn-caja:has(.pn-enviar[hidden]) .voz-caja[data-voz="reposo"] .voz-btn{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.pn-carpeta{align-self:center;min-height:44px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;font-size:var(--letra-1)}
+.pn-carpeta:has(.pn-c-frase){width:100%;display:flex;align-items:center;justify-content:center;white-space:normal}
+.pn-c-frase{flex:none;max-width:calc(100% - 5ch)}
+.pn-c-nombre{flex:0 1000 auto;min-width:3ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pn-elegir{min-height:44px;justify-content:center;font-size:var(--letra-2)}
+.pn-crear{width:100%;min-height:48px;justify-content:center;font-size:var(--letra-3);font-weight:600}
+.pn-bajo .pn-crear{margin-top:var(--e1)}
+.pn-bajo .pn-sin{font-size:var(--letra-2);font-weight:500}
+
+/* La hoja de la carpeta. */
+.pn-hoja{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--e2);width:100%;max-width:560px;margin:0 auto;padding:0 var(--e4) max(var(--e3),env(safe-area-inset-bottom,0px))}
+.pn-hoja-cab{display:flex;flex-direction:column;align-items:flex-start}
+.pn-hoja-cab h2{font-size:var(--letra-4)}
+.pn-carpetas{flex:0 1 auto;min-height:0;overflow-y:auto}
+.pn-carpetas li{display:flex;align-items:center}
+.pn-escrita{display:flex;gap:var(--e2)}
+.pn-escrita .bv-ruta{flex:1}
+
+/* La marca: el logo, la lista de estado de la espera y, al final, los objetivos. Los colores de la persona solo
+   salen en sus muestras y en su logo. */
+.pn-logo{width:120px;height:120px;border-radius:var(--radio-tarjeta);box-shadow:0 0 0 1px var(--line);object-fit:cover}
+.pn-boceto{border:2px dashed var(--line);border-radius:50%;box-shadow:none}
+.pn-firma{display:flex;align-items:center;justify-content:center;gap:var(--e3);width:100%}
+.pn-firma .pn-logo{flex:none;width:64px;height:64px}
+.pn-firma>:not(.pn-logo){min-width:0}
+.pn-piezas{display:flex;flex-direction:column;gap:var(--e2);width:100%;text-align:left}
+.pn-pieza{display:flex;align-items:center;gap:var(--e3);min-height:52px;padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-tarjeta)}
+.pn-pieza small{display:block;font-size:var(--letra-1);color:var(--muted)}
+.pn-pieza .pn-giro,.pn-marca-estado{flex:none;width:24px;height:24px}
+.pn-marca-estado{display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;font-weight:600}
+.pn-listo{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.pn-fallo.pn-marca-estado{display:grid;gap:0;border-color:var(--peligro-texto);color:var(--peligro-texto)}
+.pn-solo-lector{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pn-objetivos{display:flex;flex-direction:column;align-items:center;gap:var(--e2);width:100%;text-align:left}
+.pn-linea-ideas{display:flex;justify-content:center;width:100%}
+.pn-ideas{text-decoration:underline;text-underline-offset:3px}
+.pn-ideas small{font-size:var(--letra-1)}
+.pn-cabecera{display:flex;flex-direction:column;align-items:center;gap:var(--e1);width:100%}
+.pn-objetivo{display:flex;align-items:center;width:100%;min-height:44px;border:1px solid var(--line);border-radius:var(--radio-control)}
+.pn-objetivo>small{flex:none;padding-left:var(--e3);font-size:var(--letra-1);color:var(--muted)}
+.pn-objetivo>.pn-p-texto,.pn-objetivo>.pn-editar{flex:1;min-width:0;min-height:44px;padding:var(--e2);white-space:normal;text-align:left}
+.pn-sin-aceptar{border-style:dashed}
+.pn-propuesto{flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:var(--e2);min-height:44px;padding:var(--e2) 0 var(--e2) var(--e3);border:0;background:none;color:inherit;font:inherit;line-height:1.25;text-align:left;cursor:pointer}
+.pn-propuesto small{font-size:var(--letra-1);color:var(--muted)}
+.pn-propuesto .pn-t{overflow-wrap:anywhere}
+.pn-objetivo .pn-t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pn-justo .pn-objetivo .pn-t{-webkit-line-clamp:1}
+/* Las ideas abiertas se leen enteras: si no caben, se desplaza. */
+.pn-objetivo .pn-propuesto .pn-t{-webkit-line-clamp:unset}
+.pn-mas-menos{grid-column:2;grid-row:1/3;min-width:32px;text-align:center;font-size:var(--letra-3);color:var(--accent)}
+.pn-otra{text-decoration:underline;text-underline-offset:3px}
+.pn-otra:disabled{opacity:.5;cursor:default}
+/* El enlace mide 44 px sin separar los renglones. */
+.pn-error .pn-enlace{margin-block:-12px;padding-inline:var(--e1);text-decoration:underline;text-underline-offset:3px}
+.pn-justo .pn-error{font-size:var(--letra-2);line-height:1.35}
+.pn-acciones{display:flex;align-items:center;gap:var(--e2);margin-top:var(--e1)}
+.pn-acciones .pn-crear{flex:1;width:auto;min-width:0;margin-top:0}
+.pn-sin-logo{flex:none}
+.pn-sin-logo:disabled{opacity:.5;cursor:default}
+
+/* La página web: a escala, dentro de un marco que entero es el botón. */
+.pn-web{position:relative;flex:none;width:100%;height:160px;overflow:hidden;border-radius:var(--radio-tarjeta);box-shadow:0 0 0 1px var(--line)}
+.pn-dentro>.pn-web{max-width:100%}
+.pn-web iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none}
+.pn-web button{position:absolute;inset:0;width:100%;border:0;border-radius:inherit;background:none;cursor:zoom-in}
+.pn-web button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* La tarjeta del proyecto recién creado, centrada en su conversación aún vacía. */
+.c-turnos>.empty:has(>.pn-tarjeta){display:flex;min-height:100%;box-sizing:border-box;padding:var(--e2) 0}
+.pn-tarjeta{display:flex;flex-direction:column;gap:var(--e3);box-sizing:border-box;width:100%;max-width:400px;margin:auto;padding:var(--e4);border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);color:var(--text)}
+.pn-tarjeta :where(h1,p){margin:0}
+.pn-tarjeta [hidden]{display:none}
+.pn-t-marca{display:flex;flex-direction:column;gap:var(--e3)}
+.pn-tarjeta .pn-firma{justify-content:flex-start}
+.pn-tarjeta .pn-logo{width:48px;height:48px}
+.pn-tarjeta h1{min-width:0;font-size:var(--letra-4);font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.pn-t-objetivo{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pn-tarjeta .pn-crear{margin:0}
+.pn-tarjeta .pn-enlace{margin-block:calc(-1*var(--e2));align-self:center;text-decoration:underline;text-underline-offset:3px}
+
+/* En la espera y al final, el mismo hueco entre bloques, también en pantallas bajas. */
+.pn[data-paso="3"] .pn-dentro,.pn[data-paso="4"] .pn-dentro{gap:var(--e3)}
+.pn[data-paso="4"] .pn-muestras{margin:0}
+
+/* En pantallas anchas la columna va junta y centrada. */
+@media (min-width:701px){
+.pn-centro{justify-content:center;padding-bottom:var(--e6)}
+.pn-cuerpo{flex:0 1 auto}
+.pn[data-paso="1"] .pn-dentro{padding-bottom:var(--e5)}
+}
+/* Pantallas bajas: los colores encogen antes que mover el botón. */
+@media (max-height:700px){
+.pn-muestra{width:44px;height:44px}
+.pn-muestras{margin:0}
+.pn-dentro{padding:0}
+.pn-siguiente{margin-top:0 !important;font-size:var(--letra-3)}
+.pn-cab{min-height:44px}
+.pn-centro{gap:var(--e1)}
+.pn-dentro{gap:var(--e1)}
+.pn-idea .pn-t{-webkit-line-clamp:1}
+.pn-pildoras{gap:var(--e1)}
+.pn-bajo{gap:var(--e1)}
+.pn-logo{width:88px;height:88px}
+.pn-firma .pn-logo{width:48px;height:48px}
+.pn-firma .pn-nombre{font-size:var(--letra-4)}
+.pn-pieza{min-height:44px}
+.pn-web{height:120px}
+.pn-tarjeta{gap:var(--e2);padding:var(--e3)}
+.pn-t-marca{gap:var(--e2)}
+.pn-tarjeta .pn-web{height:100px}
+}
+@media (prefers-reduced-motion:no-preference){
+.pn-giro{animation:voz-gira 1s linear infinite}
+.pn-muestra,.pn-nombre{animation:pn-entra 220ms ease-out both}
+.pn-boceto.pn-vivo{animation:voz-gira 6s linear infinite}
+/* El logo se dibuja al llegar; es una imagen, así que se destapa, no se traza. */
+.pn-dibuja{animation:pn-dibuja 600ms ease-out both}
+@keyframes pn-dibuja{from{clip-path:circle(0 at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}
+@keyframes pn-entra{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+}

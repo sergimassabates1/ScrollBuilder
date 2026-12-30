@@ -16,10 +16,10 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
-from bandeja.esperas import ORIGENES_SOLA
+from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, plataforma_mcp, preguntas, visuales
+from bandeja.esperas import no_cierra
 from bandeja.extensiones import SIN_PERSONA
-from bandeja.proyecto_nuevo import desde_chat
+from bandeja.proyecto_nuevo import desde_chat, quitar_chat
 from bandeja.store import Doc
 
 RECORTE = 2000  # caracteres de entrada y de resultado por herramienta
@@ -329,6 +329,9 @@ class Pasos:
                 datos = desde_chat.validar(entrada_)
                 ev["summary"] = datos["nombre"]
                 self._proyectos[ev["id"]] = datos
+        if nombre == quitar_chat.NOMBRE_COMPLETO:
+            with contextlib.suppress(ValueError):
+                ev["summary"] = _corta(quitar_chat.validar(entrada_)["proyecto"], RESUMEN_MAX)
         padre = self._herramientas.get(parent or "")
         if nombre == HANDBACK and padre is not None and "agent" in padre:
             ev["input"] = i18n.t(
@@ -434,6 +437,14 @@ class Pasos:
                 ev["pregunta"] = copy.deepcopy(paso["pregunta"])
         if tid in self._proyectos and not error:
             self._proyecto(paso, ev, texto)
+        ensenada = paso.get("name") == plataforma_mcp.NOMBRE_ENSENAR and not error
+        if ensenada and (
+            ficha := plataforma_mcp.ficha_ensenada(salida(bloque.get("content"), INFORME_MAX))
+        ):
+            self._poner(paso, ev, "carta", ficha)
+        quita = paso.get("name") == quitar_chat.NOMBRE_COMPLETO and not error
+        if quita and (tarjeta := quitar_chat.pregunta(texto)):
+            self._poner(paso, ev, "pregunta", [tarjeta])
         # Con el informe ya en la ficha del agente, no se guarda dos veces.
         guardar = "" if agente is not None and agente.get("report") else texto
         if self._cabe(guardar):
@@ -451,6 +462,10 @@ class Pasos:
             clave, valor = "pregunta", [desde_chat.pregunta(self._proyectos[ev["id"]], accion)]
         else:
             return
+        self._poner(paso, ev, clave, valor)
+
+    def _poner(self, paso: dict[str, Any], ev: dict[str, Any], clave: str, valor: Any) -> None:
+        """La tarjeta que llega con el resultado, en el paso guardado y en el directo."""
         paso[clave] = valor
         ev[clave] = copy.deepcopy(valor)
         if not any(p is paso for p in self._pasos):
@@ -464,7 +479,7 @@ class Pasos:
         tarjeta se añade al run en curso, para que no se pierda del historial."""
         if len(self._pasos) >= PASOS_MAX:
             return
-        tarjeta = ("visual", "visuales", "proyecto", "pregunta")
+        tarjeta = ("visual", "visuales", "proyecto", "pregunta", "carta")
         extra = json.dumps([paso[c] for c in tarjeta if c in paso], ensure_ascii=False)
         if self._cabe(str(paso["name"]), str(paso["summary"]), str(paso["input"]), extra):
             self._pasos.append(paso)
@@ -482,6 +497,13 @@ class Pasos:
                 return None
             visual["id"] = m.group(1)
         _poner_origen(visual, visual.get("id"), texto)
+        for vid, pasos, partes, capturas in visuales.RECORRIDO_EN_RESPUESTA.findall(texto):
+            if vid == visual.get("id"):
+                visual["recorrido"] = {
+                    "pasos": int(pasos),
+                    "partes": int(partes),
+                    "capturas": capturas.split(","),
+                }
         pide = visuales.PIDE_NOTA_EN_RESPUESTA.search(texto)
         if pide is not None:  # La herramienta aceptó la petición de nota (cumple la regla)
             visual["pideNota"] = pide.group(1)
@@ -625,6 +647,41 @@ class Pasos:
         hecho._n_skills, self._n_skills = self._n_skills, {}
         self._bytes, self._lleno = 0, False
         return hecho
+
+    def accion_en_texto(self, run_id: str) -> str | None:
+        """Si el turno acabó pidiendo al usuario un paso en su equipo solo con palabras («Pega esto
+        en tu terminal»), lo añade como «Acción en tu PC» para que salga en el Feed. Devuelve el id
+        del paso, o None si no pide nada o ya lo pidió con su herramienta (o con un permiso). Va
+        después de `pregunta_en_texto`: un mensaje puede pedir un paso y además preguntar."""
+        if not self._pasos or any(
+            q.get("bloqueoPc") is True or q.get("permiso")
+            for p in self._pasos
+            if not p.get("isError")  # una llamada rechazada no dejó tarjeta que valga
+            for q in p.get("pregunta") or []
+        ):
+            return None
+        ultimo: dict[str, Any] = next(
+            (p for p in reversed(self._pasos) if not p.get("enTexto")), {}
+        )
+        if ultimo.get("type") != "text" or not isinstance(ultimo.get("text"), str):
+            return None
+        entrada = bloqueo_pc.desde_texto(ultimo["text"])
+        if entrada is None:
+            return None
+        paso_id = f"texto-pc-{run_id}"
+        self._pasos.append(
+            {
+                "type": "tool",
+                "id": paso_id,
+                "name": bloqueo_pc.NOMBRE_COMPLETO,
+                "summary": _corta(entrada["accion"], RESUMEN_MAX),
+                "input": "",
+                "parent": None,
+                "pregunta": [bloqueo_pc.pregunta(entrada)],
+                "enTexto": True,  # la escribió el modelo en texto: no pasó por la herramienta
+            }
+        )
+        return paso_id
 
     def pregunta_en_texto(self, run_id: str) -> str | None:
         """Si el turno acabó con una pregunta al usuario escrita en texto plano (sin la herramienta
@@ -774,7 +831,7 @@ def mensajes(
                 "tambienRespondeA": r.get("tambienRespondeA") or [],
                 "respuestas": r.get("respuestas"),
                 # Sigue sola tras un corte: no cierra las preguntas sin contestar.
-                "sola": r.get("origen") in ORIGENES_SOLA,
+                "sola": no_cierra(r),
                 # Automática que cargó skills de estos plugins.
                 "skillsPlugins": r.get("skillsPlugins") or [],
                 # Ya está dentro del `claude` en marcha; lo lee enseguida.

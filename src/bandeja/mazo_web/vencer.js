@@ -1,6 +1,6 @@
 "use strict";
 // Ajustes › «Que las cartas no esperen para siempre» (vencimientos.py): apagado de serie, porque contesta por ti.
-// Mismo control que «Redactar mejor las cartas» (editor.js). textContent siempre.
+// textContent siempre.
 (function () {
   const { api, h, poner } = window.SBN;
   const S = { datos: null, guardando: false, aviso: null };
@@ -36,7 +36,7 @@
 
   window.BandejaExt.seccion("ajustes", {
     id: /*id*/"vencimientos",
-    orden: 1002, // siempre justo debajo de «Redactar mejor las cartas»
+    orden: 1002,
     montar(donde) { donde.append(nodo); pintar(); cargar(); },
     cambios(lista) { if (lista.some(([c, id]) => c === "config" && id === "vencimientos") && !S.guardando) cargar(); },
     refrescar() { if (!S.guardando) cargar(); },

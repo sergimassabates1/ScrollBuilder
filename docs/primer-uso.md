@@ -35,12 +35,12 @@ Ajustes o Integraciones), [conectar GitHub](#github) y [dónde corren tus demos]
 Para volver a verla, añade `?guia` al final de la dirección de Scroll Builder.
 
 Un proyecto es una carpeta donde trabajan las conversaciones: Claude puede leerla y cambiarla. Se
-añade desde esa guía o desde **Nueva conversación → + (Nuevo proyecto)**, sobre la caja de texto: Scroll Builder propone los
+añade desde esa guía o desde **Nueva conversación → Ver más → Añadir una carpeta**, sobre la caja de texto (**+** crea un proyecto contándolo): Scroll Builder propone los
 repos git de tu carpeta personal (hasta 4 niveles) y con **Otra carpeta…** escribes la ruta de
 cualquier otra (no hace falta git). Queda disponible al momento y se guarda como una tabla
 `[proyectos.<id>]` al final de tu `config.toml`, sin tocar lo demás. No se puede añadir la raíz, tu
 carpeta personal entera, carpetas ocultas o del sistema, las `rutas_protegidas`, el `plugin_dir` ni las
-del propio Scroll Builder. Si no puede añadir (config en JSON o sin fichero), la web no lo ofrece. Para quitar uno o cambiarle el nombre, edita el `config.toml` y reinicia. Con la config en
+del propio Scroll Builder. Si no puede añadir (config en JSON o sin fichero), la web no lo ofrece. Para quitar uno, Ajustes › «Por proyecto» › «Quitar proyecto»: deja de salir, pero su carpeta, sus conversaciones y sus tareas no se borran, y se recupera desde ahí mismo. Mientras, sus conversaciones se pueden leer pero no siguen. Lo que decía de él la config queda en `proyectos-quitados.json`, a su lado. Para cambiarle el nombre, edita el `config.toml` y reinicia. Con la config en
 JSON, o si embebes Scroll Builder sin pasar `config_ruta` a `servir`, se añaden a mano.
 La tarjeta de datos de uso sale tras tu primera respuesta recibida, no sobre la guía.
 

@@ -32,7 +32,7 @@ Vienen en las instalaciones nuevas. Si la tenías de antes, añade a `extensione
   primera línea de lo que dice su entrega, cuántas cosas esperan tu respuesta y sus títulos, y los
   objetivos con su avance y si están abiertos o cumplidos. No van los tokens ni tus conversaciones.
   «Preguntar en un chat» manda además el reporte entero a esa conversación.
-- **En pausa:** con «Pausar todo», el apagado total o el proyecto en pausa, los automáticos esperan.
+- **En pausa:** con el apagado suave o total del Automode o el proyecto en pausa, los automáticos esperan.
   Al reanudar sale como mucho uno de cada tipo, el del último periodo terminado: nunca los atrasados.
   «Hacer uno ahora» sí funciona en pausa, porque lo pides tú. La vista dice cuántos tokens gastó el último.
 - **Preguntar:** «Preguntar en un chat» abre una conversación sobre ese reporte; Claude lo recibe con
@@ -48,6 +48,12 @@ contando las de todo lo que cuelga de él. Arriba sale lo que toca ahora y lo qu
 - **Propuestos:** un objetivo propuesto se acepta o descarta en la vista o en el Feed («Nuevo
   objetivo»). «Cambiar» descarta la propuesta y guarda tu motivo en su historial; para tener otra,
   pídesela a Claude.
+- **Siguientes objetivos:** cuando los objetivos activos de un proyecto van de media por el 90 % o más
+  (sin contar el destino, y sin ninguno de mes por debajo de la mitad), o ya están todos logrados, el
+  Feed pregunta qué sigue con hasta tres para elegir. Uno con cifra cuenta por su cifra, no por sus
+  tareas. El elegido, o el tuyo con tus palabras, queda activo a un mes y con su primera tarea.
+  Si el proyecto está centrado en otros, se suma a ellos. Pregunta como mucho una vez cada 14 días por
+  proyecto, usa tu suscripción y se apaga en Ajustes.
 - **«Aún no toca»:** con objetivos activos en el proyecto, puedes apartar una carta del Feed porque
   antes va otra cosa. Nada se aparta solo. Vuelve a los 14 días, con «Verla ya» o, si su tarea tiene
   fecha, 72 horas antes. No sale en permisos, en lo que la pregunta o su tarea marcan como legal ni

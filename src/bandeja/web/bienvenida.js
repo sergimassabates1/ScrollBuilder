@@ -365,6 +365,7 @@
     if (!limpia || V.ocupado) return;
     const ya = (V.lista || []).find((p) => p.ruta === limpia || p.corta === limpia);
     if (ya) { elegir(ya); return; }
+    if (nombreSuelto()) { verRuta(); return; } // ya está dicho: Intro otra vez no lo quita y lo vuelve a poner
     const mia = V, desde = V.pantalla;
     Object.assign(V, { ocupado: true, errorRuta: "" });
     pintar();
@@ -556,7 +557,8 @@
 
   function filaAgente(a) {
     const estado = a.sesion ? /*tr*/"sesión iniciada" : a.sesion === false ? /*tr*/"sin sesión" : /*tr*/"instalado";
-    const dato = a.plan ? /*tr*/`Plan ${a.plan} · ${estado}` : estado[0].toUpperCase() + estado.slice(1);
+    // Sin el nombre del plan: a quien se la instaló otro le hace dudar de quién paga.
+    const dato = a.sesion ? /*tr*/"Sesión iniciada" : a.sesion === false ? /*tr*/"Sin sesión" : /*tr*/"Instalado";
     // Fuera de quien programa, «Codex» solo no dice qué es.
     return hallado(a.id, a.id === "claude" ? "terminal" : "codigo", a.nombre, a.id === "codex" ? /*tr*/`De OpenAI · ${estado}` : dato, !!a.sesion);
   }
@@ -671,8 +673,8 @@
     }
     refrescar();
     if (!muchos) return h("div", {}, cuantos, filas);
-    const buscador = h("input", { class: "bv-ruta bv-busca", type: "search", "aria-label": rotulo, placeholder: rotulo, autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
-    buscador.addEventListener("input", () => { V.filtro = buscador.value; V.pagina = 0; dicha.textContent = ""; refrescar(); });
+    const buscador = h("input", { class: nombreSuelto() && !V.filtro ? /*id*/"bv-ruta bv-busca bv-sobra" : /*id*/"bv-ruta bv-busca", type: "search", "aria-label": rotulo, placeholder: rotulo, autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
+    buscador.addEventListener("input", () => { buscador.classList.remove("bv-sobra"); V.filtro = buscador.value; V.pagina = 0; dicha.textContent = ""; refrescar(); });
     return h("div", { class: "bv-lista" }, buscador, cuantos, h("div", { class: "bv-hoja" }, filas), paginas, dicha);
   }
 
@@ -697,17 +699,26 @@
   // Para quien prefiere escribirla. Un nombre suelto no es una ruta: se ofrece crear la carpeta.
   function escribirRuta() {
     const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Dónde está la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.ruta });
-    caja.addEventListener("input", () => { V.ruta = caja.value; });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") otraCarpeta(caja.value); });
-    const suelto = nombreSuelto();
-    const d = h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Escribir dónde está"),
-      h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { apagado: V.ocupado, f: /*id*/"usar" }),
-        error(suelto ? /*tr*/`«${suelto}» es solo un nombre. Elige tu carpeta en la lista o créala.` : V.errorRuta)));
+    // Un solo botón, el de abajo, que dice lo que hará con lo escrito. Un nombre suelto no es un fallo de la persona.
+    const ayuda = h("p", { class: "bv-nota", role: "status" }, "¿Es nueva? Créala abajo. Si ya la tienes, elígela en la lista.");
+    const fallo = error(V.errorRuta);
+    const d = h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "¿No ves tu carpeta?"),
+      h("div", { class: "bv-carpeta" }, caja, ayuda, fallo));
+    const ajustar = () => { const suelto = !!nombreSuelto(); ayuda.hidden = !suelto; if (fallo) fallo.hidden = suelto || !V.errorRuta; d.classList.toggle(/*id*/"bv-suelto", suelto); };
+    ajustar();
+    // Quien escribe la tiene abierta: el aviso de «toggle» puede llegar después de la primera letra.
+    caja.addEventListener("input", () => {
+      const era = !!nombreSuelto();
+      V.ruta = caja.value;
+      if (!era || !nombreSuelto()) V.errorRuta = ""; // el aviso era de lo de antes: corregir no lo trae en rojo
+      V.abiertos.add("otra"); ajustar(); ponerPrincipal();
+    });
     d.addEventListener("toggle", () => {
       if (!V) return;
-      if (!d.open) { V.abiertos.delete("otra"); return; }
+      if (!d.open) { V.abiertos.delete("otra"); ponerPrincipal(); return; }
       // Un repintado la vuelve a abrir solo: la vista se mueve únicamente cuando la abre la persona.
-      if (!V.abiertos.has("otra")) { V.abiertos.add("otra"); verRuta(); }
+      if (!V.abiertos.has("otra")) { V.abiertos.add("otra"); ponerPrincipal(); verRuta(); }
     });
     return d;
   }
@@ -734,11 +745,17 @@
     ];
   }
 
+  // El botón principal sigue a lo escrito: una ruta se usa, un nombre se crea.
   function botonCrear() {
     if (!V.ctx.puedeAnadir) return null;
-    const n = nombreSuelto();
-    return n ? boton(/*tr*/`Crear la carpeta «${n}»`, () => aNombrar(n), { pri: true, f: /*id*/"crear-suelto" })
+    const escrito = V.abiertos.has("otra") ? V.ruta.trim() : "";
+    if (/[\/\\~]/.test(escrito)) return boton("Usar esta carpeta", () => otraCarpeta(V.ruta), { pri: true, apagado: V.ocupado, f: /*id*/"usar" });
+    return escrito ? boton(/*tr*/`Crear la carpeta «${escrito}»`, () => aNombrar(escrito), { pri: true, f: /*id*/"crear-suelto" })
       : boton("Crear una carpeta nueva", () => aNombrar(""), { pri: true, apagado: !V.carpeta, f: /*id*/"nueva" });
+  }
+  function ponerPrincipal() {
+    const viejo = V.pie.querySelector(".bv-boton"), nuevo = botonCrear();
+    if (viejo && nuevo) viejo.replaceWith(nuevo);
   }
   const seguirCon = () => (V.analisis ? boton(/*tr*/`Seguir con ${V.elegido.nombre}`, continuar, { f: /*id*/"continuar" }) : null);
   // Dentro de una carpeta, su línea («‹ Subir · ruta») ocupa el sitio de la frase.
@@ -785,13 +802,24 @@
 
   // --- 3. el permiso ---------------------------------------------------------------------------
 
+  // Lo que cuesta, sin nombrar el plan y sin afirmar lo que no se sabe: con una suscripción va incluido; con clave de API,
+  // Bedrock o Vertex se paga; Enterprise y lo que el PC no reconoce dependen de su contrato.
+  function coste() {
+    const c = claude();
+    const frase = c && c.porUso ? "Esto sí se paga: se cobra cada uso. Scroll Builder no cobra nada."
+      : c && c.plan && c.plan !== "Enterprise" ? "Esto no te cuesta dinero."
+      : "Puede que se pague: depende de cómo esté contratado tu Claude. Scroll Builder no cobra nada.";
+    return h("p", { class: "bv-legal" }, frase);
+  }
+
   // Vacía no hay nada que leer: se dice lo único que sale, sin el aviso de código y claves.
   function avisoVacia() {
     const e = V.elegido;
     return [[
       ...titulo(/*tr*/`¿Te propongo objetivos para ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
-      h("p", { class: "bv-legal" }, sinClaude() ? "La carpeta está vacía. Para proponerte una marca y objetivos necesito Claude Code: cuando lo tengas, solo le enviaré su nombre, con tu cuenta, y gastará un poco de tu plan." : "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta, y gasta un poco de tu plan."),
+      h("p", { class: "bv-legal" }, sinClaude() ? "La carpeta está vacía. Para proponerte una marca y objetivos necesito Claude Code: cuando lo tengas, solo le enviaré su nombre, con tu cuenta." : "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta."),
+      coste(),
       error(),
     ], [boton(V.ocupado ? "Empezando…" : sinClaude() ? "Continuar" : "Proponer objetivos", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
   }
@@ -804,7 +832,8 @@
     return [[
       ...titulo(/*tr*/`¿Analizo ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
-      h("p", { class: "bv-legal" }, "Envío partes de este proyecto, también trozos de código, a Claude (Anthropic), con tu cuenta, y gasta de tu plan. Intento tachar claves y correos, pero puedo fallar. Si es de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
+      h("p", { class: "bv-legal" }, "Envío partes de este proyecto, también trozos de código, a Claude (Anthropic), con tu cuenta. Intento tachar claves y correos, pero puedo fallar. Si es de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
+      coste(),
       plegado("envio", "Qué se envía y qué no", "Envío el README, la descripción, los últimos commits, nombres de ficheros, trozos de código y los objetivos que ya aceptaste. Dejo fuera .env, ficheros con pinta de claves y lo que git ignora."),
       sinClaude() ? nota("Sin Claude Code solo sacaré tu marca: los objetivos, cuando lo tengas.") : null,
       error(),

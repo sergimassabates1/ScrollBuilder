@@ -26,6 +26,8 @@ test("una pregunta de tarea con dos opciones Sí / No es Sí / No; con otras, es
   assert.equal(C.tipoDe("tarea", tarea("A-2", "x", ["A) No", "B) Sí"])), "sino");
   assert.equal(C.tipoDe("tarea", tarea("A-3", "x", ["A) ejemplo.app", "B) ejemplo.com", "C) getejemplo.com"])), "pregunta");
   assert.equal(C.tipoDe("tarea", tarea("A-4", "x", ["A) Sí", "B) No", "C) Quizá"])), "pregunta");
+  const deImagenes = { eleccion: true, questions: [pregunta({ options: [op("Sí"), op("No")] })] };
+  assert.equal(C.tipoDe("chat", deImagenes), "pregunta"); // se elige una imagen, aunque se llamen Sí y No
   assert.equal(C.tipoDe("tarea", tarea("A-5", "x", [])), "pregunta"); // sin opciones: solo «Otra…»
 });
 
@@ -182,6 +184,12 @@ test("un aviso informativo con más preguntas detrás no es una Demostración", 
   assert.equal(C.tipoDe("chat", chat("b", "x", [aviso, pregunta()])), "pregunta");
 });
 
+test("la pregunta de un tope lleva de título la tarea: su texto es el mismo en todas", () => {
+  const c = C.cartaDe("tarea", tarea("T-3", "x", ["Mira qué ha fallado", "Cancelar la tarea"], { text: "Claude ha intentado esta tarea 3 veces.", deTope: true }));
+  assert.equal(c.titulo, "Elegir dominio");
+  assert.equal(c.texto, "Claude ha intentado esta tarea 3 veces.");
+});
+
 test("la fila de cifras se rellena desde la tarea: VENCE, DESBLOQUEA y OBJETIVO", () => {
   const q = chat("p", "proy-a", [pregunta()], { task: "PRA-146", colgadas: [{ id: "A" }, { id: "B" }], colgadasTotal: 2 });
   const tareas = { "PRA-146": { due: "2026-12-04", goal: "g1" } };
@@ -320,6 +328,19 @@ test("repartir ordena por prioridad y luego por antigüedad", () => {
   assert.deepEqual(cartas[1].motivos, ["vence"]);
 });
 
+test("en el Feed, lo más nuevo arriba, sea cual sea su prioridad; sin fecha, al final", () => {
+  const con = (id, since, nivel) => chat(id, "x", [pregunta()], { since, prioridad: { nivel, puntos: 1, motivos: [] } });
+  const cartas = C.repartir({ preguntas_chat: [con("vieja", "2026-12-01T08:00:00Z", 1), con("nueva", "2026-12-03T08:00:00Z", 3), con("sin", "", 1), con("media", "2026-12-02T10:00:00+01:00", 2)] });
+  assert.deepEqual(C.loNuevoArriba(cartas).map((c) => c.id), ["nueva", "media", "vieja", "sin"]);
+  const tanda = C.repartir({ preguntas_chat: [1, 2, 3].map((n) => con(`p${n}`, `2026-12-03T08:00:00.00${n}Z`, 3)) });
+  assert.deepEqual(C.loNuevoArriba(tanda).map((c) => c.id), ["p1", "p2", "p3"]); // las de una misma tanda, en su orden
+  // Lo que tiene parado un proyecto va delante aunque sea más viejo, también cada pregunta de su consulta.
+  const parte = { id: "parte", since: "2026-12-05T08:00:00Z", key: "c:m~1", parte: { madre: { key: "c:m" } } };
+  const orden = C.loNuevoArriba([...cartas.map((c) => ({ ...c, key: c.id })), parte], ["vieja", "c:m"]);
+  assert.deepEqual(orden.slice(0, 2).map((c) => [c.id, c.para]), [["parte", true], ["vieja", true]]);
+  assert.ok(orden.slice(2).every((c) => !c.para));
+});
+
 test("un aviso del editor es una Demostración", () => {
   const aviso = { key: "e:2026-12-08", id: "e:2026-12-08", scope: "*", titulo: "Decidido sin ti", texto: "Se eligió la opción recomendada en 2 cartas.", since: "2026-12-08T00:00:00Z", fuente: "aviso" };
   assert.equal(C.tipoDe("aviso", aviso), "demostracion");
@@ -446,13 +467,13 @@ test("una carta sin clasificar con texto legal, irreversible o de dinero (dólar
 
 // --- El feed: cada carta pendiente es un post ---------------------------------------------------------------------
 const IMG = "a".repeat(32), VID = "b".repeat(32);
-test("el post enseña los medios de la carta; sin ellos, la primera imagen de las opciones hace de portada", () => {
+test("el post enseña primero las imágenes de las opciones, con la letra de su botón, y luego los medios de la carta", () => {
   const conMedios = { medios: [{ clase: "video", id: VID }], pasos: [] };
   assert.deepEqual(C.mediosDePost(conMedios).map((m) => m.clase), ["video"]);
-  const conImagenEnOpcion = { medios: [], pasos: [{ opciones: [{ label: "A", imagen: null }, { label: "B", imagen: IMG }, { label: "C", imagen: VID }] }] };
-  const m = C.mediosDePost(conImagenEnOpcion);
-  assert.equal(m.length, 1);
-  assert.deepEqual([m[0].clase, m[0].id, m[0].titulo], ["imagen", IMG, "B"]);
+  const conImagenEnOpcion = { medios: [], pasos: [{ opciones: [{ label: "A", imagen: null }, { label: "B", imagen: IMG }, { label: "C", imagen: VID, rec: true }] }] };
+  assert.deepEqual(C.mediosDePost(conImagenEnOpcion).map((m) => [m.clase, m.id, m.opcion]), [["imagen", VID, "A · C"], ["imagen", IMG, "C · B"]]);
+  const conLosDos = { ...conImagenEnOpcion, medios: [{ clase: "pdf", id: "c".repeat(32) }] };
+  assert.deepEqual(C.mediosDePost(conLosDos).map((m) => m.clase), ["imagen", "imagen", "pdf"]);
   assert.deepEqual(C.mediosDePost({ medios: [], pasos: [{ opciones: [{ label: "A", imagen: "no-es-un-id" }] }] }), []);
   assert.deepEqual(C.mediosDePost({ medios: [], pasos: [] }), []);
   assert.deepEqual(C.mediosDePost(null), []);
@@ -503,4 +524,30 @@ test("la imagen va en pequeño si acompaña a una decisión, y grande si hay que
   assert.equal(C.conMiniatura(c("pregunta", IMG), img), false);
   assert.equal(C.conMiniatura(c("demostracion", null), img), false);
   assert.equal(C.conMiniatura(c("pregunta", null), [...img, ...img]), false);
+});
+
+// --- una pregunta por publicación -------------------------------------------------------------------------------------------
+const consulta = (extra = {}) => chat("t1", "x", [pregunta({ question: "¿Qué precio?" }), pregunta({ question: "¿Lo publicamos?", options: [op("Sí"), op("No")], por_que: { tipo: "legal", texto: "Sale con tu nombre." } }), pregunta({ question: "¿Qué color?", header: "Color", options: [op("Azul"), op("Verde")] })], { regla: [false, false, true], ...extra });
+const separadas = (it, ocultas, parciales) => C.separarPreguntas(C.repartir({ preguntas_chat: [it], parciales }), ocultas);
+
+test("una consulta con tres preguntas son tres cartas, cada una con lo suyo", () => {
+  const cs = separadas(consulta({ objetivos: { proyectos: [] } }));
+  assert.deepEqual(cs.map((c) => [c.key, c.titulo, c.tipo, c.pasos.length]), [["c:t1~0", "¿Qué precio?", "pregunta", 1], ["c:t1~1", "¿Lo publicamos?", "sino", 1], ["c:t1~2", "¿Qué color?", "pregunta", 1]]);
+  assert.equal(cs[1].texto, "Sale con tu nombre.");
+  assert.equal(C.pideTocar(cs[1]), "es legal");
+  assert.notEqual(C.pideTocar(cs[2]), "es legal"); // lo legal de una no frena a las demás
+  assert.deepEqual(cs.map((c) => C.admiteRegla(c)), [false, false, true]);
+  assert.deepEqual(cs.map((c) => !!c.metas), [true, false, false]); // la foto de los objetivos, una vez
+  assert.equal(cs[2].parte.madre.key, "c:t1");
+});
+
+test("lo ya contestado de una consulta no sale, y una pregunta sola sigue igual", () => {
+  const hecha = consulta(), guardado = { t1: { 0: { header: "Precio", elegidas: ["9 €"], otra: "", nota: "" } } };
+  assert.deepEqual(separadas(hecha, null, guardado).map((c) => c.key), ["c:t1~1", "c:t1~2"]);
+  assert.deepEqual(separadas(hecha, new Set(["c:t1~1"]), guardado).map((c) => c.key), ["c:t1~2"]);
+  // todas guardadas y sigue esperando (el mensaje no salió): vuelven, no se quedan escondidas
+  const todas = { t1: Object.fromEntries([0, 1, 2].map((k) => [k, guardado.t1[0]])) };
+  assert.equal(separadas(hecha, null, todas).length, 3);
+  const sola = separadas(chat("t2", "x", [pregunta()]));
+  assert.deepEqual([sola[0].key, sola[0].parte], ["c:t2", undefined]);
 });

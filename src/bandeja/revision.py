@@ -27,7 +27,7 @@ from bandeja import i18n, modelos
 from bandeja.ciclo import VIVOS, Runner, ultimos_runs
 from bandeja.linea import iso
 from bandeja.store import DELETE, Store, VersionConflict
-from bandeja.tareas import estado
+from bandeja.tareas import aceptada, estado
 
 log = logging.getLogger(__name__)
 
@@ -110,7 +110,10 @@ def trabajo_de(task: Mapping[str, Any]) -> str | None:
 def pendientes(store: Store) -> Pendientes:
     """Las entregas que esperan revisión."""
     entregadas = {
-        d["id"]: d["data"] for d in store.list("tasks") if entregada_en(d["data"]) is not None
+        d["id"]: d["data"]
+        for d in store.list("tasks")
+        # lo que la persona ya aceptó no se revisa: espera a publicarse
+        if entregada_en(d["data"]) is not None and not aceptada(d["data"])
     }
     revisiones: dict[str, list[tuple[str, Any]]] = {}  # tarea -> [(sesión, trabajo)]
     for x in store.list("sessions"):

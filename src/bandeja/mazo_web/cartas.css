@@ -108,7 +108,7 @@
 /* ---- la carta abierta, a pantalla completa ---------------------------------------------------------------------- */
 .cj-juego{position:fixed;inset:0;z-index:72;display:flex;flex-direction:column;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top);background:var(--bg);overflow:hidden}
 body.ll-con-pastilla .cj-juego{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
-body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /* la llamada a pantalla completa tapa la carta: su «Deshacer» es el único a la vista */
+body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /* la llamada a pantalla completa tapa la carta: lo suyo es lo único a la vista */
 .cj-barra{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px 0 16px}
 .cj-pos{font-size:var(--letra-1);color:var(--muted);white-space:nowrap}
 .cj-barra .spacer{flex:1}
@@ -205,6 +205,11 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-carta:has(.cj-op.voz-elegida) .cj-op.rec:not(.voz-elegida) .cj-letra{border-color:var(--line);color:var(--muted)}
 .cj-decide{align-self:flex-start;min-height:32px;padding:0 2px;border:0;background:none;font-size:var(--letra-1);color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 .cj-seguir{margin:0}
+/* el siguiente objetivo: las opciones, sueltas, y debajo el tuyo o «Ahora no» */
+.cj-resp.t-siguiente{gap:8px;border:0;border-radius:0;overflow:visible}
+.sig-ops{display:flex;flex-direction:column;gap:8px}
+.sig-ops .cj-op{min-height:56px;border:1px solid var(--line);border-radius:var(--radio-control)}
+.sig-pie{display:flex;gap:8px}
 /* las respuestas de las cartas que se aceptan o se cambian: botones, una principal */
 .cj-resp.t-sino,.cj-resp.t-accion,.cj-resp.t-demostracion,.cj-resp.t-resultado,.cj-resp.t-objetivo,.cj-resp.t-aprendizaje,.cj-resp.t-oportunidad,.cj-resp.t-recordatorio,.cj-resp.t-reparto,.cj-resp.t-cuotas,.cj-resp.t-rumbo{flex-direction:row;flex-wrap:wrap;gap:8px;border:0;border-radius:0;overflow:visible}
 .cj-r{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding:0 14px;border-radius:var(--radio-control);border:1px solid var(--line);background:var(--panel);font-size:var(--letra-2);font-weight:500;line-height:1.2;display:flex;align-items:center;justify-content:center;gap:2px 6px;flex-wrap:wrap}
@@ -272,14 +277,13 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-horas .cj-r{flex-direction:row;flex-wrap:nowrap;justify-content:space-between;padding:0 14px}
 .cj-horas .cj-r small{flex-basis:auto;white-space:nowrap}
 
-/* el aviso con «Deshacer»: 8 s, con la cuenta atrás a la vista*/
+/* el aviso del suelo: solo texto (se deshace con el ↶ de arriba); la línea es la cuenta atrás de lo que retiene la voz */
 /* El aviso va en el flujo, debajo de la carta (no flota encima): la carta cede su alto y ni la pista del gesto ni «Comentar» ni la
    barra «Más tarde · Mal planteada · Descartar» quedan tapadas. Con la pastilla de la llamada, el padding del juego ya deja su sitio. */
 .cj-aviso,.cj-feed-aviso{position:relative;flex:none;margin:0 12px calc(12px + env(safe-area-inset-bottom,0px));z-index:9;display:flex;align-items:center;gap:8px;padding:4px 12px;min-height:34px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);box-shadow:var(--shadow);font-size:var(--letra-2);overflow:hidden}
 body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-aviso[hidden],.cj-feed-aviso[hidden]{display:none}
 .cj-aviso .cj-aviso-t,.cj-feed-aviso .cj-aviso-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cj-deshacer{flex:none;min-height:28px;padding:0 6px;border:0;background:none;font-size:var(--letra-2);font-weight:600;color:var(--accent)}
 .cj-cuenta{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent);transform-origin:left;animation:cj-cuenta var(--ms,8000ms) linear forwards}
 @keyframes cj-cuenta{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 .cj-fin{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center}
@@ -416,6 +420,8 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post-texto{margin:0;font-size:var(--letra-2);line-height:1.42;color:var(--text);overflow-wrap:anywhere;white-space:pre-line}
 .cj-post:not(.abierto,.entero) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cj-post-vista{flex-shrink:0;margin:0;font-size:var(--letra-2);line-height:1.4;overflow-wrap:anywhere}
+/* La pregunta que tiene parado su proyecto: el mismo color que «Parado» en Proyectos */
+.cj-post-para{flex-shrink:0;margin:0;font-size:var(--letra-1);font-weight:600;line-height:1.4;color:var(--peligro-texto)}
 .cj-post-ficha{font-size:var(--letra-1);color:var(--muted)}
 .cj-post-ficha ul{margin:4px 0 0;padding-left:18px}
 /* «Ver más» y «Abrir en vivo»: los enlaces del post, en azul */
@@ -471,12 +477,22 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post>.cj-portadas{flex:0 1 clamp(150px,25vh,230px);min-height:96px}
 .cj-post[data-tipo="demostracion"]>.cj-portadas,.cj-post[data-tipo="resultado"]>.cj-portadas{flex-basis:clamp(190px,42vh,380px)}
 .cj-post.abierto>.cj-portadas{flex-shrink:0}
-.cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 32px) / var(--ar))} /* 32 px: los márgenes */
+.cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 76px) / var(--ar))} /* 76 px: los márgenes y la columna del logo */
+.cj-post>.rec-caja{margin-block:var(--e1)}
+.cj-medio-c[data-clase="recorrido"]{display:block;aspect-ratio:auto;max-height:none;padding:var(--e2);touch-action:auto;cursor:auto}
+.cj-post-rec{padding:2px var(--e2);border-radius:var(--radio-control);background:var(--hover)}
 .cj-portadas{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .cj-portadas::-webkit-scrollbar{display:none}
 .cj-portada{position:relative;flex:0 0 100%;min-width:0;margin:0;height:100%;border-radius:var(--radio-control);overflow:hidden;background:var(--hover);scroll-snap-align:start}
-.cj-portadas.varias .cj-portada{flex-basis:88%}
+/* con varias, el carrusel de siempre (carrusel.js), que llena la caja: la siguiente asoma y, con ratón, se arrastra o se pasa con ‹ › */
+.cj-portadas.varias{display:block;margin:0;overflow:visible}
+.cj-portadas.varias .carr-vista,.cj-portadas.varias .carr-pista{height:100%}
+.cj-portadas.varias .cj-portada.carr-diapo{border-left:0}
+.cj-portadas.varias .cj-portada[data-clase="video"],.cj-portadas.varias .cj-portada[data-clase="html"]{border-left:1px solid var(--line)}
+@media (hover:none){.cj-portadas.varias .carr-flecha{display:none}} /* con el dedo se desliza: nada encima de la imagen */
+.cj-post>.cj-portadas.opciones{flex-basis:clamp(190px,42vh,380px)} /* se elige mirando */
 .cj-portada[data-clase="video"],.cj-portada[data-clase="html"]{box-sizing:border-box;background:var(--panel);border:1px solid var(--line)}
+.cj-portada[data-clase="html"]{border-color:color-mix(in srgb,var(--text) 28%,transparent)} /* en oscuro, --line no se ve */
 .cj-portada video{display:block;width:100%;height:100%;object-fit:contain;background:black}
 .cj-portada .vis-en-linea,.cj-portada iframe{display:block;width:100%;height:100%;border:0;background:Canvas}
 .cj-portada-abrir{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
@@ -485,6 +501,13 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-portada-origen{position:absolute;bottom:var(--e2);right:var(--e2);pointer-events:none}
 .cj-portada-origen .vis-sello{display:inline-block;padding:3px 10px;border-radius:var(--radio-pildora);border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:var(--letra-1);white-space:nowrap}
 .cj-portada-origen .vis-det{display:none}
+/* el icono de ampliar: arriba a la derecha (abajo van el sello y los controles del vídeo), con 44 px de toque */
+.cj-portada>.cj-ampliar{position:absolute;top:var(--e2);right:var(--e2);z-index:1;padding:0;cursor:pointer}
+.cj-portada>button.cj-ampliar::after{content:"";position:absolute;inset:-5px}
+.cj-portada>span.cj-ampliar{pointer-events:none}
+@media (pointer:fine){.cj-portada[data-clase="html"]>.cj-ampliar{right:24px}} /* deja libre la barra de desplazamiento del HTML */
+.cj-post:not(.abierto) .cj-post-fila .cj-ampliar{top:4px;right:4px;width:24px;height:24px}
+.cj-post:not(.abierto) .cj-post-fila .cj-ampliar svg{width:14px;height:14px}
 
 /* las acciones del post, en una fila y sin cajas: lo que pesa son las respuestas */
 .cj-post-pie{display:flex;align-items:center;justify-content:space-between;gap:var(--e1);padding-right:var(--e1)} /* el toque del «⋯» no se sale del post */
@@ -496,16 +519,13 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 /* las hojas («Comentar», «Más tarde», «Cambiar»…) se abren pegadas al borde de abajo de la pantalla, no dentro del post */
 .cj-post .cj-hoja{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;max-height:80vh;max-height:80dvh;z-index:75;border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0}
 body.ll-con-pastilla .cj-post .cj-hoja{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
-/* el aviso con «Deshacer» del feed flota abajo, como el de la carta abierta */
+/* los avisos breves del feed flotan abajo, como los de la carta abierta */
 .cj .cj-feed-aviso{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:74;max-width:600px;margin:0 auto}
 body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
-/* con la barra lateral (56 px), las dos se centran en la columna del Feed y no en la pantalla */
+/* en el ordenador, las dos se centran con la columna del Feed y no con la pantalla (`centrarConLaColumna` la mide) */
 @media (min-width:761px){
-  .app .cj-post .cj-hoja{left:56px}
-  .app .cj .cj-feed-aviso{left:68px}
-}
-@media (max-width:400px){
-  .cj-portadas.varias .cj-portada{flex-basis:92%}
+  .app .cj .cj-post .cj-hoja{left:var(--cj-col-izq,56px);right:var(--cj-col-der,0px)}
+  .app .cj .cj-feed-aviso{left:calc(var(--cj-col-izq,56px) + 12px);right:calc(var(--cj-col-der,0px) + 12px)}
 }
 @media (min-width:761px){
   .cj.modo-feed>*{max-width:640px}
@@ -519,55 +539,6 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-portada .vis-portada,.cj-medio-c .vis-portada{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;min-height:120px;padding:16px;text-align:center;text-decoration:none;color:var(--text);overflow-wrap:anywhere}
 .cj-portada .vis-portada img,.cj-medio-c .vis-portada img{width:100%;height:100%;object-fit:contain}
 
-/* Grupo de preguntas (DESIGN.md §5 «Grupo de preguntas»).
-   Varias preguntas seguidas de una conversación son una carta: un carrusel con la siguiente asomando 16 px, el indicador «1/3» junto al
-   tipo y un solo botón al pie. Todo sale de los tokens del Mazo: sin color nuevo, sin sombra, sin degradado. */
-.cj-carta.cj-grupo{touch-action:auto} /* el dedo es de las preguntas: pasa de una a otra y no contesta ni descarta */
-.cj-grupo .cj-grupo-carr{min-width:0}
-.cj-grupo .carr-flecha{display:none} /* las flechas son las del indicador, junto al tipo */
-.cj-grupo .carr-pista{touch-action:pan-x pan-y;align-items:flex-start;border-radius:0}
-.cj-grupo .cj-tipo{flex:none;gap:2px}
-.cj-gi{flex:none;display:inline-flex;align-items:center;gap:0}
-.cj-gi-n{min-width:2.6em;text-align:center;font-size:var(--letra-1);font-weight:500;line-height:1;font-variant-numeric:tabular-nums;color:var(--muted)}
-.cj-gi-b{flex:none;width:44px;height:44px;margin:-14px -14px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text);font-size:var(--letra-4);line-height:1;cursor:pointer}
-.cj-gi-b:disabled{opacity:.3;cursor:default}
-.cj-gi-b:focus-visible{outline:2px solid var(--accent);outline-offset:-6px}
-@media (hover:hover){.cj-gi-b:not(:disabled):hover{background:var(--hover)}}
-.cj-post-der .cj-gi{margin-right:2px}
-/* una diapositiva: la pregunta con su pieza de la carta (título, «para qué», «Ver más», opciones, «Que decida el equipo») */
-.cj-gd{display:flex;flex-direction:column;gap:10px;min-width:0;padding-bottom:2px}
-.cj-gd-toca{margin:0;font-size:var(--letra-1);font-weight:600;color:var(--text)}
-.cj-gd .cj-decide.on{color:var(--accent);font-weight:600;text-decoration-thickness:2px}
-.cj-gd .cj-op:last-child{border-bottom:0}
-/* el envío: la acción principal de la carta, la única píldora rellena; con preguntas por delegar lleva una segunda línea */
-.cj-r.cj-enviar{display:flex;flex-direction:column;flex-wrap:nowrap;flex:none;align-items:center;justify-content:center;gap:2px;width:100%;min-height:48px;margin:0;padding:6px 14px;text-align:center}
-.cj-r.cj-enviar.dos{min-height:56px}
-.cj-enviar-l{font-size:var(--letra-3);font-weight:600;line-height:1.2}
-.cj-enviar-x{display:block;max-width:100%;font-size:var(--letra-1);font-weight:400;line-height:1.2;color:inherit;opacity:.92;white-space:normal}
-.cj-r.cj-enviar.pide{outline:2px solid var(--on-accent,#fff);outline-offset:-5px}
-.cj-gd-meta{align-items:center;gap:8px;font-size:var(--letra-1);color:var(--muted)}
-.cj-gd-meta .cj-hace{color:var(--muted)}
-.cj-grupo .cj-etiquetas.cj-gd-meta{margin:-4px 0 0}
-/* pantallas bajas (375×667): la pregunta, sus opciones y el botón caben sin scroll; el botón no se mueve */
-@media (max-height:700px){
-  .cj-grupo .cj-cara{gap:6px;padding-top:8px}
-  .cj-grupo .cj-gd{gap:6px}
-  .cj-grupo .cj-op{min-height:40px;padding-top:3px;padding-bottom:3px}
-  .cj-grupo .cj-comentar{min-height:40px}
-  .cj-grupo .cj-pie{gap:6px;padding-top:6px}
-  .cj-grupo .cj-gd-meta:not(:has(.cj-tema,.cj-prio)){display:none} /* «hace 5 h» solo cuando sobra sitio */
-  .cj-grupo .cj-op-t small{font-size:var(--letra-1);line-height:1.25}
-  .cj-grupo .cj-gd .cj-decide{min-height:26px}
-  .cj-grupo .cj-cab2{gap:5px}
-  .cj-grupo .cj-op{min-height:38px}
-  .cj-grupo .cj-cara{padding-bottom:4px}
-  /* 375x667 sin scroll interno en el peor caso (4 opciones y botón de dos líneas) */
-  .cj-grupo .cj-gd{gap:2px}
-  .cj-grupo .cj-op{padding-top:1px;padding-bottom:1px}
-  .cj-grupo .cj-pie{gap:4px;padding-top:4px}
-  .cj-grupo .cj-cara{gap:4px}
-}
-@media (prefers-reduced-motion:reduce){.cj-grupo .carr-pista{scroll-behavior:auto}}
 /* Vence sola (vencimientos.py): se lee sin desplegar; lo que no cabe es el final, el nombre de la opción. */
 .cj .cj-vence{flex:none;min-width:0;margin:0;font-size:var(--letra-1);line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -595,6 +566,11 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-post .cj-op:last-child{border-bottom:1px solid var(--line)}
 .cj-post .cj-op.on{border-color:var(--accent)}
 .cj-post .cj-letra{display:none}
+.cj-post .cj-resp.con-letra .cj-letra{display:grid} /* la misma letra que lleva su imagen */
+.cj-post .cj-resp.letras{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px} /* A B C D en una fila */
+.cj-post .cj-resp.letras .cj-op{justify-content:center;padding:0}
+.cj-post .cj-resp.letras .cj-op-t{display:none}
+.cj-post .cj-resp.letras .cj-letra{display:grid;width:auto;height:auto;border:0;background:none;font-size:var(--letra-2)}
 body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige diciendo la letra */
 .cj-post .cj-op-t b{font-weight:500}
 .cj-post .cj-op.rec,.cj-post .cj-resp.dos .cj-op.rec{padding-right:var(--e5)}
@@ -606,21 +582,60 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 /* sin sitio ni para eso: queda solo el enlace */
 .cj-post.muy-apretado:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:var(--e2) var(--e3)}
 .cj-post.muy-apretado:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
+/* un resultado enseña lo que pediste, la imagen y sus botones: lo demás, solo tras «Ver más» */
+.cj-post.tras-boton:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:0;border:0;background:none}
+.cj-post.tras-boton:not(.abierto) .cj-lamina::after{content:none}
+.cj-post.tras-boton:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
 /* los símbolos, en una sola fila */
 .cj-post-pie{flex-wrap:wrap;justify-content:flex-start;gap:var(--e1);margin-left:-11px;padding-right:0} /* el dibujo, a ras del texto: el toque de 44 px sobresale */
 .cj-post-pie>.cj-resp:not(.simbolos){flex:1 0 100%;padding-left:11px}
 .simbolos .cj-pulgares{display:flex;gap:var(--e1)}
 .cj-post-pie:empty{display:none}
 .cj-post .cj-resp.simbolos{flex:none;max-width:100%;flex-flow:row wrap;gap:var(--e1);margin:0}
-.cj-resp.simbolos .val-fila{flex:none;gap:var(--e1)}
+.cj-resp.simbolos .val-fila,.cj-votar .val-fila{flex:none;gap:var(--e1)}
 .cj-post .cj-r.sim,.cj-post .simbolos .val-feed,.cj-post .cj-post-pie>.cj-comentar,.cj-post .cj-post-pie>.cj-vivo{flex:none;display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text)}
 .cj-post .cj-r.sim.pri{color:var(--accent)}
 .cj-post .simbolos .val-feed[aria-pressed="true"]{background:none;color:var(--accent)}
 .cj-post .cj-post-pie>.cj-comentar>span,.cj-post .cj-post-pie>.cj-comentar>small{display:none}
 .cj-post .cj-post-pie>.cj-vivo{margin-left:auto}
 .cj-post .cj-post-pie>.cj-vivo::after{content:none}
+.cj-post .cj-post-pie>.cj-vivo.con-nombre{display:flex;align-items:center;gap:var(--e1);width:auto;padding:0 var(--e2);border-radius:var(--radio-pildora);color:var(--accent)}
 @media (hover:hover){.cj-post .cj-r.sim:hover,.cj-post .simbolos .val-feed:hover,.cj-post .cj-post-pie>.cj-comentar:hover,.cj-post .cj-post-pie>.cj-vivo:hover{background:var(--hover);filter:none}}
 @media (min-width:761px){article.cj-post .cj-resp.simbolos:not(.dos) .cj-r{flex:none;min-width:44px}}
 .cj-op-t>.pz-rec{margin-left:auto}
 .cj-rec-linea .pz-rec{font-size:var(--letra-1)}
 .cj-rec-linea .pz-rec::before{content:"★ ";font-size:inherit}
+
+/* ==== el hilo (DESIGN.md §5, «El Feed»): el logo en su columna y todo lo demás a su derecha, en la misma línea ==== */
+.cj-post{margin:0 -16px;padding:var(--e3) 16px var(--e2) 60px;gap:6px} /* 60 = margen 16 + logo 32 + aire 12; la línea va de lado a lado */
+.cj-feed-lista>.cj-post:nth-child(1 of :not(.sale)){padding-top:var(--e3)} /* con menos, el dedo se sale del post */
+/* La cabecera va por encima de lo que la sigue: sus botones sobresalen 12 px arriba (el relleno del post) y 12 abajo, donde
+   una miniatura o un carrusel les quitarían el dedo. El logo cuelga de ella, 44 px a su izquierda (logo 32 + aire 12). */
+.cj-post-cab{position:relative;z-index:2;gap:var(--e2);min-height:20px}
+.cj-post-cab:has(.cj-menu-l:not([hidden])){z-index:9}
+.cj-post-av{position:absolute;left:-44px;top:0}
+.cj-post-der{gap:0}
+.cj-post-der>.cj-prio{margin-right:var(--e1)}
+/* comentar y «abrir en vivo» arriba: se ven de 32 px y el dedo alcanza 44, sin alargar la cabecera */
+.cj-post .cj-post-der>.cj-comentar,.cj-post .cj-post-der>.cj-vivo{position:relative;flex:none;display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;margin:-12px 0;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);font-size:0}
+.cj-post .cj-post-der>.cj-comentar.con{color:var(--accent)}
+.cj-post .cj-post-der>.cj-comentar>span,.cj-post .cj-post-der>.cj-comentar>small{display:none}
+.cj-post .cj-post-der>.cj-vivo::after{content:none}
+@media (hover:hover){.cj-post .cj-post-der>.cj-comentar:hover,.cj-post .cj-post-der>.cj-vivo:hover{background:var(--hover)}}
+.cj-post-cab>.cj-menu{margin:-12px -4px -12px 4px;padding-right:0} /* 4 px: el toque del «⋯» no pisa a Comentar */
+.cj-post-pie{margin-bottom:-4px}
+.cj.modo-feed .cj-cab{box-shadow:-16px 0 var(--panel),16px 0 var(--panel)} /* tapa también los lados: la raya de lado a lado no asoma bajo la barra */
+.cj-post .cj-r:not(.sim){min-height:44px} /* «Sí / No» y demás botones de texto: zona de toque entera */
+/* dos opciones en columnas: el efecto en hasta 3 líneas y la ★ sin comerse el ancho */
+.cj-post .cj-resp.dos .cj-op{padding:6px 8px}
+.cj-post .cj-resp.dos .cj-op.rec{padding-right:22px}
+.cj-post .cj-resp.dos .cj-op .pz-rec{right:6px}
+.cj-post:not(.abierto,.apretado,.muy-apretado) .cj-resp.dos .cj-op-t small{-webkit-line-clamp:3}
+/* dos imágenes, una por opción: las dos rejillas son iguales y cada imagen mide lo que su opción */
+.cj-post .cj-resp.dos,.cj-post>.cj-portadas.parejas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cj-post>.cj-portadas.parejas{flex:0 0 auto;height:96px;min-height:0;grid-template-rows:100%}
+@media (min-width:761px){
+  .cj-post>.cj-portadas.parejas{height:clamp(200px,32vh,300px)}
+  .cj-post .cj-portada-abrir img{object-fit:contain;object-position:50% 50%} /* en el ordenador, toda imagen entera: nada recortado por los lados */
+}
+.cj .bv-post{margin:0 -16px;padding-left:16px;padding-right:16px} /* los de la bienvenida, con la misma línea de lado a lado */

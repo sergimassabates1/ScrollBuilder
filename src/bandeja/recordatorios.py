@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from bandeja import i18n, mazo_voz
+from bandeja import i18n, mazo_voz, proyectos
 from bandeja.linea import anadir, entrada
 from bandeja.store import Doc, Store, VersionConflict
 from bandeja.tareas import KIND_RECORDATORIO, es_recordatorio
@@ -288,18 +288,19 @@ def editar(store: Store, items: dict[str, Any], ahora: datetime) -> dict[str, An
 
 def avisos(store: Store, ahora: datetime) -> list[tuple[str, dict[str, Any]]]:
     """Un push por cada vez que toca: posponerlo y que vuelva da otro."""
+    fuera = proyectos.quitados_del_tablero(store)
     return [
         (
             f"rec:{c['id']}:{c['since']}",
             {
                 "title": i18n.t("Recordatorio: {0}").format(c["title"])[:120],
                 "body": (c["texto"] or i18n.t("Hecho, más tarde o descartar."))[:200],
-                "tag": f"sb-rec-{c['id']}",
                 "mazo": c["key"],
                 "tarea": c["id"],
             },
         )
         for c in tarjetas(store, None, ahora)
+        if str(c["scope"]) not in fuera
     ]
 
 

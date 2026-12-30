@@ -119,7 +119,7 @@ BandejaExt.vista("hola", {
 ```
 
 Si tu extensión ya lanza las tareas del tablero a su manera, decláralo con `Extension(lanza_tareas=True)`:
-las [tareas automáticas](configuracion.md#tareas-automáticas) de serie no corren y su bloque de Ajustes
+las [tareas automáticas](configuracion.md#tareas-automáticas) de serie no corren y sus mandos de «En directo»
 no sale. Y si ya rellena la rama y el PR de las tareas, `Extension(sigue_git=True)` apaga la
 [lectura de GitHub](configuracion.md#la-tarea-enseña-su-rama-y-su-pr) de serie y su regla de cierre.
 
@@ -157,7 +157,7 @@ queda como de serie.
 
 En Ajustes › «Por proyecto» (identidad visual y git) se suman datos con `Extension(ajustes_proyecto=AjustesProyecto(...))`: `detalle(nucleo, id, ficha, detalle)` añade claves a `GET /api/proyectos/<id>`, `fila(nucleo, id, ficha)` a cada proyecto de la lista y `solo_tablero=True` deja fuera los proyectos sin ficha en el tablero. Los bloques se ponen en la web con `SBPP.bloque({ id, orden, pintar(ctx) })` (la identidad va en 20 y GitHub en 40) y sus textos se cambian en `SBPP.textos`. Sin pantalla todavía: `POST /api/proyectos/nuevo` `{nombre, origen: "cero"|"empezado", tipo: "empresa"|"personal", unidoA?, idea?, madre?, carpeta?}` crea el proyecto entero, `GET /api/proyectos/<id>` devuelve `origen`, `tipo`, `idea` y `unidoA` y `PUT /api/proyectos/<id>/ficha` `{if_version, cambios}` los corrige.
 
-Ajustes › «Comprobaciones automáticas (CI)» lee GitHub Actions del repo de cada proyecto y solo mira. En la web, `SBCI.bloque({ id, orden, pintar(ctx) })` añade un bloque (runners van en 10, lo de ahora en 20 y los flujos en 50; con el mismo `id` sustituye al de serie, y con `nodo` queda fijo arriba) y `SBCI.textos` cambia los textos. Si tu instalación lee sus propios datos, `Extension(sirve_ci=True)` quita la ruta de serie y pones tu `GET /api/ci`, que puede partir de `bandeja.ci.leer`.
+Ajustes › «Comprobaciones» tiene arriba «En este ordenador» (`bandeja.comprobar`) y debajo lee GitHub Actions del repo de cada proyecto y solo mira. En la web, `SBCI.bloque({ id, orden, pintar(ctx) })` añade un bloque (runners van en 10, lo de ahora en 20 y los flujos en 50; con el mismo `id` sustituye al de serie, y con `nodo` queda fijo arriba) y `SBCI.textos` cambia los textos. Si tu instalación lee sus propios datos, `Extension(sirve_ci=True)` quita la ruta de serie y pones tu `GET /api/ci`, que puede partir de `bandeja.ci.leer`.
 
 **Cancelar una tarea** también es de serie. `directo.yo` es además el nombre que firma la cancelación
 (sin él, «ti»), y `Extension(al_cancelar=cancelar.Reglas(soltar=...))` cambia cómo se escribe la tarea

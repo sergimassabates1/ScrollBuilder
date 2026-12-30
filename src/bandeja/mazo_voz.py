@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from bandeja import bandeja, i18n
+from bandeja import bandeja, i18n, proyectos
 from bandeja import mazo_plantillas as plantillas
 from bandeja import mazo_preferencias as preferencias
 from bandeja.mazo_tipos import Opcion, Tarjeta, limpia_opcion
@@ -58,7 +58,7 @@ class Carta:
     crudo: dict[str, Any] = field(compare=False)
     # Solo las preguntas de tarea y las conversaciones de una sola pregunta se contestan por voz.
     resoluble: bool = True
-    # En pantalla va en una sola carta con otras preguntas de su conversación (`_en_grupo`).
+    # Su conversación espera también otras preguntas (`_en_grupo`): se contestan en la pantalla.
     agrupada: bool = False
 
     # Lo que el editor del mazo deja en la carta: sin editor, vacío.
@@ -313,8 +313,8 @@ def _es_permiso(q: dict[str, Any]) -> bool:
 
 
 def _en_grupo(items: list[dict[str, Any]]) -> set[str]:
-    """Las preguntas que el Mazo junta en UNA carta con otras de su conversación (`entraEnGrupo`
-    de `cartas-puro.js`). La voz no contesta grupos: cerraría solo la primera."""
+    """Las preguntas que esperan junto a otras de su misma conversación. En el Feed cada una es su
+    publicación; la voz no las contesta, para no cerrar una creyendo que las cierra todas."""
     grupos: dict[tuple[str, str], list[str]] = {}
     for it in items:
         qs = [q for q in it.get("questions") or [] if isinstance(q, dict)]
@@ -450,7 +450,7 @@ def _extension(store: Store, ahora: datetime) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for fuente in _FUENTES:
         out.update(fuente(store, ahora))
-    return out
+    return bandeja.sin_lo_de(out, proyectos.quitados_del_tablero(store))
 
 
 def fuera_de_la_voz(store: Store, ahora: datetime, en_voz: int) -> int:

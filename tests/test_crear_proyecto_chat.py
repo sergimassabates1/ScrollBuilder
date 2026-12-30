@@ -168,6 +168,20 @@ def test_clona_el_repo_y_si_falla_no_deja_nada(
     assert (casa / "club" / "README.md").exists()
 
 
+def test_uno_que_ya_estaba_en_el_tablero_conserva_su_id(
+    casa: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si se rompe, sale dos veces: el de sus tareas, sin carpeta, y otro vacío."""
+    chat = Chat(Equipo(casa), monkeypatch)
+    chat.store.set("scopes", "cl", {"name": PEDIDO["nombre"], "prefix": "CL"}, None)
+    error, texto = chat.pide(**PEDIDO)
+    assert not error, texto
+    assert chat.proyectos == ["cl"]
+    nueva = chat.store.get("sessions", chat.pasos[-1]["proyecto"]["sesion"])
+    assert nueva is not None and nueva["data"]["scope"] == "cl"
+
+
 def test_tras_leer_una_web_solo_lo_crea_el_boton_y_con_lo_que_se_vio(
     casa: Path,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
@@ -303,10 +317,13 @@ def test_que_chats_llevan_la_herramienta(tmp_path: Path) -> None:
     cfg = Config.model_validate({"data_dir": tmp_path})
     argv = argv_ligera(session_id="s", resume=False, model="sonnet", cfg=cfg, crea_proyectos=True)
     servidor = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]["bandeja"]
-    assert servidor["env"]["BANDEJA_SOLO"] == desde_chat.HERRAMIENTA
+    assert servidor["env"]["BANDEJA_SOLO"] == ",".join(
+        [desde_chat.HERRAMIENTA, "quitar_proyecto", "feed", "ensenar", "crear_tarea"]
+    )
     assert desde_chat.NOMBRE_COMPLETO in argv[argv.index("--allowedTools") + 1].split(",")
     sin = argv_ligera(session_id="s", resume=False, model="sonnet", cfg=cfg)
     cerrado = argv_solo_carpeta(
         session_id="s", resume=False, model="sonnet", cfg=cfg, repo=tmp_path
     )
     assert desde_chat.HERRAMIENTA not in " ".join([*sin, *cerrado])
+    assert "quitar_proyecto" not in " ".join([*sin, *cerrado])

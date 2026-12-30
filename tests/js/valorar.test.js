@@ -31,6 +31,7 @@ async function cargar(respuesta) {
   const document = { head: nodo("head"), createElementNS: (_, t) => nodo(t) };
   vm.runInNewContext(FUENTE, { BandejaExt, window, document });
   await window.SBVAL.listo;
+  for (const f of window.SBCARTAS_EXT || []) f({ valoracion: (v) => { env.feed = v; } });
   return env;
 }
 
@@ -57,4 +58,27 @@ test("un toque guarda, el comentario solo sale con «no me gusta» y repetir qui
 test("si las rutas son de otra extensión, no registra nada", async () => {
   const env = await cargar({ valoraciones: [] });
   assert.equal(env.valorador, null);
+});
+
+test("en una carta que vuelve con «Deshacer», quitar el pulgar también se guarda", async () => {
+  const env = await cargar({ origen: "bandeja", valoraciones: [] });
+  const c = { fuente: "oportunidad", tipo: "oportunidad", key: "op:1", titulo: "Taller", scope: "web" };
+  const st = {}, v = { repintarResp() {} };
+  const [, no] = env.feed.pulgares({}, {}, c, st, v).hijos;
+  no.tocar();
+  await env.feed.guardar({}, c, st);
+  no.tocar();
+  await env.feed.guardar({}, c, st);
+  await env.feed.guardar({}, c, st); // ya no hay nada que quitar
+  assert.deepEqual(env.enviados.map((x) => x.voto), ["dislike", null]);
+});
+
+test("lo escrito antes de que lleguen los pulgares se guarda con el voto", async () => {
+  const env = await cargar({ origen: "bandeja", valoraciones: [{ que: { tipo: "carta", id: "av:1" }, voto: "like", comentario: "viejo" }] });
+  const c = { fuente: "chat", tipo: "demostracion", key: "av:1", titulo: "Portada", scope: "web" };
+  const st = { ajuste: " Más grande " };
+  const [, no] = env.feed.pulgares({}, {}, c, st, { repintarResp() {} }).hijos;
+  no.tocar();
+  await env.feed.guardar({}, c, st);
+  assert.deepEqual(env.enviados.map((x) => [x.voto, x.comentario]), [["dislike", "Más grande"]]);
 });

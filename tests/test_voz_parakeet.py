@@ -21,6 +21,7 @@ from bandeja.store import Store  # noqa: E402
 
 M = voz.MUESTREO
 FALSOS = {n: n.encode() for n in voz_parakeet.FICHEROS}
+PUBLICADOS = dict(voz_parakeet.FICHEROS)  # antes de que `_huellas` los cambie
 
 
 def _tar(tmp_path: Path, ficheros: dict[str, bytes]) -> str:
@@ -58,6 +59,31 @@ def test_un_modelo_cambiado_no_se_usa_y_se_dice(tmp_path: Path) -> None:
     d.lanzar()
     assert not d.esperar(10) and not d.carpeta.exists()
     assert "tokens.txt no es el esperado" in (d.error or "")
+
+
+def test_las_huellas_son_las_del_paquete_publicado() -> None:
+    """El 25-12-2026 se volvió a publicar el paquete (k2-fsa/sherpa-onnx#4595): otro `encoder` y sus
+    pesos aparte. Con las huellas de antes, nadie que instalara de nuevo podía dictar."""
+    assert PUBLICADOS["encoder.int8.onnx"].startswith("8acac1919699fbb0")
+    assert PUBLICADOS["encoder.int8.weights"].startswith("db43529de7127784")
+    assert next(iter(PUBLICADOS)) == "encoder.int8.weights"  # se mueven antes que el `encoder`
+
+
+def test_quien_ya_tenia_el_modelo_entero_no_lo_vuelve_a_bajar(tmp_path: Path) -> None:
+    d = voz_parakeet.Descarga(tmp_path)
+    for n in voz_parakeet.FICHEROS:
+        if n != voz_parakeet.PESOS:
+            (tmp_path / n).write_bytes(b"x")
+    assert not d.lista()  # al paquete de ahora, sin sus pesos, le falta algo
+    with (tmp_path / "encoder.int8.onnx").open("wb") as f:
+        f.truncate(voz_parakeet.ENTERO_MIN)  # disperso: no ocupa disco
+    assert d.lista()
+
+
+def test_las_cifras_no_se_pegan_a_la_palabra_de_antes() -> None:
+    piezas = [" vend", "er", " ", "2", "0", " bicis", "."]
+    palabras = voz_parakeet.a_palabras(piezas, [n / 10 for n in range(7)], [0.1] * 7)
+    assert [p["texto"] for p in palabras] == ["vender", "20", "bicis."]
 
 
 class Reconocedor:
@@ -150,6 +176,16 @@ def test_el_vivo_oye_lo_anterior_sin_volver_a_escribirlo(ligero: Any) -> None:
 def test_en_un_equipo_lento_el_vivo_no_carga_con_el_contexto(ligero: Any) -> None:
     """Si lo hiciera, el texto llegaría segundos tarde."""
     ligero._ritmo = 0.5
+    ligero.parcial(_audio(8), 6.5, "es")
+    assert ligero.r.oido[-1][0] == 1.5 * M
+
+
+def test_una_pasada_corta_no_hace_creer_que_el_equipo_es_lento(ligero: Any) -> None:
+    """Medido: 1 s de audio tarda 0,07 s y 7,5 s tardan 0,25 s. Sin contexto, el texto baila más."""
+    ligero._medir(1.0, 0.07)
+    ligero.parcial(_audio(8), 6.5, "es")
+    assert ligero.r.oido[-1][0] == 7.5 * M
+    ligero._medir(1.0, 0.3)  # con el equipo saturado, sí
     ligero.parcial(_audio(8), 6.5, "es")
     assert ligero.r.oido[-1][0] == 1.5 * M
 

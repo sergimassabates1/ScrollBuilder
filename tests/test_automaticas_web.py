@@ -1,5 +1,7 @@
 """Las rutas de Ajustes de las tareas automáticas: leer, guardar, 409 y con otro lanzador."""
 
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -8,6 +10,7 @@ import pytest
 from starlette.testclient import TestClient
 from test_automaticas import Mundo, Runner
 
+from bandeja import automaticas
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -82,24 +85,6 @@ def test_leer_guardar_y_chocar(tmp_path: Path) -> None:
     assert d["parado"] == "sin_dato"
     assert c.put("/api/automaticas", json=cuerpo, headers=csrf).status_code == 409
     mal = {**cuerpo, "if_version": d["version"], "proyectos": ["otro"]}
-    assert c.put("/api/automaticas", json=mal, headers=csrf).status_code == 400
-
-
-def test_el_reparto_se_guarda_y_lo_de_antes_sigue_valiendo(tmp_path: Path) -> None:
-    """Si al actualizar se pierde lo guardado, o un guardado sin el campo apaga el reparto."""
-    c, csrf = _cliente(tmp_path)
-    store = Store(tmp_path / "t.db")
-    antes = {"proyectos": ["web"], "aLaVez": 2, "limite": 90}
-    store.set("config", "automaticas", antes, None)
-    d = c.get("/api/automaticas").json()
-    assert (d["proyectos"][0]["activo"], d["limite"], d["repartir"]) == (True, 90, False)
-    cuerpo = {**antes, "if_version": d["version"], "repartir": True}
-    d = c.put("/api/automaticas", json=cuerpo, headers=csrf).json()
-    assert d["repartir"] and c.get("/api/automaticas").json()["repartir"]
-    sin_campo = {**antes, "if_version": d["version"], "limite": 50}
-    d = c.put("/api/automaticas", json=sin_campo, headers=csrf).json()
-    assert (d["limite"], d["repartir"]) == (50, True)
-    mal = {**cuerpo, "if_version": d["version"], "repartir": "si"}
     assert c.put("/api/automaticas", json=mal, headers=csrf).status_code == 400
 
 
@@ -219,19 +204,60 @@ def test_con_otro_lanzador_no_se_da_ninguna(tmp_path: Path) -> None:
     assert _quien(c, csrf, store, "T-1", claude=False).status_code == 403
 
 
+def test_encender_desde_en_directo_solo_cambia_los_proyectos(tmp_path: Path) -> None:
+    """Gasta la suscripción: con algo cambiado en otra pantalla no se escribe, y los topes y lo
+    puesto en Ajustes siguen igual."""
+    c, csrf = _cliente(tmp_path)
+    ajustes = {"proyectos": [], "aLaVez": 1, "limite": 50}
+    c.put("/api/automaticas", json={"if_version": 0, **ajustes}, headers=csrf)
+    c.put("/api/automaticas/concurrencia", json={"max": 9, "media": 8}, headers=csrf)
+
+    def encender(**cambios: Any) -> Any:
+        cuerpo = {"if_version": 1, "proyectos": ["web"], **cambios}
+        return c.put("/api/automaticas/proyectos", json=cuerpo, headers=csrf)
+
+    assert encender(if_version=0).status_code == 409
+    assert encender(proyectos=["otro"]).status_code == 400
+    d = c.get("/api/automaticas").json()
+    assert (d["proyectos"][0]["activo"], d["version"]) == (False, 1)
+    d = encender().json()
+    assert d["proyectos"][0]["activo"]
+    assert (d["concurrencia"]["max"], d["concurrencia"]["media"]) == (9, 8)
+    assert d["limite"] == 50
+
+
+def test_si_falla_la_segunda_escritura_no_se_guarda_nada(tmp_path: Path) -> None:
+    """Sin una sola transacción quedarían encendidas y con un mínimo por encima de su máximo."""
+    _cliente(tmp_path)
+    store = Store(tmp_path / "t.db")
+    store.set("config", "concurrencia", {"min": 2, "media": 3}, None)
+    with closing(sqlite3.connect(tmp_path / "t.db")) as con, con:
+        con.execute(
+            "CREATE TRIGGER rota BEFORE UPDATE ON docs WHEN NEW.id = 'concurrencia' "
+            "BEGIN SELECT RAISE(ABORT, 'disco roto'); END"
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        automaticas.encender(store, proyectos=["web"], if_version=0, conocidos={"web": None})
+    assert store.get("config", "automaticas") is None
+
+
 def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
-    """Sin tareas automáticas no sale; encendidas, guarda, dice por qué no llega al mínimo y bajar
+    """Sin tareas automáticas no sale; encendidas, guarda, no avisa si no llega al mínimo y bajar
     cuántas a la vez no tropieza con un mínimo puesto antes."""
     c, csrf = _cliente(tmp_path)
-    assert c.get("/api/concurrencia").json() == {}
+    # También apagadas: el tope se ve y se cambia antes de empezar a gastar
+    d = c.get("/api/concurrencia").json()
+    assert (d["encendidas"], d["ajustes"]["max"]) == (False, 1)
     cuerpo: dict[str, Any] = {"if_version": 0, "proyectos": ["web"], "aLaVez": 3, "limite": 90}
     c.put("/api/automaticas", json=cuerpo, headers=csrf)
     d = c.get("/api/concurrencia").json()
     assert (d["ajustes"]["min"], d["ajustes"]["media"], d["ajustes"]["max"]) == (0, 0, 3)
-    assert d["estado"] == {"nivel": "ok"}
     d = c.put("/api/concurrencia", json={"min": 2, "media": 3}, headers=csrf).json()
-    assert d["estado"]["nivel"] == "bajo_minimo" and d["estado"]["causaTexto"]
+    assert d["ajustes"]["min"] == 2 and "estado" not in d
     assert c.put("/api/concurrencia", json={"media": 9}, headers=csrf).status_code == 400
+    # El motivo habla de lo que se ve en la barra, no de la media
+    r = c.put("/api/concurrencia", json={"min": 9, "media": 9}, headers=csrf)
+    assert (r.status_code, "El mínimo (9)" in r.text) == (400, True)
     r = c.put("/api/automaticas/concurrencia", json={"aLaVez": 1}, headers=csrf)
     assert r.status_code == 200, r.text
     d = c.get("/api/concurrencia").json()

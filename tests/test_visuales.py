@@ -443,3 +443,15 @@ def test_la_purga_quita_restos_parciales_viejos(tmp_path: Path) -> None:
     fresco.write_bytes(b"x")
     alm.guardar({"ruta": str(_fichero(tmp_path, "a.png")), "titulo": "x"})
     assert not resto.exists() and fresco.exists()
+
+
+def test_opcion_de_es_una_imagen_para_mirar() -> None:
+    base = {"titulo": "Azul", "origen": "dibujo", "opcion_de": "¿Qué portada usamos?"}
+    v = mod.validar({**base, "ruta": "/tmp/a.png", "para": "mirar"})
+    mod.exigir_demo(v)
+    assert mod.ficha(v)["opcion_de"] == "¿Qué portada usamos?"
+    with pytest.raises(VisualInvalido, match="solo va con una imagen"):
+        mod.validar({**base, "ruta": "/tmp/a.html"})
+    for extra in ({"para": "prueba"}, {"para": "mirar", "pedir_nota": "probar"}):
+        with pytest.raises(VisualInvalido, match="opcion_de"):
+            mod.exigir_demo(mod.validar({**base, "ruta": "/tmp/a.png", **extra}))

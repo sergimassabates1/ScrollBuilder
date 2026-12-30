@@ -1,6 +1,7 @@
-// Ajustes → «Pausa y foco» en un móvil: se pausa y reanuda un proyecto y se pone y quita un veto.
+// «En directo» → la fila del proyecto, en un móvil: se pausa y reanuda un proyecto y se pone y quita un veto.
 // Uso: node pausa_foco_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { abrirFilas } = require("./rutas");
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 
 (async () => {
@@ -13,13 +14,15 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   await p.fill('input[name="password"]', "una-contraseña-larga");
   await p.click('#form-login button[type=submit]');
   await p.waitForSelector('[data-view="chat"]', { state: "attached", timeout: 10000 });
-  await p.evaluate(() => window.BandejaExt.irA("ajustes"));
-  const mando = p.locator(".au-mando");
+  await p.evaluate(() => window.BandejaExt.irA("directo"));
+  await abrirFilas(p);
+  await p.locator('[data-ver="demo"]').click();
+  const mando = p.locator('[data-mando="demo"]');
   const boton = (nombre) => mando.getByRole("button", { name: nombre, exact: true });
   const out = {};
   await boton("Pausar").click();
   await boton("Reanudar").waitFor();
-  out.pausado = await mando.locator(".au-cab").innerText();
+  out.pausado = await p.locator(".hilo-f", { has: p.locator('[data-ver="demo"]') }).innerText();
   await boton("Reanudar").click();
   await boton("Pausar").waitFor();
   await mando.locator(".au-sel").selectOption("veto:legal");

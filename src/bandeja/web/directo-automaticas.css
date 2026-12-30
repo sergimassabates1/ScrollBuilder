@@ -1,0 +1,23 @@
+/* Las tareas automáticas en «El hilo» (DESIGN.md §5): el interruptor de cada fila, sus mandos y «Más ajustes». Las piezas son `.au-*`. */
+.aut[hidden],.aut [hidden]{display:none}
+.aut-panel{max-width:520px}
+.aut .seg button,.au-mando .seg button{min-width:52px;min-height:44px;justify-content:center;font-size:var(--letra-2)}
+.au-mando{display:flex;flex-direction:column;gap:var(--e2);width:100%;color:var(--text)}
+.au-mando .seg{width:fit-content}
+.au-mando .btn,.au-mando .au-sel{min-height:44px}
+.au-mando .au-orden{margin:0;padding-left:0}
+.aut-acc{display:flex;flex-wrap:wrap;gap:var(--e2)}
+.au-mando .au-sel{width:auto;flex:1;min-width:0;margin:0}
+.au-mando [aria-disabled="true"],.hilo-sw [aria-disabled="true"],.aut [aria-disabled="true"]{opacity:.45;cursor:default}
+.hilo-sw{display:flex;flex:none;margin:-14px 0}
+.hilo-parado{color:var(--peligro-texto)}
+.hilo-f.sin-uso{grid-template-columns:minmax(0,1fr)}
+.hilo-f.sin-uso .hilo-nom{align-items:center;min-height:44px;cursor:default}
+.hilo-f.sin-uso .hilo-d{grid-column:1}
+.hilo-pro{flex:1;min-width:0;min-height:44px;text-align:left;font-size:var(--letra-2)}
+/* «Más ajustes» comparte línea con «Ver los N proyectos»: el círculo sigue cabiendo entero en el móvil */
+.hilo:has(.hilo-ls [data-mas]) .aut>.aut-abrir{display:block;margin:-44px 0 0 auto}
+.aut>.aut-abrir[hidden]{display:none}
+.hilo.cerrado .aut>.aut-abrir,.hilo.cerrado .aut>.aut-panel{display:none}
+.hilo.cerrado{margin-top:var(--e2)}
+.hilo.cerrado .hilo-cab{margin-bottom:0}

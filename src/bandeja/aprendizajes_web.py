@@ -103,7 +103,8 @@ def marcar_reglas(store: Store, items: dict[str, Any]) -> dict[str, Any]:
     for it in items.get("preguntas_chat") or []:
         comun = (it.get("title"), it.get("redaccion"))
         admite = [
-            not it.get("bloqueoPc") and _admite(store, it.get("task"), q, *comun)
+            not (it.get("bloqueoPc") or it.get("eleccion"))
+            and _admite(store, it.get("task"), q, *comun)
             for q in it.get("questions") or []
         ]
         chats.append({**it, "regla": admite})

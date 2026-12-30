@@ -89,11 +89,15 @@ def limpiar(bruto: str | None) -> bytes:
     if fondo := raiz.get("fill"):
         _comprobar("fill", fondo, _COLOR)
     cuenta = [0]
-    dentro = "".join(_forma(n, 1, cuenta) for n in raiz)
+    # El grupo que se añade cuenta como nivel: lo que sale de aquí vuelve a entrar igual.
+    dentro = "".join(_forma(n, 2 if fondo else 1, cuenta) for n in raiz)
     if not cuenta[0] or (raiz.text or "").strip():
         raise ValueError("SVG vacío o con texto")
     grupo = f'<g fill="{fondo}">{dentro}</g>' if fondo else dentro
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">{grupo}</svg>').encode()
+    limpio = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">{grupo}</svg>'
+    if len(limpio) > SVG_MAX:  # escrito entero puede crecer
+        raise ValueError("SVG no admitido")
+    return limpio.encode()
 
 
 def _comprobar(nombre: str, valor: str, patron: re.Pattern[str]) -> str:

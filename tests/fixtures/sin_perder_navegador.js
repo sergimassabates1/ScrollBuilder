@@ -37,6 +37,11 @@ const tecleo = (mes, dia) => `${mes}${dia}${anio}`;
     await p.locator(`.row[data-open="${id}"]`).click({ position: { x: 5, y: 5 } });
     await p.locator(`input[data-tf="${campo}"]`).click({ position: { x: 8, y: 8 } });
   };
+  // La ficha se cierra con `history.back()`, que tarda: recargar antes de que acabe la reabre.
+  const cerrarFicha = async () => {
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(() => !(history.state && history.state.f));
+  };
   const cambiar = async (id, cambios) => {
     await otra.evaluate(
       async ([id, cambios]) => {
@@ -60,7 +65,7 @@ const tecleo = (mes, dia) => `${mes}${dia}${anio}`;
   await p.evaluate(() => document.activeElement.blur());
   await dormir(1500);
   out.reintento = (await enElServidor("T-1")).due;
-  await p.keyboard.press("Escape"); // cierra la ficha: la recarga no la reabre
+  await cerrarFicha();
 
   // 2. Cambio ajeno del fin, un inicio que lo pasa, otro cambio ajeno: salir no pisa el segundo.
   await abrir("T-2", "start");
@@ -74,7 +79,7 @@ const tecleo = (mes, dia) => `${mes}${dia}${anio}`;
   await p.evaluate(() => document.activeElement.blur());
   await dormir(1500);
   out.inicio = (await enElServidor("T-2")).start;
-  await p.keyboard.press("Escape"); // cierra la ficha: la recarga no la reabre
+  await cerrarFicha();
 
   // 3. La pregunta se repinta (otra tarjeta con su id): la imagen de «Otra…» sigue y se envía.
   await p.evaluate(() => {

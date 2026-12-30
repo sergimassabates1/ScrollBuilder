@@ -37,6 +37,7 @@ const res = { errores: [] };
   await informe.locator(".cj-hoja .c-enviar").click();
   const otra = p.locator(".cj-post:not(.sale)", { hasText: "Informe de ventas", has: p.locator(".cj-comentar.con") });
   await otra.first().waitFor({ timeout: 20000 });
+  await p.waitForTimeout(500); // la entrega entra arriba del todo: el Feed no contesta durante 400 ms
   await otra.first().locator(".cj-comentar").click();
   res.borrador = await p.locator(".cj-hoja .c-form textarea").evaluateAll((ts) => ts.map((t) => t.value));
   await p.locator(".cj-hoja-x").click();

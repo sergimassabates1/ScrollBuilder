@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -22,7 +22,7 @@ from bandeja import i18n, modelos, uso
 from bandeja.esperas import esperando_del_store, pregunta_viva
 from bandeja.linea import anadir, entrada, iso
 from bandeja.store import DELETE, Store, VersionConflict, Write
-from bandeja.tareas import estado
+from bandeja.tareas import estado, por_revisar
 
 log = logging.getLogger(__name__)
 
@@ -336,6 +336,13 @@ def sesion_cortada(run: Mapping[str, Any], ahora: datetime, arranque: datetime) 
     return fin is not None and ahora - max(fin, arranque) >= GRACIA_HUERFANA
 
 
+def parada_al_final(runs: Iterable[Mapping[str, Any]]) -> bool:
+    """Lo último que corrió en la tarea, en cualquiera de sus conversaciones, lo paró la persona.
+    Una parada anterior a algo que se retomó ya no cuenta."""
+    ultimo = max(runs, key=lambda r: str(r.get("createdAt") or ""), default=None)
+    return ultimo is not None and la_paro(ultimo)
+
+
 def devolver_sin_entrega(
     store: Store, ahora: datetime, *, reglas: Reglas | None = None
 ) -> list[Devolucion]:
@@ -375,7 +382,7 @@ def devolver_sin_entrega(
         propio = lane.get("session") == sid or (
             not lane.get("session") and lane.get("note") == t.nota
         )
-        if lane.get("entregada") or not propio:
+        if lane.get("entregada") or not propio or por_revisar(previo):
             continue
         presencia = presencia or atascos.Presencia(store)
         if presencia.ocupada({**previo, "id": tid}):  # otra conversación sigue en ella
@@ -521,6 +528,8 @@ def devolver_huerfanas(
             continue
         sid = lane.get("bandejaSession")
         if not isinstance(sid, str) or not sid or sid in de_trabajo or lane.get("entregada"):
+            continue
+        if por_revisar(previo):  # ya fusionado: lo entrega `integradas`
             continue
         if r.es_servicio(previo):
             continue

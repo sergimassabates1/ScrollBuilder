@@ -36,19 +36,22 @@ from starlette.routing import Route
 from bandeja import (
     cuotas_carta,
     editor,
+    esperan,
     mazo_preferencias,
     mazo_rutas,
     oportunidades_web,
+    parciales,
     piezas,
     recordatorios,
     repetidas,
     resultados,
     rumbo,
+    siguientes_web,
     valoraciones,
     vencimientos,
 )
 from bandeja.aprendizajes_web import con_aprendizajes
-from bandeja.extensiones import Extension, Nucleo, Vista
+from bandeja.extensiones import Extension, Nucleo, Trabajo, Vista
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -88,14 +91,20 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
             owner_de=n.cfg.owner_de,
         ),
         Route("/api/mazo/piezas", n.protegido(False)(ver_piezas)),
+        *parciales.rutas(n),
         *rumbo.rutas(n),
         *oportunidades_web.rutas(n),
+        *siguientes_web.rutas(n),
     ]
 
 
 def items(store: Store, scope: str | None, ahora: datetime) -> dict[str, Any]:
-    """Lo que el Mazo añade a `/api/bandeja`: los tipos de carta que el usuario silenció."""
-    return {"mazo_prefs": {"no_preguntar": sorted(mazo_preferencias.silenciados(store))}}
+    """Lo que el Mazo añade a `/api/bandeja`: los tipos de carta que el usuario silenció y lo ya
+    contestado de las consultas a las que les falta alguna pregunta."""
+    return {
+        "mazo_prefs": {"no_preguntar": sorted(mazo_preferencias.silenciados(store))},
+        "parciales": parciales.todas(store),
+    }
 
 
 def extension(cfg: Config) -> Extension:
@@ -116,6 +125,8 @@ def extension(cfg: Config) -> Extension:
         ),
         estaticos=WEB,
         bandeja=items,
+        privadas=(parciales.COLECCION,),
+        trabajos=(Trabajo("parciales", parciales.limpiar, cada_minutos=60),),
         al_arrancar=lambda n: piezas.marcar(n.store, piezas.propias(n.cfg)),
     )
     if not piezas.propias(cfg):  # otra extensión trae las suyas: el Mazo solo
@@ -126,11 +137,13 @@ def extension(cfg: Config) -> Extension:
     for sumar in (
         con_aprendizajes,
         recordatorios.enganchar,
+        esperan.enganchar,
         resultados.enganchar,
         repetidas.enganchar,
         cuotas_carta.enganchar,
         rumbo.enganchar,
         oportunidades_web.enganchar,
+        siguientes_web.enganchar,
         vencimientos.enganchar,
     ):
         fabrica = sumar(fabrica)

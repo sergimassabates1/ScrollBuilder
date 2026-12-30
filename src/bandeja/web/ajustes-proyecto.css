@@ -44,6 +44,13 @@
 .pp-ide-hueco{display:grid;place-items:center;aspect-ratio:4/3;padding:8px;border:1px dotted var(--muted);border-radius:var(--radio-control);font-size:var(--letra-1);color:var(--muted);text-align:center}
 .pp-pie{width:100%;font-family:var(--font)}
 .pp-ide-quitar{align-self:flex-start;border-radius:var(--radio-control);min-height:32px}
+/* quitar el proyecto: la confirmación en su sitio, sin ventana, y la lista de los quitados */
+.pp-confirma,.pp-hecho,.pp-quitado{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0;padding:8px 0;font-size:var(--letra-2)}
+.pp-quitar-si{color:var(--peligro-texto)}
+.pp-hecho,.pp-quitado{justify-content:space-between}
+.pp-hecho:focus{outline:none}
+.pp-quitado+.pp-quitado{border-top:1px solid var(--line)}
+@media (pointer:coarse){.pp-confirma .btn,.pp-hecho .btn,.pp-quitado .btn{min-height:44px}}
 /* modelos y GitHub: la fila-estrato de Ajustes, con su trazo a la izquierda */
 .pp-filas>.pp-gfila{position:relative}
 .pp-gfila{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 16px;padding:11px 0 13px}
@@ -83,3 +90,7 @@
 }
 @media (pointer:coarse){.pp-persona,.pp-tab{min-height:40px}}
 @media (prefers-reduced-motion:reduce){.pp-bloque.entra{animation:none}}
+.pp-ide-logo{width:64px;height:64px;margin:var(--e2) 0;border-radius:var(--radio-tarjeta);box-shadow:0 0 0 1px var(--line);object-fit:cover}
+.pp-sin-marca .btn{min-height:44px}
+.pp-sin-marca .pn-entrar{margin:var(--e2) 0}
+.pp-web{align-self:flex-start;min-height:44px}

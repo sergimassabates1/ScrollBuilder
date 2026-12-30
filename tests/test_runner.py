@@ -2,14 +2,16 @@ import asyncio
 import itertools
 import json
 import os
+import subprocess
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from bandeja import hilo, i18n
-from bandeja.bandeja import preguntas_chat
+from bandeja.bandeja import items, preguntas_chat
 from bandeja.bases import VIDA_S, Bases
 from bandeja.config import Config
 from bandeja.extensiones import Extension, PaqueteClaude, Registro
@@ -517,12 +519,16 @@ def test_argv_lleva_la_regla_de_la_rama(cfg: Config, tmp_path: Path, resume: boo
     """Cada conversación en su rama y worktree: texto fijo del servidor, también al retomar."""
     import bandeja.runner as mod
 
+    repo = cfg.scope("web").repo
+    for orden in (["init", "-q"], ["remote", "add", "origin", "https://example.com/r.git"]):
+        subprocess.run(["git", "-C", str(repo), *orden], check=True)
     argv = _argv(cfg, tmp_path, resume=resume)
     assert argv.count("--append-system-prompt") == 1
     regla = argv[argv.index("--append-system-prompt") + 1]
     assert regla.startswith(mod.REGLA_RAMA)
     assert "git worktree add ../_worktrees/<rama> -b <rama> origin/main" in regla
     assert "carpeta principal" in regla
+    assert mod.REGLA_ENTREGA in regla  # y llevar el cambio hasta el final, como los otros motores
     assert "nunca" in regla.lower()
     assert "segundo plano" in regla  # La espera a las tareas de fondo tiene tope
     assert mod.REGLA_SEGUNDO_PLANO.split("{")[0] in regla
@@ -1449,6 +1455,164 @@ def test_run_que_acaba_con_pregunta_en_texto_la_deja_pendiente_para_el_mazo(
     segundo = asyncio.run(contestar())
     assert segundo["respondeA"] == carta["id"] and segundo["prompt"] == respuesta
     assert "Pregunta: S" in argv_log.read_text(encoding="utf-8")
+
+
+def test_run_que_acaba_pidiendo_un_paso_en_el_pc_lo_deja_en_el_feed(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si el runner no mira el texto final, el comando que espera al usuario se queda en el chat."""
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_FINAL", "Pega esto en tu terminal:\n\n```bash\ngh auth login\n```"
+    )
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+    asyncio.run(_correr(runner, sid, "hola"))
+    (carta,) = preguntas_chat(store, None)
+    assert carta["bloqueoPc"] is True
+    assert carta["questions"][0]["pasos"] == [{"comando": "gh auth login"}]
+
+
+def test_un_mensaje_que_pide_un_paso_y_pregunta_deja_las_dos_cartas(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si el paso tapa la pregunta, el usuario no sabe que Claude espera su decisión."""
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_FINAL",
+        "Pega esto en tu terminal:\n\n```bash\nmake demo\n```\n\n¿Publico ya la versión nueva?",
+    )
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+    asyncio.run(_correr(runner, sid, "hola"))
+    assert sorted(c["bloqueoPc"] for c in preguntas_chat(store, None)) == [False, True]
+
+
+@pytest.mark.parametrize("primero", ["hecho", "ajustar"])
+def test_resolver_la_imagen_o_el_paso_no_quita_la_otra_carta(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    primero: str,
+) -> None:
+    """Si contestar una carta borra la otra, el paso se queda sin hacer o la imagen sin ver."""
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_FINAL", "Pega esto en tu terminal:\n\n```bash\ngh auth login\n```"
+    )
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+    asyncio.run(_correr(runner, sid, "hola"))
+    (d,) = store.query("runs", [("session", "==", sid)])
+    ficha = {"clase": "imagen", "id": "a" * 32, "titulo": "Web", "para": "mirar"}
+    pasos = [{"type": "tool", "id": "m", "visual": ficha}, *d["data"]["steps"]]
+    store.update("runs", d["id"], {"steps": pasos}, d["version"])
+
+    def cartas() -> tuple[int, int]:
+        b = items(store, None, datetime.now(UTC))
+        assert all(c["visuales"] == [] for c in b["preguntas_chat"])
+        return len(b["preguntas_chat"]), len(b["visuales_por_juzgar"])
+
+    assert cartas() == (1, 1)
+    (carta,) = preguntas_chat(store, None)
+    monkeypatch.setenv("FAKE_CLAUDE_FINAL", "Vale.")
+    como = {"responde_a": carta["id"]} if primero == "hecho" else {"deja_pendientes": True}
+
+    async def contestar() -> None:
+        await runner.wait(await runner.start(sid, "Vale", **como))  # type: ignore[arg-type]
+        if primero == "ajustar":
+            store.set("veredictos", "a" * 32, {"session": sid, "tipo": "ajustar"}, None)
+
+    asyncio.run(contestar())
+    # «Ajustar» ya juzga la imagen: lo que queda es el paso
+    assert cartas() == ((0, 1) if primero == "hecho" else (1, 0))
+
+
+def test_la_imagen_sigue_en_el_feed_hasta_que_se_juzga(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si «Hecho» o una pregunta posterior se llevan la imagen, el usuario no la ve nunca."""
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+
+    def turno(final: str, imagen: str = "", **como: Any) -> None:
+        monkeypatch.setenv("FAKE_CLAUDE_FINAL", final)
+
+        async def enviar() -> str:
+            rid = await runner.start(sid, "x", **como)
+            await runner.wait(rid)
+            return rid
+
+        d = store.get("runs", asyncio.run(enviar()))
+        assert d is not None
+        if imagen:
+            ficha = {"clase": "imagen", "id": imagen * 32, "titulo": "Web", "para": "mirar"}
+            pasos = [{"type": "tool", "id": "m", "visual": ficha}, *d["data"]["steps"]]
+            store.update("runs", d["id"], {"steps": pasos}, d["version"])
+
+    def imagenes() -> list[str]:
+        b = items(store, None, datetime.now(UTC))
+        return sorted(v["id"][0] for v in b["visuales_por_juzgar"])
+
+    def carta() -> str:
+        return preguntas_chat(store, None)[-1]["id"]
+
+    turno("Pega esto en tu terminal:\n\n```bash\ngh auth login\n```", "a")
+    turno("Corregida.", "b", deja_pendientes=True)  # ajusta otra: el paso sigue
+    assert imagenes() == ["a", "b"]
+    turno("Comprobado. ¿Publico ya la versión nueva?", responde_a=carta())
+    assert imagenes() == ["a", "b"]
+    turno("Vale.", responde_a=carta())
+    assert imagenes() == ["a", "b"]
+    turno("Vale.")  # un mensaje suyo sí las deja atrás
+    assert imagenes() == []
+
+
+def test_lo_ensenado_sale_en_el_feed_sin_esperar_a_que_acabe_el_turno(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un turno puede durar horas: si la carta espera al final, el usuario no sabe que tiene algo
+    que mirar. Al acabar sigue siendo la misma carta, una sola vez."""
+    monkeypatch.setenv("FAKE_CLAUDE_MUESTRA", "a" * 32)
+    monkeypatch.setenv("FAKE_CLAUDE_SLEEP", "3")
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+
+    def claves() -> list[str]:
+        b = items(store.foto(), None, datetime.now(UTC))
+        return [v["key"] for v in b["visuales_por_juzgar"]]
+
+    async def turno() -> str:
+        rid = await runner.start(sid, "hola")
+        async with asyncio.timeout(10):
+            while not claves():
+                await asyncio.sleep(0.05)
+        run = store.get("runs", rid)
+        assert run is not None and run["data"]["status"] == "running"
+        assert claves() == ["v:" + "a" * 32]
+        assert "/tmp/a.png" not in json.dumps(run["data"]["ensenado"])  # ni rutas del equipo
+        await runner.wait(rid)
+        return rid
+
+    run = store.get("runs", asyncio.run(turno()))
+    assert run is not None and run["data"]["status"] == "done"
+    assert "ensenado" not in run["data"]
+    assert claves() == ["v:" + "a" * 32]
 
 
 def test_run_fallido_con_pregunta_en_texto_no_la_sube_al_mazo(
@@ -2658,3 +2822,53 @@ def test_la_pregunta_nueva_no_se_pierde_si_despues_solo_se_contesta_otra(
         "mensaje": set(),
     }
     assert quedan == esperado[despues]
+
+
+def test_cada_turno_guarda_antes_y_despues(
+    cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import bandeja.runner as mod
+
+    vistas: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        mod.versiones, "foto_de_turno", lambda _cfg, scope, tipo: vistas.append((scope, tipo))
+    )
+
+    async def turno() -> None:
+        runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+        sid = runner.new_session("web", "x", None, "web-cto")
+        await _correr(runner, sid)
+        await runner._workers[sid]
+
+    asyncio.run(turno())
+    assert vistas == [("web", "antes"), ("web", "turno")]
+
+
+@pytest.mark.parametrize(
+    ("ordenes", "regla"),
+    [
+        ([], "REGLA_SIN_GIT"),
+        ([["init", "-q"]], "REGLA_SIN_REMOTO"),
+        ([["init", "-q"], ["remote", "add", "origin", "https://example.com/r.git"]], "REGLA_RAMA"),
+    ],
+)
+def test_la_regla_de_la_rama_depende_de_si_hay_git_y_remoto(
+    cfg: Config, tmp_path: Path, ordenes: list[list[str]], regla: str
+) -> None:
+    import bandeja.runner as mod
+
+    repo = tmp_path / "proyecto"
+    repo.mkdir()
+    for orden in ordenes:
+        subprocess.run(["git", "-C", str(repo), *orden], check=True)
+    argv = argv_claude(
+        session_id="s",
+        resume=False,
+        model="sonnet",
+        agent=None,
+        cfg=cfg,
+        data=tmp_path / "datos",
+        repo=repo,
+    )
+    puesta = argv[argv.index("--append-system-prompt") + 1]
+    assert puesta.startswith(getattr(mod, regla))

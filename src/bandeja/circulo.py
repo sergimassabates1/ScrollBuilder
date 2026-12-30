@@ -282,7 +282,8 @@ def fijar(
 ) -> None:
     """Pone (número, en millones a la semana; 0 = no lanzar nada) o quita (`None`) un límite.
     `pct`: el que se puso en % (ver `en_pct`)."""
-    cfg.scope(pid)  # KeyError: el proyecto no existe
+    if all(p["id"] != pid for p in proyectos(cfg, store)):
+        cfg.scope(pid)  # KeyError: el proyecto no existe
     if limite is not None and (
         isinstance(limite, bool)
         or not isinstance(limite, int | float)
@@ -338,5 +339,5 @@ def vista(cfg: Config, store: Store, ahora: datetime) -> dict[str, Any]:
         "semana": {"inicio": _iso(desde), "fin": _iso(fin)},
         "consumo": {k: round(v, 3) for k, v in consumo(store, ahora).items()},
         "limites": limites(store),
-        "conLimite": list(cfg.scopes),
+        "conLimite": [p["id"] for p in proyectos(cfg, store)],
     }

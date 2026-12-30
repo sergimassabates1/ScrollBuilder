@@ -168,10 +168,19 @@ def _tareas(store: Store) -> dict[str, dict[str, Any]]:
 
 def _trabajando(store: Store) -> set[str]:
     """Tareas con una conversación que tiene un run en cola o en marcha."""
-    sesiones: dict[str, str] = {
-        d["id"]: str(d["data"]["task"]) for d in store.list("sessions") if d["data"].get("task")
+    # Primero los runs vivos, que son pocos: solo sus sesiones pueden tener el último en marcha.
+    vivas = {
+        str(d["data"].get("session"))
+        for d in store.list_in("runs", "status", list(ciclo.VIVOS), sin=("steps",))
     }
-    ultimos = ciclo.ultimos_runs(store, list(sesiones)) if sesiones else {}
+    if not vivas:
+        return set()
+    sesiones: dict[str, str] = {
+        d["id"]: str(d["data"]["task"])
+        for d in store.list("sessions")
+        if d["id"] in vivas and d["data"].get("task")
+    }
+    ultimos = ciclo.ultimos_runs(store, list(sesiones))
     return {
         tid
         for sid, tid in sesiones.items()
@@ -554,7 +563,9 @@ def _version_del_tablero(store: Store, ahora: datetime) -> tuple[Any, ...]:
     return (
         ahora.strftime("%Y-%m-%dT%H"),  # las reglas cuentan días
         i18n.idioma(),
-        *(frozenset(store.versiones(c).items()) for c in colecciones),
+        # De los mismos docs con los que se calcula: `versiones` lee lo de ahora y, con una `foto`,
+        # daría por actual lo calculado con lo de antes.
+        *(frozenset((d["id"], d["version"]) for d in store.list(c)) for c in colecciones),
         config,
         frozenset(_trabajando(store)),
     )
@@ -563,10 +574,11 @@ def _version_del_tablero(store: Store, ahora: datetime) -> tuple[Any, ...]:
 def propuestas(store: Store, ahora: datetime) -> list[dict[str, Any]]:
     """Una propuesta por tarea como mucho, sin lo descartado. No escribe nada."""
     with _CERROJO:
-        version = _version_del_tablero(store, ahora)
+        foto = store.foto()  # las tareas y las conversaciones se leen varias veces
+        version = _version_del_tablero(foto, ahora)
         previo = _CACHE.get(store)
         if previo is None or previo[0] != version:
-            previo = _CACHE[store] = (version, _calcular(store, ahora))
+            previo = _CACHE[store] = (version, _calcular(foto, ahora))
     return [dict(p) for p in previo[1]]
 
 
@@ -1009,7 +1021,7 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
         ],
         "frecuencia": frecuencia(store),
         "revisando": revisando(nucleo),
-        "estimacion": estimar_tokens(store, ahora),
+        "estimacion": estimar_tokens(store.foto(), ahora),
         "pasada": {k: pasada.get(k) for k in ("at", "revisadas", "tokens", "coste", "error")}
         if pasada
         else None,

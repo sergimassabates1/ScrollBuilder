@@ -6,10 +6,6 @@ Everything that does not fit in the README.
 
 ## Away from your desk
 
-<img src="img/mountain.png" width="480" alt="Illustration: the lettuce walks a mountain path, reading its phone, past a sock shop, a tomato and a carrot; a rocket waits at the top">
-
-<sub>An illustration. The app does not call you or read anything aloud.</sub>
-
 What works today, and what you set up once:
 
 1. **Keep your computer on** and connected. Claude runs there, not on your phone.
@@ -37,7 +33,7 @@ After it, **Chat** shows a short guide, **Start here**:
 
 1. **Ask something without a project.** Claude can only search the web and read the files you attach. It
    can also [create a project](#create-a-project-from-a-chat) if you ask.
-2. **Add a folder from the web** (from the guide, or with **+** and **See more → Add a folder** above the chat box). It suggests your git repositories and accepts
+2. **Add a folder from the web** (from the guide, or with **See more → Add a folder** above the chat box; **+** creates a project by talking about it). It suggests your git repositories and accepts
    other folders. Claude can read and change what is inside. No restart needed.
 3. **Connect your phone with a QR code.** In **Settings → Access**, turn on
    Tailscale (private to your devices) or a Cloudflare tunnel, press **Connect a phone** and scan the code. It works once and expires after 10 minutes. `scrollbuilder movil` shows it in the terminal (Linux).
@@ -63,18 +59,30 @@ GitHub repository (one that already exists) and the limit are optional.
   only”. If you ask for a limit and there is not enough usage to work it out (it takes 10% of
   this week or the previous one), it tells you and creates nothing.
 
+### Remove or restore a project from a chat
+
+Ask the same way: “remove the Book Club project” or “restore Book Club”. A card **always** appears, inside a
+project too, with its name and folder: nothing is done until you press **Remove project** or **Restore
+project**. Its folder, chats and tasks are not deleted.
+
+You cannot remove the project of the conversation itself (ask from another chat or do it in
+**Settings → By project**) or one with conversations working. It is not available in automatic tasks, with
+Codex or OpenCode, or in projects set to “Project folder only”.
+
 ## Requirements
 
 - Linux, macOS, or Windows with WSL2 (native Windows is not supported).
-- curl, git and [uv](https://docs.astral.sh/uv/) (the installer offers to install uv). A fresh Ubuntu
-  desktop has neither curl nor git: `sudo apt install curl git`.
+- curl. A fresh Ubuntu desktop does not have it: `sudo apt install curl`.
+- git, [uv](https://docs.astral.sh/uv/) and [Claude Code](https://code.claude.com/docs/en/overview). If they are
+  missing, the installer offers to install them (it needs a terminal).
 - uv downloads Python (3.13 or newer) if you do not have it.
-- [Claude Code](https://code.claude.com/docs/en/overview), signed in with your own account.
+- Your own Claude account: a paid plan, or an API account.
 
 ## Your Claude account and plan
 
-- Scroll Builder does not include or modify Claude Code: it runs **the one you installed**, with your own
-  sign-in, and does not read or store your credentials. **One install per person**; do not share an account.
+- Scroll Builder does not include or modify Claude Code. It runs the one installed on your computer (by you,
+  or by Anthropic's official installer if you say yes during setup), with your own sign-in, and does not read
+  or store your credentials. **One install per person**; do not share an account.
 - **Check your plan's terms, especially for work use**
   ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
   [consumer terms](https://www.anthropic.com/legal/consumer-terms)). This is not legal advice.
@@ -92,8 +100,9 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
 ```
 
 It checks your system, asks before installing uv, installs Scroll Builder and runs `scrollbuilder init`, which asks
-for a username and a password (12+ characters). No sudo. It does not install Claude Code: if it is
-missing or signed out, it tells you what to run. Running it again updates Scroll Builder and leaves your
+for a username and a password (12+ characters). If git or Claude Code are missing, it offers to install them and asks first (sudo only for git;
+Claude Code with Anthropic's official installer, unmodified); you sign in yourself on Anthropic's page.
+Without a terminal or with --no-interactive it installs neither and tells you what to run. Running it again updates Scroll Builder and leaves your
 configuration alone. Options go after `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
 **Started on your phone?** You already have the account: install here and link this computer in
@@ -154,9 +163,9 @@ working.
 ## What it does, and what it does not
 
 **It does:** chats that stream the work of `claude -p`, with resume after interruptions; questions
-with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; voice dictation (optional,
-on your computer or through a provider you choose); a web terminal. Settings › “Automated checks
-(CI)” shows, view only, each project's GitHub Actions runs and self-hosted runners (using `gh` and
+with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; push notifications; voice dictation (optional,
+on your computer or through a provider you choose); a web terminal. In Settings › “Checks” you test on
+your own computer, without GitHub, that a project still works; if it is on GitHub, below it shows, view only, its GitHub Actions runs and self-hosted runners (using `gh` and
 your GitHub session). It comes with a Feed
 for pending decisions, Gmail, image generation and a Meetings plugin: transcribing needs the `voz`
 extra, and capturing the audio of a call on the computer needs Linux with PipeWire. Your own tabs and
@@ -211,7 +220,7 @@ Read this before installing: **this app lets Claude run commands on your compute
     git. Anything not allowed is denied without asking. Your Claude Code settings and the repo's are
     not loaded, nor hooks, other connectors (MCP) or plugins. It cannot write to `.git`.
   - **What you lose:** running tests or the app, pushing to GitHub, moving board tasks, subagents and
-    skills. Automatic tasks do not start, get reviewed or resume (Settings says why). Codex and
+    skills. Automatic tasks do not start, get reviewed or resume (“Live” says why). Codex and
     OpenCode do not answer in any chat, including chats with no project. If the project folder is
     your whole home folder (or contains it), nothing is launched.
   - **What it does not close:** chats with no project stay as they were with Claude (web,
@@ -219,8 +228,10 @@ Read this before installing: **this app lets Claude run commands on your compute
     folder goes to Anthropic as in any chat. Files it writes in the folder run with your permissions
     if you run them later. What is already in a conversation stays in it. A reply already running
     finishes as it started. This is not an operating-system sandbox: it is Claude Code's permissions.
-  - **Tested** with Claude Code 2.1.358 on Linux (`uv run python tests/real_solo_carpeta.py` repeats
-    it with your account). **Not tested on Mac.**
+  - **Tested on Linux and macOS 15 (Intel Mac)**, with Claude Code 2.1.358. On Linux, with a real
+    session (`uv run python tests/real_solo_carpeta.py` repeats it with your account); on Mac, with
+    the same program and a script standing in for the model
+    (`uv run python tests/medir_solo_carpeta_sin_sesion.py`, no account and no usage).
 - **GitHub is off until you turn it on.** `scrollbuilder init` writes this line to `config.toml`:
 
   ```toml
@@ -267,9 +278,7 @@ Read this before installing: **this app lets Claude run commands on your compute
   your subscription. With `ANTHROPIC_API_KEY` set it does not run.
   Turn it off with `leer_cuota = false` in `config.toml` (then restart; there is no switch in Settings). With it off,
   the figure only arrives when Claude works and goes stale after 15 minutes: without a recent one the quota limits
-  cannot be checked and automatic tasks **do not start** (Settings and the task say so). “Stop what’s running when
-  you hit the limit” does not act on a stale figure either, and anything paused by the limit does not resume on its
-  own until there is a new figure. In practice they only start
+  cannot be checked and automatic tasks **do not start** (“Live” and the task say so). In practice they only start
   in the 15 minutes after Claude has worked. Other things that look at the quota (cleanup, advisor, summaries) carry
   on as if there were some left.
 - **Where your subscription goes.** The “Usage” view (under “More”) splits the week's quota by model, project, task
@@ -307,6 +316,12 @@ Found a vulnerability? See [SECURITY.md](../SECURITY.md).
 | Run logs | `~/.local/state/bandeja/` |
 
 Claude Code keeps its own session history where it always does.
+
+### Versions of your projects
+
+Before and after every turn that changes something, the app saves a version of the project in its data (`versiones/<project>`), outside the project folder: if it uses git, its branches, index and log are untouched and nothing is pushed. To go back, ask Claude or run `bandeja versiones volver ayer` (yesterday; `hoy` undoes it; `lista` lists them).
+
+Left out: whatever the project ignores, key files by name (`.env`, `*.pem`…), dependencies, databases and anything over 10 MB. A key written inside your code is saved. Copying to another folder is off: it only turns on with your yes from the web.
 
 ## Update
 

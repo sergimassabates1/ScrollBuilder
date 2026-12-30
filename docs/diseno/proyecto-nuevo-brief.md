@@ -7,7 +7,7 @@ Concepto: `proyecto-nuevo-concepto.md`. Móvil primero; en escritorio, la misma 
 - **En 5 segundos:** entiende que solo tiene que contarlo; siente que es fácil.
 
 ## La entrada: barra sobre la caja de texto
-`.chip` con el punto de color de cada proyecto: los tres de uso más reciente, «Ver más» (el resto, «Sin proyecto» y
+`.chip` con el punto de color de cada proyecto: los tres con más tokens asignados, «Ver más» (el resto, «Sin proyecto» y
 añadir una carpeta) y «+». Una sola línea. El elegido siempre se ve. En una conversación empezada, tocar otro
 proyecto abre una nueva en él.
 
@@ -36,8 +36,10 @@ proyecto abre una nueva en él.
   que parte de la que ya tenga. Si es de cero, la app la crea al pulsar «Crear proyecto» con el selector de SB-74; el
   paso 4 dice en una línea gris dónde, y se cambia tocándola.
 - **Personal:** icono y un color; sin landing. El botón dice «Crear icono» / "Create icon".
-- **La landing** vive en el borrador hasta «Crear proyecto»; entonces se guarda en su carpeta. No se publica. No lleva cifras, clientes ni opiniones
-  inventadas.
+- **La landing** vive en el borrador hasta «Crear proyecto»; entonces se guarda en su carpeta (`web/index.html`; si
+  `web` ya existe, `web-2`…). No se publica. No lleva cifras, clientes ni opiniones inventadas. El nombre, el logo y
+  los colores se los pone la app: cambiarlos se ve sin rehacerla. Ya guardada, solo se rehace (porque llega tarde el
+  logo o los colores) si nadie ha tocado el fichero. Se ve también en Ajustes › «Por proyecto».
 - **Crear es de la persona:** Claude propone y su botón crea. Hasta entonces, ni carpeta ni proyecto: solo el borrador.
 - **Recargar** no pierde nada; salir a medias deja un borrador.
 

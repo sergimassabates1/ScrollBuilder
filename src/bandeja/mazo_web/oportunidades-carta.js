@@ -25,7 +25,7 @@
       }),
       respuestasDe: () => [{ id: "probar", label: "Hacer la prueba", primaria: true }, { id: "no", label: "No me interesa" }],
       ui: {
-        sinComentar: true,
+        pulgares: true,
         sinAcciones: true,
         izquierda: "No me interesa.",
         accion: (ctx, J, c, r) => responder(ctx, c, r.id, r.id === "probar" ? "Prueba en la cola" : "Descartada"),
@@ -124,8 +124,8 @@
     const montar = SBAJ.montar;
     SBAJ.montar = (donde) => {
       montar.call(SBAJ, donde);
-      // Junto a «Rumbo»: llegue antes uno u otro, detrás de «Tareas automáticas»
-      const junto = SBAJ.nodo.querySelector(".ru") || SBAJ.nodo.querySelector(".au");
+      // Junto a «Rumbo», llegue antes uno u otro
+      const junto = SBAJ.nodo.querySelector(".ru");
       if (!nodo.isConnected) { if (junto) junto.after(nodo); else SBAJ.nodo.append(nodo); }
       cargar();
     };

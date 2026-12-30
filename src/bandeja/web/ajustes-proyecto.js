@@ -14,6 +14,7 @@
     bor: {}, // borradores por bloque: {ide:{}, git:{}, y los de las extensiones}
     subiendo: 0, nombres: {}, // imágenes de identidad que suben ahora y nombre de las recién subidas
     guardando: null, avisos: {}, clava: null,
+    quitando: false, quitados: [], hecho: null, avisoQuitados: "", // la confirmación, los quitados y el último
     pet: 0, petLista: 0, // número de la última petición: una respuesta que llega tarde se descarta
   };
   const quieto = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -151,6 +152,11 @@
   const urlImagen = (id) => `/api/adjuntos/${encodeURIComponent(id)}`;
   const TIPOS_IMG = /^image\/(png|jpeg|gif|webp)$/;
 
+  const MOTIVOS_MARCA = {
+    sin_cupo: "Claude no tiene cupo ahora.", sin_sesion: "Claude Code no tiene la sesión iniciada en tu ordenador.",
+    no_responde: "Claude no ha contestado.", no_valido: "Lo que ha contestado Claude no me vale.",
+  };
+
   function bloqueIdentidad() {
     const d = S.det, ide = d.identidad, b = bor("ide");
     const texto = b.texto !== undefined ? b.texto : ide.texto;
@@ -205,6 +211,15 @@
     return bloque("ide", "Identidad visual", textos.identidadNota,
       h("div", { class: "pp-filas" },
         area, h("div", { class: "pp-ide-pie" }, cuenta),
+        // El logo con el que nació el proyecto: como imagen, nunca como HTML.
+        /^\/api\/bienvenida\/logo\//.test(ide.logo || "") ? h("img", { class: "pp-ide-logo", src: ide.logo, alt: "Logo del proyecto" }) : null,
+        // La página web con la que nació, en el mismo visor aislado que al crearla.
+        ide.web ? h("button", { class: "btn sm pp-web", type: "button", onclick: () => window.SBV.abrir({ clase: "html", src: ide.web, aislada: true, titulo: /*tr*/"Página web" }) }, "Ver página web") : null,
+        // La marca que se ha dejado de pedir: se dice y se puede volver a pedir.
+        ide.sinSalir ? h("div", { class: "pp-nota pp-sin-marca", role: "status" }, ide.sinSalir === /*id*/"logo" ? "El logo no ha salido." : ide.sinSalir === /*id*/"web" ? "La página web no ha salido." : ide.sinSalir === /*id*/"letra" ? "La letra no ha salido." : "Los colores no han salido.", " ",
+          MOTIVOS_MARCA[ide.sinSalirMotivo] ? h("span", {}, MOTIVOS_MARCA[ide.sinSalirMotivo], " ") : null,
+          ide.sinSalirMotivo === /*id*/"sin_sesion" ? window.SBPN.comoEntrar() : null,
+          h("button", { class: "btn sm", type: "button", disabled: S.pidiendoMarca ? "" : null, onclick: pedirMarca }, S.pidiendoMarca ? "Pidiendo…" : "Reintentar")) : null,
         imgs.length ? h("div", { class: "pp-ide-grid", role: "list", "aria-label": "Imágenes de referencia" }, ...imgs.map(tarjeta)) : h("p", { class: "pp-nota" }, "Sin imágenes de referencia todavía."),
         botones),
       { guardar: () => guardarBloque("ide", "/identidad", { if_version: d.versiones.scope, cambios: { ...b } }, textos.identidadGuardada) });
@@ -330,6 +345,95 @@
       { guardar: () => guardarBloque("git", "/git", { if_version: g.version, cambios: { ...b } }, "Guardado · vale desde el siguiente run de este proyecto") });
   }
 
+  // --- 9. quitar el proyecto ---------------------------------------------------------------------------
+
+  // Lo que pasa al quitar o recuperar se dice en la sección, no en el proyecto: el suyo ya no está.
+  async function cambiarProyecto(ruta, metodo, alFallar, hecho) {
+    S.guardando = "quitar"; pintarTabs(); pintarCuerpo();
+    let r = null, fallo = "";
+    try {
+      r = await api(ruta, { metodo, limiteMs: LIMITE_GUARDAR_MS });
+    } catch (e) {
+      const d = e.body && e.body.detalle;
+      fallo = e.limitado ? "El PC no contesta: no sé si se hizo. Recarga para comprobarlo." : e.status === 0 ? "Sin conexión con el PC: no se hizo nada." : (d || "No se pudo. Vuelve a probar.");
+    }
+    S.guardando = null; S.quitando = false;
+    if (!fallo) S.error = ""; // si no quedaba ninguno, sigue diciéndolo
+    if (fallo) { alFallar(fallo); pintarTabs(); pintarCuerpo(); return; }
+    S.pet++; S.id = hecho(r); S.det = null; S.bor = {}; S.avisos = {}; S.lista = null;
+    if (window.SBN && window.SBN.proyectosCambiados) window.SBN.proyectosCambiados();
+    await cargar();
+    sostenerFoco();
+  }
+
+  // Tras quitar o recuperar, Ajustes entero se rehace al llegar la lista nueva y el foco cae a la página: durante un
+  // momento vuelve al aviso, salvo que la persona ya lo haya puesto en otro sitio.
+  function sostenerFoco() {
+    const hasta = Date.now() + 2500;
+    const paso = () => {
+      const x = document.activeElement, st = cuerpo.querySelector(".pp-hecho") || tabs.querySelector(".pp-tab.on");
+      if (x && x !== document.body && x !== st) return;
+      if (st && x !== st) st.focus({ preventScroll: true });
+      if (Date.now() < hasta) setTimeout(paso, 100);
+    };
+    paso();
+  }
+
+  function bloqueQuitar() {
+    const d = S.det;
+    const quitar = () => cambiarProyecto(`/api/proyectos/${encodeURIComponent(d.id)}`, "DELETE",
+      (texto) => { S.avisos.quitar = { texto, tono: "mal" }; },
+      (r) => { S.hecho = { id: r.id, name: r.name }; return null; });
+    const preguntar = (si) => {
+      S.quitando = si; S.avisos.quitar = null; pintarCuerpo();
+      const b = cuerpo.querySelector(si ? ".pp-quitar-no" : ".pp-quitar"); if (b) b.focus();
+    };
+    const aviso = S.avisos.quitar;
+    return h("section", { class: "pp-bloque", "data-bloque": "quitar" },
+      h("header", { class: "pp-bcab" }, h("h3", {}, "Quitar proyecto"),
+        h("p", { class: "pp-nota" }, "Deja de salir en Scroll Builder. Su carpeta, sus conversaciones y sus tareas no se borran.")),
+      algunoSucio() && S.quitando ? h("p", { class: "pp-nota" }, "Lo que no has guardado aquí se pierde.") : null,
+      S.quitando
+        ? h("div", { class: "pp-confirma", role: "group", "aria-label": "Confirmar" },
+          h("span", {}, `¿Quitar «${d.name}»?`),
+          h("button", { class: "btn sm pp-quitar-si", type: "button", onclick: quitar }, S.guardando === "quitar" ? "Quitando…" : "Sí, quitar"),
+          h("button", { class: "btn sm pp-quitar-no", type: "button", onclick: () => preguntar(false) }, "No"))
+        : h("div", { class: "pp-confirma" }, h("button", { class: "btn sm pp-quitar", type: "button", onclick: () => preguntar(true) }, "Quitar proyecto")),
+      h("p", { class: `aj-aviso${aviso ? ` ${aviso.tono}` : ""}`, role: "status", "aria-live": "polite" }, aviso ? aviso.texto : ""));
+  }
+
+  const recuperar = (id) => {
+    if (algunoSucio() && !confirm("Hay cambios sin guardar en este proyecto. ¿Descartarlos?")) return;
+    cambiarProyecto(`/api/proyectos/quitados/${encodeURIComponent(id)}`, "POST",
+      (texto) => { S.avisoQuitados = texto; }, (r) => { S.hecho = null; return r.id; });
+  };
+
+  function hecho() {
+    if (!S.hecho) return null;
+    const { id, name } = S.hecho;
+    return h("p", { class: "pp-hecho", role: "status", tabindex: "-1" }, h("span", {}, `«${name}» ya no sale en Scroll Builder.`),
+      h("button", { class: "btn sm", type: "button", onclick: () => recuperar(id) }, "Deshacer"));
+  }
+
+  function quitados() {
+    if (!S.quitados.length) return null;
+    return h("section", { class: "pp-bloque pp-quitados", "aria-label": "Proyectos quitados" },
+      h("header", { class: "pp-bcab" }, h("h3", {}, "Quitados")),
+      ...S.quitados.map((p) => h("div", { class: "pp-quitado", "data-quitado": p.id }, h("span", {}, p.name),
+        h("button", { class: "btn sm", type: "button", "aria-label": /*tr*/`Recuperar ${p.name}`, onclick: () => recuperar(p.id) }, "Recuperar"))),
+      S.avisoQuitados ? h("p", { class: "aj-aviso mal", role: "status" }, S.avisoQuitados) : null);
+  }
+
+  // Los que solo están en el tablero: aún no se lanza nada en ellos hasta que se les pone carpeta.
+  function sinCarpeta() {
+    const ps = window.SBN && window.SBN.sinCarpeta ? window.SBN.sinCarpeta() : [];
+    if (!ps.length) return null;
+    return h("section", { class: "pp-bloque", "data-bloque": "sin-carpeta", "aria-label": "Proyectos sin carpeta" },
+      h("header", { class: "pp-bcab" }, h("h3", {}, "Sin carpeta"), h("p", { class: "pp-nota" }, "Aún no se lanza nada en ellos.")),
+      ...ps.map((p) => h("div", { class: "pp-quitado", "data-sin-carpeta": p.id }, h("span", {}, p.name),
+        h("button", { class: "btn sm", type: "button", "aria-label": /*tr*/`Ponerle carpeta a ${p.name}`, onclick: () => window.SBN.ponerCarpeta(p.id, () => cargar().then(sostenerFoco)) }, "Ponerle carpeta"))));
+  }
+
   // --- pintar ----------------------------------------------------------------------------------------
 
   function actualizarBotones() {
@@ -374,13 +478,15 @@
     if (!S.lista || !S.det) {
       poner(cuerpo, S.error
         ? h("div", { class: "aj-error" }, h("p", {}, S.error), h("button", { class: "btn sm", type: "button", onclick: () => { S.error = ""; pintarCuerpo(); cargar(); } }, "Reintentar"))
-        : h("div", { class: "loading local" }, "Cargando los proyectos…"));
+        : h("div", { class: "loading local" }, "Cargando los proyectos…"),
+      S.error ? hecho() : null, S.error ? sinCarpeta() : null, S.error ? quitados() : null);
+      bloquear(cuerpo);
       return;
     }
     const entra = S.entra;
-    poner(cuerpo, diferencias(), ...enOrden().map((b) => {
+    poner(cuerpo, hecho(), diferencias(), ...enOrden().map((b) => {
       try { return b.pintar(ctx); } catch (e) { console.error("bandeja: bloque de ajustes del proyecto", b.id, e); return null; }
-    }));
+    }), sinCarpeta(), quitados());
     if (entra) S.entra = false;
     bloquear(cuerpo);
   }
@@ -406,7 +512,19 @@
   }
   bloques.set("ide", { id: "ide", orden: 20, pintar: () => bloqueIdentidad() });
   bloques.set("git", { id: "git", orden: 40, pintar: () => bloqueGit() });
+  bloques.set("quitar", { id: "quitar", orden: 900, guarda: false, pintar: () => bloqueQuitar() });
   window.SBPP = { bloque: anadirBloque, textos };
+
+  async function pedirMarca() {
+    const id = S.id;
+    S.pidiendoMarca = true;
+    pintarCuerpo();
+    try {
+      await api("/api/proyecto-nuevo/pendientes", { metodo: "POST", cuerpo: { reintentar: id }, limiteMs: 200000 });
+    } catch (_) { /* sigue sin salir: se ve al releer */ }
+    S.pidiendoMarca = false;
+    if (id === S.id && await cargarDetalle()) pintarCuerpo();
+  }
 
   // --- datos -----------------------------------------------------------------------------------------
 
@@ -436,7 +554,8 @@
 
   async function cargar() {
     try {
-      S.lista = await api("/api/proyectos");
+      [S.lista, S.quitados] = await Promise.all([api("/api/proyectos"), api("/api/proyectos/quitados").catch(() => [])]);
+      S.avisoQuitados = "";
       let id = null;
       try { id = localStorage.getItem(CLAVE); } catch (_) { /* sin almacenamiento */ }
       if (!S.id || !S.lista.some((p) => p.id === S.id)) S.id = S.lista.some((p) => p.id === id) ? id : (S.lista[0] || {}).id || null;
@@ -452,7 +571,7 @@
   async function elegirProyecto(id) {
     if (id === S.id || S.guardando) return;
     if (algunoSucio() && !confirm("Hay cambios sin guardar en este proyecto. ¿Descartarlos?")) return;
-    S.id = id; S.det = null; S.bor = {}; S.avisos = {}; S.error = "";
+    S.id = id; S.det = null; S.bor = {}; S.avisos = {}; S.error = ""; S.quitando = false; S.hecho = null;
     try { localStorage.setItem(CLAVE, id); } catch (_) { /* sin almacenamiento */ }
     pintarTabs(); pintarCuerpo();
     if (!(await cargarDetalle())) return;
@@ -476,6 +595,14 @@
   // La sección se monta antes de entrar (es de serie): los datos se piden cuando Ajustes se ve.
   let visible = false;
   if (window.ResizeObserver) new ResizeObserver(() => { const v = nodo.offsetWidth > 0; if (v && !visible) pedir(); visible = v; }).observe(nodo);
+
+  // Llega uno sin carpeta, o se la ponen desde otro sitio: la lista y su bloque, al día sin recargar.
+  window.addEventListener("sb-proyectos", () => {
+    if (!S.lista || S.cargando) return;
+    if (!S.id) { cargar(); return; }
+    refrescarLista();
+    pintarDeFuera();
+  });
 
   BandejaExt.seccion("ajustes", {
     id: "proyecto",

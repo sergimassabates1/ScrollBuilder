@@ -5,7 +5,9 @@
 #   ... | sh -s -- --help
 #
 # Everything lives inside functions and the last line calls `main`: a download cut halfway
-# runs nothing. No sudo. Safe to run again: it updates and never touches your configuration.
+# runs nothing. Safe to run again: it updates and never touches your configuration.
+# Whatever is missing (git, uv, Claude Code) is only installed after a yes at the terminal; sudo is
+# only used for git. You sign in to Claude yourself, on Anthropic's page: this never sees it.
 
 ISSUES="https://github.com/sergimassabates1/scrollbuilder/issues/new?template=installed.yml"
 
@@ -38,10 +40,20 @@ run() {
 has() { command -v "$1" > /dev/null 2>&1; }
 # Is there a terminal to ask questions? With `curl | sh` stdin is the script itself.
 has_tty() { [ "$ASK" = 1 ] && (exec < /dev/tty) 2> /dev/null; }
+# ask <question>: yes on Enter. Only call it after has_tty.
+ask() {
+  printf '%s [Y/n] ' "$1"
+  answer=""
+  read -r answer < /dev/tty || answer="n"
+  case "$answer" in
+    "" | [Yy]* | [Ss]*) return 0 ;;
+  esac
+  return 1
+}
 
 usage() {
   say "Scroll Builder installer: a self-hosted web app for Claude Code."
-  [ "$ES" != 1 ] || say "Instalador de Scroll Builder (Linux, macOS, WSL2; sin sudo)."
+  [ "$ES" != 1 ] || say "Instalador de Scroll Builder (Linux, macOS, WSL2)."
   cat << 'EOF'
 The package and the folders are still called `bandeja`; `scrollbuilder` and `bandeja` are the same command.
 
@@ -88,21 +100,64 @@ check_system() {
   esac
 }
 
-check_git() {
+works_git() {
   # On a Mac without developer tools `git` exists but only opens an install dialog.
-  if has git && git --version > /dev/null 2>&1; then return 0; fi
+  has git && git --version > /dev/null 2>&1
+}
+
+check_git() {
+  works_git && return 0
+  root=""
+  [ "$(id -u)" = 0 ] || root="sudo "
+  install=""
   if [ "$SO" = mac ]; then
     hint="xcode-select --install"
   elif has apt-get; then
     hint="sudo apt-get install git"
+    # A broken third-party repository makes `update` fail: still try. Wait if apt is busy.
+    install="${root}apt-get -qq update; ${root}apt-get -qq install -y -o DPkg::Lock::Timeout=120 git"
   elif has dnf; then
     hint="sudo dnf install git"
+    install="${root}dnf -q install -y git"
   elif has apk; then
     hint="apk add git (as root)"
+    install="${root}apk add git"
   else
     hint="install git with your package manager"
   fi
+  if [ "$DRY" != 1 ] && has_tty && { [ "$SO" = mac ] || { [ -n "$install" ] && { [ -z "$root" ] || has sudo; }; }; }; then
+    say ""
+    say "$(both "git is a free, standard tool that Scroll Builder uses to download itself and update. This computer does not have it yet." "Falta git, la herramienta gratuita con la que se descarga y actualiza.")"
+    if [ "$SO" = mac ]; then
+      say "$(both "If you say yes, a macOS window opens: click Install and wait (it can take several minutes). This continues by itself." "Se abre una ventana de macOS: pulsa Instalar; sigo solo.")"
+    else
+      say "will run: $install"
+      [ -z "$root" ] || say "$(both "Your computer will ask for your password (the one you log in with; nothing shows while you type)." "Te pedirá tu contraseña del equipo; no se ve al escribirla.")"
+    fi
+    if ask "$(both "Install git now?" "¿Instalar git?")"; then
+      if [ "$SO" = mac ]; then
+        install_git_mac
+      else
+        say "$(both "Installing git (a minute or two)..." "Instalando git...")"
+        # Only errors are shown: hundreds of package lines scare more than they tell.
+        sh -c "{ $install; } > /dev/null" < /dev/null || die "git could not be installed" \
+          "Run: $hint   then run this installer again" "No he podido instalar git."
+      fi
+      works_git && return 0
+    fi
+  fi
   die "git is missing" "Run: $hint   then run this installer again" "Falta git."
+}
+
+# macOS installs git from its own window: wait for it (up to 30 minutes) instead of stopping.
+install_git_mac() {
+  xcode-select --install > /dev/null 2>&1 || true
+  say "$(both "Waiting for macOS to finish installing git..." "Esperando a que macOS termine...")"
+  waited=0
+  while ! works_git && [ "$waited" -lt 1800 ]; do
+    sleep 10
+    waited=$((waited + 10))
+  done
 }
 
 check_uv() {
@@ -114,14 +169,10 @@ check_uv() {
   fi
   has_tty || die "uv is missing" "Run: $manual   then run this installer again" \
     "Falta uv: instálalo y vuelve a ejecutar esto."
-  say "$(both "uv (the Python tool installer, by Astral) is missing." "Falta uv.")"
-  printf 'Install it now with the official installer (astral.sh)? [Y/n] '
-  answer=""
-  read -r answer < /dev/tty || answer="n"
-  case "$answer" in
-    "" | [Yy]* | [Ss]*) ;;
-    *) die "uv is required" "Run: $manual" "Sin uv no se puede instalar." ;;
-  esac
+  say ""
+  say "$(both "uv is a free tool by Astral that installs Scroll Builder and what it needs. This computer does not have it yet." "Falta uv, la herramienta gratuita que instala Scroll Builder.")"
+  ask "Install it now with the official installer (astral.sh)?" ||
+    die "uv is required" "Run: $manual" "Sin uv no se puede instalar."
   has curl || die "curl is missing" "Install curl, then run this installer again" "Falta curl."
   curl -LsSf https://astral.sh/uv/install.sh | sh ||
     die "the uv installer failed" "Run it by hand: $manual" "El instalador de uv ha fallado."
@@ -129,21 +180,76 @@ check_uv() {
     "Open a new terminal and run this installer again" "Abre otra terminal y repite."
 }
 
-# Claude Code is never installed here: it is yours, with your own account.
+CLAUDE_INSTALL="curl -fsSL https://claude.ai/install.sh | bash"
+
+# In WSL the Windows PATH is added to Ubuntu's: a `claude` under /mnt/c does not work inside Ubuntu
+# and has another sign in. It does not count.
+have_claude() {
+  case "${SO:-}:$(command -v claude 2> /dev/null)" in
+    *: | wsl:/mnt/?/*) return 1 ;;
+  esac
+}
+
+# Already set up for this user: a run is an update, which does not offer Claude Code.
+installed() {
+  [ -f "$(dirname "$(config_file)")/auth.json" ] || [ -f "$(unit_file)" ]
+}
+
+claude_session() {
+  claude auth status < /dev/null 2> /dev/null | grep -q '"loggedIn": *true'
+}
+
+# The sign-in command to type. Just installed, `claude` may not be in this terminal's PATH yet:
+# then give the full path.
+claude_login() {
+  found="$(command -v claude || true)"
+  # Bare `claude` only if the person's own terminal would run this same one.
+  [ "$found" != "$(PATH="$ORIGINAL_PATH"; command -v claude || true)" ] || found=""
+  printf '%s auth login' "${found:-claude}"
+}
+
+# With a terminal only: offers what is missing to use Claude Code, then waits for you to sign in.
+# Claude Code stays yours: Anthropic's own installer, unmodified, and your own account.
+offer_claude() {
+  has_tty || return 0
+  if ! have_claude; then
+    has curl && has bash || return 0
+    say ""
+    say "$(both "Scroll Builder works with Claude Code, Anthropic's program, and your own Claude account (a paid plan, or a Console account for API use). It is not on this computer yet." "Falta Claude Code, el programa de Anthropic con el que trabaja Scroll Builder, con tu propia cuenta (plan de pago, o cuenta de Console para API).")"
+    say "$(both "Claude Code is Anthropic's software and its terms apply to you: https://code.claude.com/docs/en/legal-and-compliance" "Claude Code es software de Anthropic y se rige por sus condiciones: https://code.claude.com/docs/en/legal-and-compliance")"
+    say "will run Anthropic's official installer: $CLAUDE_INSTALL"
+    ask "$(both "Install Claude Code now?" "¿Instalar Claude Code?")" || return 0
+    say "$(both "Downloading Claude Code: a few minutes, and it may show nothing meanwhile." "Descargando: tarda unos minutos y puede no enseñar nada.")"
+    sh -c "$CLAUDE_INSTALL" < /dev/null || true
+    if ! have_claude; then
+      say "warning: Claude Code could not be installed; see the message above."
+      say "ES: No he podido instalar Claude Code."
+      return 0
+    fi
+  fi
+  claude_session && return 0
+  say ""
+  say "$(both "Claude Code is installed. No need to run anything else it suggests: this continues here." "Claude Code está instalado; sigo yo desde aquí.")"
+  say "$(both "Claude Code now needs you to sign in. This is Anthropic's sign-in for Claude Code, not a Scroll Builder account: your browser opens on Anthropic's page (or copy the address shown below). Scroll Builder never sees your password or your token." "Ahora Claude Code necesita que inicies sesión. Es el inicio de sesión de Anthropic para Claude Code, no una cuenta de Scroll Builder: se abre su página (o copia la dirección de abajo). Scroll Builder no ve tu contraseña ni tu token.")"
+  say "$(both "When you finish there, come back to this window: it continues by itself." "Al terminar, vuelve aquí: sigo solo.")"
+  say "$(both "If this window asks for a code, only paste one if Anthropic's page gives you one; otherwise type nothing." "Si pide un código, pégalo solo si la página de Anthropic te da uno.")"
+  console="$(claude_login) --console"
+  say "$(both "Paying per use with the API instead of a plan? Say n, then run: $console" "¿Usas la API (pago por uso) en vez de un plan? Di n y ejecuta: $console")"
+  ask "$(both "Open Claude Code's sign-in now?" "¿Abrir ahora el inicio de sesión de Claude Code?")" || return 0
+  # Ctrl+C here leaves the sign-in for later, not the whole setup.
+  trap : INT
+  claude auth login < /dev/tty || true
+  trap - INT
+}
+
 check_claude() {
   CLAUDE=ok
-  # Just installed, `claude` may not be in this terminal's PATH yet: then give the full path.
-  LOGIN="claude auth login"
-  found="$(command -v claude || true)"
-  case ":$ORIGINAL_PATH:" in
-    *":${found%/*}:"*) ;;
-    *) [ -z "$found" ] || LOGIN="$found auth login" ;;
-  esac
-  if ! has claude; then
+  LOGIN="$(claude_login)"
+  if ! have_claude; then
     CLAUDE=missing
     say "note: Claude Code is not installed: https://code.claude.com/docs/en/setup"
     say "ES: Falta Claude Code; instalo Scroll Builder y lo conectas después."
-  elif ! claude auth status < /dev/null 2> /dev/null | grep -q '"loggedIn": *true'; then
+  elif ! claude_session; then
     CLAUDE=nologin
     say "note: Claude Code has no session. Run: $LOGIN"
     say "ES: Claude Code no tiene la sesión iniciada."
@@ -273,7 +379,7 @@ has_voice() { case ",$extras," in *,voz,* | *,reunion,*) return 0 ;; esac; retur
 
 # New installs only: on-device dictation? Enter means yes; without a terminal it is not installed.
 ask_voice() {
-  q="$(both "Install on-device dictation? About 400 MB more, plus a 500 MB model the first time you dictate." "¿Dictado en este equipo?")"
+  q="$(both "Optional, you can add it later. Install on-device dictation? About 400 MB more, plus a 500 MB model the first time you dictate." "¿Dictado en este equipo?")"
   if ! has_tty; then
     [ "$DRY" != 1 ] || say "would not ask about on-device dictation (no terminal): not installed; --voice adds it"
     return 1
@@ -302,6 +408,15 @@ spec() {
   else
     printf '%s' "$source"
   fi
+}
+
+# Undo self-updating before touching the install: links and service go back to the uv tool.
+# What you chose is kept, and the app turns it on again when it starts.
+release_updater() {
+  launcher="${XDG_DATA_HOME:-$HOME/.local/share}/bandeja/versiones/bin/bandeja"
+  [ -x "$launcher" ] || return 0
+  run "$launcher" actualizar soltar > /dev/null ||
+    say "warning: could not turn self-updating off; see: $launcher actualizar estado"
 }
 
 install_tool() { run uv tool install --python 3.13 --force --reinstall-package bandeja "$(spec)"; }
@@ -419,11 +534,16 @@ pending() {
   say "ES: Instalada. Falta configurarla:"
   n=1
   if [ "$CLAUDE" = missing ]; then
-    say "  $n. Install Claude Code: https://code.claude.com/docs/en/setup"
+    if has_tty; then
+      say "  $n. Install Claude Code, pasting this: $CLAUDE_INSTALL"
+    else
+      say "  $n. Install Claude Code: https://code.claude.com/docs/en/setup"
+    fi
     n=$((n + 1))
   fi
   if [ "$CLAUDE" != ok ]; then
     say "  $n. $LOGIN"
+    ! has_tty || say "     $(both "(API instead of a plan: add --console)" "(con la API en vez de un plan: añade --console)")"
     n=$((n + 1))
   fi
   say "  $n. $1 init${SETUP:+ --desde-movil $SETUP}"
@@ -447,9 +567,11 @@ setup() {
     *":${bin%/*}:"*) ;;
     *)
       cmd="$bin"
-      uv="$(command -v uv)"
-      case ":$ORIGINAL_PATH:" in *":${uv%/*}:"*) uv=uv ;; esac
-      say "note: ${bin%/*} is not in your PATH. Run: $uv tool update-shell (then open a new terminal)"
+      if ! has_tty; then
+        uv="$(command -v uv)"
+        case ":$ORIGINAL_PATH:" in *":${uv%/*}:"*) uv=uv ;; esac
+        say "note: ${bin%/*} is not in your PATH. Run: $uv tool update-shell (then open a new terminal)"
+      fi
       ;;
   esac
 
@@ -468,6 +590,7 @@ setup() {
     say "http://127.0.0.1:$(port)"
     return 0
   fi
+  offer_claude
   check_claude
   if [ "$CLAUDE" != ok ]; then
     pending "$cmd"
@@ -480,6 +603,9 @@ setup() {
   fi
   if has_tty; then
     # The username and password are asked by `bandeja init` itself, straight from the terminal.
+    if [ ! -f "$(dirname "$(config_file)")/auth.json" ]; then
+      say "$(both "Now make up a username and a password. They are new, only for opening Scroll Builder (not your Claude or computer password)." "Ahora invéntate un usuario y una contraseña, solo para Scroll Builder.")"
+    fi
     "$bin" init ${SETUP:+--desde-movil "$SETUP"} < /dev/tty || die "the setup did not finish" \
       "Fix what is shown above and run: $cmd init${SETUP:+ --desde-movil $SETUP}" "La configuración no ha terminado."
   elif [ -f "$(dirname "$(config_file)")/auth.json" ]; then
@@ -495,8 +621,12 @@ setup() {
     next_steps
   else
     say ""
-    say "Start it with: $cmd serve   then open http://127.0.0.1:$(port)"
-    say "ES: Sin arranque automático: arráncalo con esa orden."
+    say "One thing left, because this computer cannot start it by itself. Paste this and leave the window open:"
+    say "ES: Sin arranque automático: pega esto y deja la ventana abierta."
+    say ""
+    say "    $cmd serve"
+    say ""
+    say "Then open this address in your browser: http://127.0.0.1:$(port)"
   fi
 }
 
@@ -633,6 +763,7 @@ stop_remote_access() {
 
 uninstall() {
   step "$(both "Removing Scroll Builder" "Desinstalando")"
+  release_updater
   check_ownership uninstall
   stop_remote_access
   if [ "$SO" = mac ]; then
@@ -769,6 +900,10 @@ main() {
   # The menu launcher (.deb) has already added folders: it passes the PATH it started with.
   ORIGINAL_PATH="${SCROLLBUILDER_PATH:-$PATH}"
   PATH="$PATH:${XDG_BIN_HOME:-$HOME/.local/bin}:$HOME/.cargo/bin"
+  # With the Windows `claude` in front (WSL), the Linux one has to win.
+  case "$SO:$(command -v claude 2> /dev/null)" in
+    wsl:/mnt/?/*) PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$PATH" ;;
+  esac
   export PATH
   if [ "$REMOVE" = 1 ]; then
     uninstall
@@ -779,12 +914,23 @@ main() {
     try_it
     return 0
   fi
+  if ! have_claude && has_tty && ! installed; then
+    say ""
+    say "$(both "Before you start: Scroll Builder needs Claude Code with your own Claude account: a paid plan (Pro or higher, claude.com/pricing) or an Anthropic Console account (API, paid per use). A ChatGPT account does not work here. Without one, press Ctrl+C now: nothing has been installed." "Antes de empezar: necesitas Claude Code con tu propia cuenta de Claude: un plan de pago (Pro o superior, claude.com/pricing) o una cuenta de Anthropic Console (API, pago por uso). Una cuenta de ChatGPT no sirve aquí. Si no la tienes, pulsa Ctrl+C ahora: no se ha instalado nada.")"
+  fi
   step "$(both "Checking your system ($SO)" "Comprobando tu equipo")"
   check_git
   check_uv
+  release_updater
   check_ownership install
-  if ! has claude; then
-    say "note: Claude Code not found yet; you will need it (https://code.claude.com/docs/en/setup)"
+  if ! have_claude; then
+    if [ "$DRY" = 1 ] && has_tty; then
+      say "would ask to install Claude Code with: $CLAUDE_INSTALL"
+    elif has_tty && ! installed; then
+      say "$(both "Claude Code is not here yet: I will offer to install it in a moment." "Falta Claude Code: ahora te ofrezco instalarlo.")"
+    else
+      say "note: Claude Code not found yet; you will need it (https://code.claude.com/docs/en/setup)"
+    fi
   fi
   install_program
   setup
