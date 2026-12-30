@@ -56,7 +56,7 @@
       const opcion = (texto, detalle, que) => h("button", { class: "cj-r", type: "button", "data-que": que, onclick: () => { ctx.cerrarHoja(); cancelar(ctx, J, c, que); } }, h("b", {}, texto), h("small", {}, detalle));
       const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "No la haré" },
         h("p", { class: "cj-hoja-t" }, n === 1 ? "Otra tarea espera a esta. ¿Qué hacemos con ella?" : /*tr*/`${n} tareas esperan a esta. ¿Qué hacemos con ellas?`),
-        h("div", { class: "cj-horas" }, opcion("Seguir sin esta", "Ya no la esperan", "quitar"), opcion("Cancelar también", "Se puede deshacer", "cancelar")),
+        h("div", { class: "cj-horas" }, opcion("Seguir sin esta", "Quedan libres de este bloqueo", "quitar"), opcion("Cancelar también", "Se puede deshacer", "cancelar")),
         h("button", { class: "cj-r sec", type: "button", onclick: () => ctx.cerrarHoja() }, "Atrás"));
       J.vista.el.append(hoja);
       J.hoja = hoja; J.hojaDe = null;
