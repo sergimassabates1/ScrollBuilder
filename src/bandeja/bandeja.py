@@ -876,6 +876,22 @@ def sin_conceptos_superados(fichas: list[dict[str, Any]]) -> list[dict[str, Any]
     return [f for i, f in enumerate(fichas) if i > ultima or f.get("origen") != "generada"]
 
 
+def versiones_viejas(fichas: list[dict[str, Any]]) -> set[str]:
+    """Los ids de lo que se volvió a enseñar después, en la misma conversación, con el mismo
+    título: solo cuenta lo último, que sale arriba. También si lo último ya se juzgó: la versión de
+    antes no vuelve. Ni las pruebas (no salen en el Feed) ni las alternativas de una elección."""
+    ultima: dict[str, str] = {}
+    viejas: set[str] = set()
+    for f in fichas:
+        titulo = " ".join(str(f.get("titulo") or "").casefold().split())
+        if not titulo or f.get("grupo") or f.get("para") == "prueba":
+            continue
+        if titulo in ultima:
+            viejas.add(ultima[titulo])
+        ultima[titulo] = f["id"]
+    return viejas
+
+
 def ya_construida(
     tarea: dict[str, Any],
     concepto_at: Any,
@@ -1067,6 +1083,7 @@ def ensenado_por_juzgar(
             resueltos |= {str(d["data"]["respondeA"]) for d in suyos if d["data"].get("respondeA")}
         quedan = Counter(f.get("grupo") for f in todas.values() if f["id"] not in juzgados)
         vigentes = {f["id"] for f in sin_conceptos_superados(list(ensenadas.values()))}
+        vigentes -= versiones_viejas(list(ensenadas.values()))
         fichas = [
             f for f in todas.values() if f.get("grupo") not in resueltos and f["id"] in vigentes
         ]
@@ -1305,10 +1322,18 @@ def items(
         if p["scope"] not in fuera  # su pregunta no se ve: no tapa la imagen de otro proyecto
         for o in _imagenes_de_preguntas(p["questions"])
     }
+    from bandeja import resultados  # aquí: importa medio núcleo
+
+    # Ni las de una carta «Resultado»: una entrega se contesta una sola vez
+    en_carta = en_chat | (
+        resultados.imagenes_en_resultado(store, ficha_de, fuera)
+        if por_juzgar and ficha_de
+        else set()
+    )
     imagenes = [
         v
         for v in por_juzgar
-        if v["id"] not in en_chat and del_mazo(v, "imagen", v["titulo"] or v["title"])
+        if v["id"] not in en_carta and del_mazo(v, "imagen", v["titulo"] or v["title"])
     ][:POR_JUZGAR_MAX]
     vistas = {v["id"] for v in imagenes} | set(veredictos)
     vistas |= {v["id"] for v in por_juzgar if v["key"] in apartadas}
