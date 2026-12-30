@@ -161,7 +161,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   // Se corta la red al guardar y, al releer, otra pantalla había cambiado algo: nada queda elegido
   await p.locator('[data-foco="abrir"]').click();
   await sw("blog").click();
-  await p.evaluate(async () => { const d = await BandejaExt.api("/api/automaticas"); await BandejaExt.api("/api/automaticas", { metodo: "PUT", cuerpo: { if_version: d.version, proyectos: [], aLaVez: d.aLaVez, limite: d.limite, repartir: !d.repartir } }); });
+  await p.evaluate(async () => { const d = await BandejaExt.api("/api/automaticas"); await BandejaExt.api("/api/automaticas", { metodo: "PUT", cuerpo: { if_version: d.version, proyectos: [], aLaVez: d.aLaVez, limite: d.limite } }); });
   await p.route("**/api/automaticas/proyectos", (r) => r.abort());
   await ok.click();
   const mal = p.locator(".aut-mal");

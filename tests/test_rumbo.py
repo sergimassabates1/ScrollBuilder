@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_automaticas import Mundo, _mundo
+from test_automaticas import Mundo, _mundo, _pausa_antigua
 from test_automaticas_web import _cliente, _datos_cfg
 
 from bandeja import automaticas, bloqueos, rumbo, uso
@@ -229,80 +229,6 @@ def test_el_plan_dice_lo_que_el_lanzador_hace_despues(m: Mundo) -> None:
     assert m.pasada() and sorted(m.sesiones("task")) == sorted(entran)
 
 
-def _frenos(m: Mundo, **frenos: Any) -> None:
-    a = automaticas.leer(m.store)
-    automaticas.guardar(
-        m.store,
-        proyectos=list(a.proyectos),
-        a_la_vez=a.a_la_vez,
-        limite=a.limite,
-        repartir=a.repartir,
-        if_version=a.version,
-        conocidos=m.nucleo.cfg.scopes,
-        **frenos,
-    )
-
-
-def test_el_plan_no_promete_la_que_paso_del_tope_por_tarea(m: Mundo) -> None:
-    m.tarea("T-1", priority=1)
-    m.pasada()
-    m.acabar("failed", error="error_max_turns")
-    for d in m.store.list("runs"):
-        m.store.update("runs", d["id"], {"tokens": {"opus": {"output": 1_000_000}}}, d["version"])
-    m.encender()
-    m.pasada(61)  # apagadas, vuelve a la cola; al encenderlas otra vez, la persona pone el tope
-    m.encender("web", a_la_vez=3)
-    assert m.datos("T-1")["status"] == "frontier"
-    m.tarea("T-2", priority=2)
-    _frenos(m, tope_tarea=1)
-    m.runner.reloj += timedelta(minutes=61)
-    m.uso()
-    previsto = plan(m)
-    assert [t["id"] for t in previsto["entran"]] == ["T-2"]
-    ficha = automaticas.ficha(m.store, m.nucleo.cfg, "T-1", m.ahora)
-    assert ficha["motivo"] == automaticas.CORTE_TAREA
-    antes = len(m.runner.lanzados)
-    m.pasada()
-    assert len(m.runner.lanzados) == antes + 1 and len(m.sesiones_de("T-2")) == 1
-
-
-def test_el_plan_no_promete_la_revision_que_corto_el_limite(m: Mundo) -> None:
-    m.tarea("T-1")
-    _frenos(m, cortar=True)
-    m.pasada()
-    m.entregar("T-1")
-    m.pasada()
-    m.semana = 0.69
-    m.pasada()  # corta la revisión
-    m.semana = 0.67  # por debajo del corte, pero sin margen para seguir
-    m.uso()
-    assert plan(m)["revisiones"] == 0
-    m.pasada()
-    assert not m.vivos()
-    m.semana = 0.1
-    m.uso()
-    assert plan(m)["revisiones"] == 1
-
-
-def test_el_plan_dice_por_que_para_el_reparto_por_horas(m: Mundo) -> None:
-    """Con una media de 1, entra una y la siguiente la frena el ritmo por horas."""
-    m.encender("web", a_la_vez=3, repartir=True)
-    _frenos(m, por_hora=True)
-    m.renueva, m.semana = "2026-12-28T12:00:00Z", 0.36
-    m.uso()
-    m.store.set("config", "concurrencia", {"min": 1, "media": 1}, None)
-    puntos = [
-        {"at": (m.ahora - timedelta(hours=2)).isoformat(), "u": 0.26},
-        {"at": m.ahora.isoformat(), "u": 0.36},
-    ]
-    m.store.set("uso", "historial", {"puntos": puntos}, None)
-    for n in (1, 2, 3):
-        m.tarea(f"T-{n}")
-    previsto = plan(m)
-    assert len(previsto["entran"]) == 1
-    assert "deprisa" in str(previsto["parado"])
-
-
 def test_el_plan_dice_cuanto_trabajo_falta_y_lo_que_no_arranca(m: Mundo) -> None:
     m.tarea("T-1")
     m.tarea("T-2", blockedBy=["T-1"])
@@ -445,12 +371,11 @@ def test_lo_que_se_toque_en_la_carta_no_se_queda_en_la_memoria(mundo: tuple[Stor
 def test_el_plan_pone_delante_lo_cortado_que_seguira_solo(m: Mundo) -> None:
     """Con la semana parada, la carta enseñaba hasta la renovación un orden que no era."""
     m.encender("web", a_la_vez=1)
-    _frenos(m, cortar=True)
     m.tarea("T-1", priority=3)
     m.pasada()
     sesion = m.vivos()
-    m.semana = 0.69
-    m.pasada()
+    _pausa_antigua(m, "T-1")
+    m.semana = 0.7
     m.tarea("T-2", priority=1)
     m.uso()
     parado = plan(m)
@@ -470,11 +395,9 @@ def test_el_plan_no_promete_la_cortada_con_claude_sin_sesion_o_fallando(
     m: Mundo, por_que: str
 ) -> None:
     m.encender("web")
-    _frenos(m, cortar=True)
     m.tarea("T-1")
     m.pasada()
-    m.semana = 0.69
-    m.pasada()
+    _pausa_antigua(m, "T-1")
     m.semana = 0.1
     m.uso()
     hasta = (m.ahora + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")

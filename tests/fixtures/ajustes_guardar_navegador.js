@@ -1,5 +1,5 @@
-// Ajustes › «Tareas automáticas»: un tope escrito se guarda solo con su botón (o Intro), cada
-// cambio se aplica sobre lo último guardado, el freno no espera su turno y un fallo se ve.
+// Ajustes › «Tareas automáticas»: un botón de pausa no espera a lo que se guarda, el freno no espera
+// su turno y un fallo se ve.
 // Uso: node ajustes_guardar_navegador.js <playwright> <url>.
 const { chromium } = require(process.argv[2]);
 const { quitar } = require("./rutas");
@@ -26,16 +26,13 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await p.evaluate(() => window.BandejaExt.irA("ajustes"));
     const au = p.locator(".au");
     await au.locator(".au-pct").first().waitFor();
-    const max = au.getByLabel("Memoria de GPU máxima (GB)");
-    await max.waitFor();
     // Cuántas a la vez y el límite de la semana solo se cambian en «En directo»
     out.repetidos = await au.locator('[aria-label="A la vez"], [aria-label="Parar al llegar a"], [aria-label="Como mucho a la vez"]').count();
-    return { p, au, max, guardar: au.locator(".au-guardar-topes") };
+    return { p, au };
   };
   const leer = (p) => p.evaluate(async () => {
     const d = await window.SBN.api("/api/automaticas");
-    const c = d.concurrencia;
-    return { max: c.gpuMaxGb, todo: d.pausa.todo, scopes: [...d.pausa.scopes].sort() };
+    return { todo: d.pausa.todo, scopes: [...d.pausa.scopes].sort() };
   });
   // Lo guardado, cuando ya cumple `vale` (o lo que haya al cabo de unos segundos)
   const hasta = async (p, vale) => {
@@ -46,28 +43,9 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
   const escribir = async (p, campo, texto) => { await campo.click(); await campo.fill(""); await p.keyboard.type(texto); };
   const caso = (nombre, valor) => { out.casos[nombre] = valor; };
 
-  for (const [donde, opciones, tocar] of [["movil", MOVIL, (l) => l.tap()], ["pc", PC, (l) => l.click({ delay: 90 })]]) {
-    const { p, au, max, guardar } = await abrir(opciones);
-    const antes = (await leer(p)).max;
-    // Salir del campo o tocar otra cosa no guarda; lo escrito sigue ahí y «Guardar topes» lo manda
-    await escribir(p, max, "7");
-    await tocar(au.getByRole("button", { name: "Pausar todo" }));
-    await au.getByRole("button", { name: "Reanudar todo" }).waitFor();
-    const d = await leer(p);
-    caso(`${donde} sin guardar`, d.max === antes && (await max.inputValue()) === "7" && (await au.locator(".au-topes [role=status].au-mal").innerText()) === "Sin guardar" ? true : d);
-    await tocar(guardar);
-    caso(`${donde} boton`, await hasta(p, (x) => x.max === 7));
-    await escribir(p, max, "8");
-    await p.keyboard.press("Enter");
-    caso(`${donde} intro`, await hasta(p, (x) => x.max === 8));
-    await au.getByRole("button", { name: "Reanudar todo" }).click();
-    await hasta(p, (x) => !x.todo);
-    await cerrar(p);
-  }
-
-  // Red lenta: pausar un proyecto y luego otro pausa los dos; «Pausar todo» va por delante de lo que no contesta
+  // Red lenta: pausar un proyecto y luego otro pausa los dos
   {
-    const { p, au, max, guardar } = await abrir(PC);
+    const { p, au } = await abrir(PC);
     const pausar = (nombre) => au.locator(".au-mando", { hasText: nombre }).getByRole("button", { name: "Pausar", exact: true });
     await p.route("**/api/automaticas/pausa", async (r) => { await dormir(800); await r.continue(); });
     await pausar("Tienda online").click();
@@ -75,17 +53,6 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await pausar("Blog de recetas").click({ force: true }); // se ve apagado, pero se puede tocar
     caso("dos pausas", await hasta(p, (x) => x.scopes.join() === "blog,web"));
     await quitar(p, "**/api/automaticas/pausa");
-    let soltarRuta;
-    const atascada = new Promise((ok) => { soltarRuta = ok; });
-    await p.route("**/api/automaticas/concurrencia", async (r) => { await atascada; await r.continue(); });
-    await escribir(p, max, "5");
-    await guardar.click();
-    await au.getByRole("button", { name: "Pausar todo" }).click();
-    caso("freno delante", await hasta(p, (x) => x.todo && x.max !== 5));
-    await au.getByRole("button", { name: "Reanudar todo" }).waitFor();
-    soltarRuta();
-    caso("lo atascado llega", await hasta(p, (x) => x.todo && x.max === 5));
-    await au.getByRole("button", { name: "Reanudar todo" }).waitFor();
     await cerrar(p);
   }
 
@@ -110,23 +77,6 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await p.clock.fastForward(100);
     await bajar("middle");
     caso("otro boton", (await frenado()) === false);
-    await cerrar(p);
-  }
-
-  // Un campo olvidado se suelta a los 30 s sin guardar nada: se conserva lo escrito
-  {
-    const { p, max } = await abrir(MOVIL, true);
-    const enCampo = () => p.evaluate(() => document.activeElement.tagName === "INPUT");
-    const antes = (await leer(p)).max;
-    await escribir(p, max, "1");
-    await p.clock.fastForward(20000);
-    await p.keyboard.type("2");
-    await p.clock.fastForward(20000);
-    const tecleando = await enCampo();
-    await p.clock.fastForward(11000);
-    await p.clock.fastForward(1000);
-    const d = await leer(p);
-    caso("olvidado", tecleando && !(await enCampo()) && d.max === antes && (await max.inputValue()) === "12" ? true : [tecleando, await enCampo(), d.max]);
     await cerrar(p);
   }
 
@@ -219,24 +169,6 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     const d = await leer(p);
     caso("reanudar despues", d.todo === false ? true : d);
     await p.evaluate(() => window.SBN.api("/api/automaticas/apagado", { metodo: "PUT", cuerpo: { modo: "encendido" } }));
-    await cerrar(p);
-  }
-
-  // Vaciar un tope mientras se guarda queda «Sin guardar», junto al campo; y en el móvil el botón mide 44 px
-  {
-    const { p, au, max, guardar } = await abrir(MOVIL);
-    await p.route("**/api/automaticas/concurrencia", async (r) => { await dormir(1500); await r.continue(); });
-    await escribir(p, max, "4");
-    caso("alto del boton", (await guardar.boundingBox()).height >= 44);
-    await guardar.tap();
-    await max.tap();
-    await max.fill("");
-    await dormir(100);
-    const marca = () => au.locator(".au-campo", { hasText: "Memoria de GPU máxima (GB)" }).locator(".au-mal").innerText();
-    const mientras = await marca();
-    await hasta(p, (x) => x.max === 4);
-    await dormir(500);
-    caso("vaciar mientras guarda", mientras === "Sin guardar" && (await marca()) === "Sin guardar" && (await max.inputValue()) === "" ? true : [mientras, await marca(), await max.inputValue()]);
     await cerrar(p);
   }
 

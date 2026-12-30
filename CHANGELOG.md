@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Las tareas automáticas tienen menos opciones.** Desaparecen «Repartir el límite en la semana» (y por horas), «Parar lo que está en marcha al llegar al límite», «Tope por tarea», «Si una tarea falla, reintentar con Opus» y la memoria de GPU máxima. Ahora siempre es así: no se arranca nada al llegar a tu límite semanal, lo que ya está en marcha termina, no hay tope de gasto ni de GPU por tarea y cada tarea va con su modelo de Ajustes (o el que fijes en su ficha). **Al actualizar:** si tenías alguna encendida, deja de aplicarse, y lo que esos frenos dejaron en pausa sigue solo.
 - Una tarea cuyo cambio ya está fusionado e instalado se entrega sola y pasa a revisión, sin esperar a que la conversación lo apunte.
 - **En el Feed, lo más nuevo sale arriba.** Antes iba primero lo más urgente y lo más antiguo. Si has bajado, lo que llega no mueve lo que estás leyendo.
 - **Una sola notificación en el móvil, que va cambiando:** «1 consulta en el Feed», «2 consultas en el Feed»… Antes se amontonaban varias. Al contestar, el número baja sin sonar; cuando no queda nada, o al abrir la app, se quita.
