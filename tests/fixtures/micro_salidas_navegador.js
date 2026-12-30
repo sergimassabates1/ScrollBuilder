@@ -278,7 +278,7 @@ const MOVIL = { width, height };
       fondo: () => visibilidad("hidden"),
       giro: () => p.setViewportSize({ width: 844, height: 390 }),
     };
-    for (const [nombre, salir] of Object.entries(estado === "reabrir" ? { equis: () => p.click(".mic-hoja .mic-x") } : salidas)) {
+    for (const [nombre, salir] of Object.entries(estado === "reabrir" ? { escape } : salidas)) {
       const marca = `${estado}-${nombre}`;
       await limpia();
       if (estado === "abriendo") {
@@ -333,7 +333,7 @@ const MOVIL = { width, height };
       fila.borrador = await texto();
       fila.linea = await linea();
       if (nombre === "vista" && estado === "envia-dictando") await p.screenshot({ path: `${carpeta}/enviado-al-salir.png` });
-      if (nombre === "equis" && estado === "grabando") await p.screenshot({ path: `${carpeta}/borrador-al-salir.png` });
+      if (nombre === "escape" && estado === "grabando") await p.screenshot({ path: `${carpeta}/borrador-al-salir.png` });
       if (nombre === "fondo") {
         await visibilidad("visible");
         await p.click('.bbar [data-view="directo"]');

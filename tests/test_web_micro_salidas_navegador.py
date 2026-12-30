@@ -78,8 +78,8 @@ def test_con_voz_salir_tras_enviar_envia_una_vez_al_elegido(tmp_path: Path, esta
 def test_lo_siguiente_no_se_mezcla_con_lo_que_se_esta_enviando(tmp_path: Path) -> None:
     """Si lo escrito después se va con el envío anterior, o el envío cambia de proyecto."""
     r = _salidas(tmp_path, "reabrir", "voz")
-    f = r["filas"]["equis"]
-    assert _enviados(r, "reabrir-equis") == ["taller"] and _enviados(r, "lo-siguiente") == []
+    f = r["filas"]["escape"]
+    assert _enviados(r, "reabrir-escape") == ["taller"] and _enviados(r, "lo-siguiente") == []
     assert "lo-siguiente" in f["borrador"] and "reabrir" not in f["borrador"]
 
 

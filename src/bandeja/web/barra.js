@@ -80,7 +80,7 @@ function pintarProyectos(){
 }
 const cuadros=new Set(); /* el de la hoja y los apartados que aún esperan algo */
 function nuevoCuadro(proyecto){
-  const c={proyecto,nombre:nombreDe(proyecto),ids:[],enviando:false,fuera:false,fase:"",fallo:false,descartado:false,aviso:-1,pedido:false};
+  const c={proyecto,nombre:nombreDe(proyecto),ids:[],enviando:false,fuera:false,fase:"",fallo:false,descartado:false,aviso:-1,pedido:false,envio:0};
   c.campo=h("textarea",{rows:"1",placeholder:"Dicta o escribe lo que quieres pedir","aria-label":"Mensaje para Claude"});
   c.voz=SBN.dictado(c.campo,()=>sesionDe(c.proyecto),{suelto:true,sinPregunta:true,soloVisible:true,alAcabar:r=>alAcabar(c,r)});
   c.campo.addEventListener("input",e=>{ if(c!==caja) return; if(e.isTrusted) tecleado=true; crecer(); atender(); pintarAparte(); });
@@ -265,12 +265,14 @@ function abrir(){
   pintarMandos();
   (vozLista===false?campo:hoja).focus({preventScroll:true});
   const suyo=caja;
-  if(ya) voz.empezar();
+  /* Con un borrador a la vista no se graba solo: la nota nueva saldría pegada a él y a su proyecto, sin verlo. */
+  const solo=()=>{ if(!campo.value.trim()) voz.empezar(); };
+  if(ya) solo();
   mirarVoz().then(lista=>{
     if(yo!==apertura||!abierta()||caja!==suyo) return;
     ponerVoz(lista!==false);
     if(lista===false){ voz.cortar(); voz.soltar(); pintarMandos(); if(document.activeElement===hoja) campo.focus({preventScroll:true}); }
-    else if(lista===true&&!ya&&!tecleado) voz.empezar();
+    else if(lista===true&&!ya&&!tecleado) solo();
   });
   clearInterval(vigia); vigia=setInterval(vigilar,200);
   atender(); pintarAparte();
@@ -350,17 +352,19 @@ function animar(){
   };
   cuadro=requestAnimationFrame(paso);
 }
-/* «X»: la nota no se manda y se tira, grabada o escrita. Lo que ya se está transcribiendo o enviando no se puede parar:
-   ahí solo se cierra y sigue lo suyo. Cerrar de otra forma (Escape, cambiar de vista) sí deja el borrador. */
+/* «X»: la nota no se manda y se tira, grabada o escrita, también mientras se transcribe o justo después de «enviar».
+   Solo lo que ya va de camino al PC no se puede parar: ahí se cierra y sigue lo suyo. Cerrar de otra forma (Escape,
+   cambiar de vista) sí deja el borrador. */
 async function cancelar(){
   const c=caja;
-  if(enVoz()==="pidiendo") c.voz.cortar();
-  else if(enVoz()==="grabando"){ c.voz.descartar(); await c.voz.terminado(true); }
-  if(c===caja&&!c.enviando&&!c.voz.vivo()){
+  if(c.enviando&&c.fase==="enviando"){cerrar();return;}
+  c.envio++; c.enviando=false; c.campo.readOnly=false; /* quien estuviera enviando ya no manda nada */
+  await c.voz.descartar(); /* solo lo de ahora: lo anterior que espera al PC sigue */
+  if(!c.voz.vivo()){
     c.campo.value=""; c.ids.forEach(id=>SBN.apartados.quitar(id)); c.ids=[];
     c.campo.dispatchEvent(new Event("input",{bubbles:true}));
   }
-  cerrar();
+  if(c===caja) cerrar();
 }
 function decir(texto,e){
   turno++;
@@ -409,6 +413,7 @@ async function enviar(){
   if(c.enviando) return;
   if(!c.voz.activo()) c.voz.cortar(); /* un micro pedido que aún no ha abierto se anula */
   if(!c.campo.value.trim()&&!c.voz.vivo()){cerrar();return;} /* sin nada que enviar */
+  const envio=++c.envio, anulado=()=>c.envio!==envio; /* lo anula la «X» */
   c.enviando=true; c.fallo=false; c.descartado=false; c.pedido=false; c.fase="transcribiendo"; fallo.hidden=true; mandarB.disabled=true;
   /* Qué se envía y a quién se decide al pulsar: después solo se añade la transcripción de su propio dictado. */
   const a=c.proyecto; c.campo.readOnly=true; pintarProyectos();
@@ -425,11 +430,13 @@ async function enviar(){
   };
   try{
     const listo=await c.voz.acabar();
+    if(anulado()) return;
     if(!c.fuera){
       if(!listo){c.pedido=true;falla("Tu dictado está guardado y se escribirá solo en cuanto se pueda. Envía entonces.");return;}
       await c.voz.terminado(false);
     }
     if(c.fuera) await c.voz.terminado(true);
+    if(anulado()) return;
     if(c.descartado){ if(c.fuera){c.enviando=false;recoger(c,true);if(c.aviso===turno) decir(null);} return; }
     if(c.fallo){
       if(abierta()&&!c.fuera) falloVoz(); else falla("No se ha enviado. Tu audio está en «Pendiente de enviar».");
@@ -455,8 +462,8 @@ async function enviar(){
     if(!r){decir("Guardado. Se enviará al volver la conexión.","va");if(cid) alSalir(cid,a,texto);return;}
     apuntar(a,sesion,texto);
     enviado(a,sesion);
-  }catch(e){falla("No se ha enviado. Tu mensaje sigue aquí.");}
-  finally{c.enviando=false;c.campo.readOnly=false;if(c===caja){pintarProyectos();pintarMandos();}atender();pintarAparte();}
+  }catch(e){if(!anulado()) falla("No se ha enviado. Tu mensaje sigue aquí.");}
+  finally{if(!anulado()){c.enviando=false;c.campo.readOnly=false;}if(c===caja){pintarProyectos();pintarMandos();}atender();pintarAparte();}
 }
 /* Cada nota o audio abre su propia conversación: cada petición es una tarea aparte. La última de cada proyecto se
    recuerda solo para que el dictado escriba bien sus nombres. Por la cola del móvil (`cid`): si la respuesta se pierde,
@@ -476,7 +483,6 @@ function recordar(a,sesion){ guardar({ultimo:a,...(sesion?{sesiones:{...leer().s
 const DIA=86400000, MAX_PETICIONES=5;
 const peticiones=()=>(leer().peticiones||[]).filter(p=>p&&p.s&&Date.now()-p.at<DIA);
 const ESTADOS={enviada:"Enviada",trabajando:"Trabajando",pregunta:"Te pregunta",lista:"Lista",mal:"No ha terminado"};
-const FINALES=new Set([/*id*/"lista",/*id*/"mal"]);
 let lista=null, sondeo=0, mirando=false;
 function apuntar(a,sesion,texto){
   if(!sesion) return;
@@ -496,15 +502,19 @@ async function mirarPeticiones(){
   if(mirando||!peticiones().length) return;
   if(document.visibilityState==="hidden"){sondear(5000);return;}
   mirando=true;
+  const preguntadas=new Set(peticiones().map(p=>p.s)); /* lo enviado después no está en esta respuesta */
   try{
     const todas=await SBN.api("/api/sesiones");
     const por=new Map(todas.map(d=>[d.id,d]));
     /* Una conversación que ya no está, o que la persona ocultó, sale de la lista. */
-    guardar({peticiones:peticiones().flatMap(p=>{const d=por.get(p.s); return !d||d.data.hiddenAt?[]:[{...p,e:estadoDe(d)}];})});
+    guardar({peticiones:peticiones().flatMap(p=>{if(!preguntadas.has(p.s)) return [p]; const d=por.get(p.s); return !d||d.data.hiddenAt?[]:[{...p,e:estadoDe(d)}];})});
   }catch(e){}
   finally{mirando=false;}
   pintarPeticiones();
-  if(peticiones().some(p=>!FINALES.has(p.e))) sondear(4000);
+  /* Lo que no terminó puede reanudarse desde el chat o el PC: se sigue mirando, más despacio. */
+  const quedan=peticiones();
+  if(quedan.some(p=>p.e!=="lista"&&p.e!=="mal")) sondear(4000);
+  else if(quedan.some(p=>p.e==="mal")) sondear(15000);
 }
 function filaPeticion(p){
   const color=(window.SBT.proyectos().find(s=>s.id===p.a)||{}).color||"#8f98a6";

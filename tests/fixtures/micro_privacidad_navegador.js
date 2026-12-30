@@ -54,6 +54,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
       await p.evaluate((r) => { window.__retraso = r; }, retraso);
       const antes = await p.evaluate(() => window.__pistas.length);
       await p.click(".bb-mic");
+      // Con borrador (lo del caso anterior) no graba solo: se pide dictar.
+      await p.evaluate(() => { if (document.querySelector(".mic-hoja .voz-caja").dataset.voz === "reposo" && document.querySelector(".mic-hoja textarea").value) document.querySelector(".mic-hoja .mic-pausa").click(); });
       if (retraso) await dormir(60); else { await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]', { state: "attached" }); }
       await salir();
       await dormir(retraso + 700);

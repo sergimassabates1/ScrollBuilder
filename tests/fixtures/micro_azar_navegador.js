@@ -72,6 +72,7 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
       await p.evaluate((x) => { window.__visto = x; }, uno(quedan));
       await toca(".bb-mic");
       await dormir(uno([120, 350, 700]));
+      if ((await estado()) === "reposo") await toca(".mic-hoja .mic-pausa"); // con borrador no graba solo: se pide dictar
     },
     teclear: async () => {
       if (!(await abierta())) return;

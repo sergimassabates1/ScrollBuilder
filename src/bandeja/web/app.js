@@ -4763,7 +4763,7 @@
     // repasarlo, y la pasada final empieza en esa pausa (si después solo hubo silencio, tarda nada).
     function cerrarCola(x) {
       const v = x.vivo, u = v.ultima;
-      if (!u || !u.pal.length || x.componiendo) return;
+      if (x.descartar || !u || !u.pal.length || x.componiendo) return; // lo descartado no vuelve al cuadro
       const c = D.corteEn(u.pal, u.pausas, u.pal.length, u.dur, v.desde, D.VIVO.COLA_S);
       if (c) fijar(x, u.pal, u.pausas, u.dur, v.desde, c);
     }
@@ -4986,6 +4986,7 @@
     async function esperarFase(x, fase) {
       const t0 = Date.now();
       for (;;) {
+        if (x.cerrada) return false; // descartado mientras se transcribía
         if (x.soltado) return true;
         const fin = await Promise.race([fase.then(() => true, () => true), dormir(500).then(() => false)]);
         if (fin) return false;
@@ -4995,7 +4996,7 @@
     // El dictado sigue esperando al PC fuera de la pantalla: el micro vuelve a estar libre y su texto se escribirá
     // en el cuadro cuando llegue. Mientras, la tira de abajo lo cuenta.
     function dejarEnFondo(x) {
-      if (x.enFondo) return;
+      if (x.enFondo || x.cerrada) return;
       x.enFondo = true;
       enFondo.add(x);
       if (suelto) S.dictando = Math.max(0, S.dictando - 1);
@@ -5014,6 +5015,7 @@
     }
     // Lo último de un dictado: sin texto, el aviso; con él, el cuadro vuelve a reposo. `tarde`: acabó en segundo plano.
     function rematar(x, tarde) {
+      if (x.cerrada) return; // lo descartado ya se remató; la transcripción que seguía en vuelo llega después
       if (x.descartar) {
         // Descartar devuelve el cuadro a como estaba; si el usuario escribió mientras, solo quita lo último oído.
         if (!tarde) {
@@ -5062,6 +5064,17 @@
       rematar(x, !!x.enFondo);
     }
 
+    // Tira el dictado en curso, grabando o ya parado y transcribiéndose. Los anteriores que esperan al PC siguen.
+    // Resuelve cuando ese dictado ya ha salido del cuadro.
+    function descartar() {
+      if (estado === "pidiendo") cortar();
+      const x = g;
+      if (!x) return Promise.resolve();
+      if (estado === "grabando") parar(true);
+      else { x.descartar = true; olvidarAudio(x); rematar(x, false); }
+      return x.fin;
+    }
+
     btn.addEventListener("click", (ev) => { ev.preventDefault(); if (estado === "grabando") parar(false); else empezar(); });
     cancelar.addEventListener("click", (ev) => { ev.preventDefault(); parar(true); });
     // Esc para y se queda con el texto, como el botón: con el foco en el cuadro, un Esc por reflejo
@@ -5071,8 +5084,7 @@
     // por transcribir sigue por detrás y se escribe en el cuadro cuando llegue.
     function soltar() { const x = g; if (!x || x.descartar) return; x.soltado = true; dejarEnFondo(x); } // lo descartado no espera a nada
     return {
-      caja, empezar, cortar, soltar, pausar, reanudar,
-      descartar: () => parar(true),
+      caja, empezar, cortar, soltar, pausar, reanudar, descartar,
       analizador: () => (g ? g.an : null),
       activo: () => !!g,
       // Cuando todo lo dictado esté escrito (o haya fallado). `todo`: también lo que espera a que vuelva el PC.
