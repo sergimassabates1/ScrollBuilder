@@ -4,18 +4,12 @@
 
 ## Empezar en el móvil
 
-En `https://scrollbuilder.dev/start/` (cuando esté publicada la versión nueva de `/start`) eliges tu usuario, el
-idioma y tu preferencia de IA (Claude, Gemini o Codex), con la marca de Scroll Builder. **No pide proyectos, GitHub ni Tailscale y nunca pide claves de IA.** Al terminar creas
-tu cuenta (o entras con ella) y vas **directamente a la app de tu cuenta, aunque no tengas ordenador**: allí ves tu
-correo y lo que falta para que trabajen agentes (conectar un proveedor de IA y elegir/conectar un destino para los
-documentos, además de un equipo donde ejecutarse). Puedes dejar guardadas esas preferencias sin que se conecten solas.
+En [scrollbuilder.dev](https://scrollbuilder.dev) pulsa «Sign up with Google» y entras en `app.scrollbuilder.dev`:
+es Scroll Builder, todavía vacío, con **«Conecta tu ordenador para empezar»**. Desde ahí te envías el enlace al
+ordenador. Scroll Builder se instala y trabaja en el ordenador; en el móvil no se instala nada.
 
-Si prefieres instalar en un ordenador desde el principio, el último paso del móvil tiene una opción plegable para
-compartir o copiar un enlace para el ordenador. Abre `scrollbuilder.dev/start/#pc=CÓDIGO`, con la orden
-`… | sh -s -- --setup=CÓDIGO`, que trae tu usuario y tu idioma y **no crea proyectos**. Nunca lleva contraseñas.
-Para usar Claude Code completo, inicia sesión en Claude en ese ordenador; Codex cubre conversación y resumen en
-esta beta y Gemini necesita configuración aparte (la app lo recuerda). Después, desde Ajustes → Cuenta puedes
-[vincular ese equipo](cuentas.md#vincular-tu-equipo). Los enlaces antiguos que guardaban proyectos solo los ofrecen con tu confirmación.
+En el ordenador: instálalo, abre **Ajustes → Cuenta → [Vincular este equipo](cuentas.md#vincular-tu-equipo)** y
+entra con la misma cuenta. La pantalla del móvil se entera sola y pasa a enseñarte ese equipo.
 
 ## Primer uso y proyectos
 
