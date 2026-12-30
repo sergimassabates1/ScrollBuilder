@@ -197,9 +197,12 @@ def _cartas(
         else replace(c, tarjeta=replace(c.tarjeta, pregunta=_contenido(c.crudo) or None))
         for c in mazo_voz.cartas(store, ahora, con_ocultas=con_ocultas)
     ]
-    hay = {c.tarjeta.key for c in cartas}
     ficha_de = Visuales(cfg.visuales, ()).ficha
     items = bandeja.items(store, None, ahora, ficha_de, registro)
+    # La voz lee la imagen de un «Resultado» porque no tiene su carta; aquí va la carta, una vez
+    sueltas = {v["key"] for v in items["visuales_por_juzgar"]}
+    cartas = [c for c in cartas if c.tipo != "imagen" or c.tarjeta.key in sueltas]
+    hay = {c.tarjeta.key for c in cartas}
     todas = avisos_feed.cartas(store, registro, ahora, ficha_de)
     for clave in avisos_feed.CLAVES:
         lista = items.get(clave)

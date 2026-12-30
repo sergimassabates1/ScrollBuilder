@@ -91,6 +91,7 @@ def test_tools_list_ofrece_preguntar_con_el_esquema_de_ask_user_question() -> No
         "por_que",
         "desbloquea",
         "si_no",
+        "pasos",
         "visual",
         "visual_origen",
         "hicimos",

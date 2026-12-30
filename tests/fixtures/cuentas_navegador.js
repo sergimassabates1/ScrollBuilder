@@ -97,6 +97,7 @@ const CLAVE = "una-contraseña-larga";
   await ajustes(movil);
   // con algo sin enviar se avisa, y el aviso se va en cuanto sale
   await movil.route("**/api/prueba-pendiente", (ruta) => ruta.abort());
+  await movil.evaluate(() => localStorage.setItem("sb-micro", JSON.stringify({ peticiones: [{ s: "a", a: "demo", texto: "Prepara el recibo", e: "lista", at: Date.now() }] })));
   await movil.evaluate(() => { window.SBN.apiSeguro("/api/prueba-pendiente", { cuerpo: {}, etiqueta: "Prueba" }); });
   await movil.click('button:has-text("Cerrar sesión aquí")');
   await movil.waitForSelector("text=Queda algo sin enviar", { timeout: 20000 });
@@ -109,6 +110,7 @@ const CLAVE = "una-contraseña-larga";
   await foto(movil, "11-salir");
   await movil.click('form[action="/salir"] button');
   await movil.goto(base);
+  r.pedidoBorrado = (await movil.evaluate(() => localStorage.getItem("sb-micro"))) === null; // ni el texto de lo pedido por voz
   await movil.click("#login-cuenta button");
   await movil.waitForSelector("text=Entra en tu cuenta"); // ya no entra con un clic
   r.salidaCompleta = true;

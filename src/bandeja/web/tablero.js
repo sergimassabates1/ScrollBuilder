@@ -486,7 +486,7 @@ function barraMovil(nb,nch,nvivo,vivoTxt){
   const sinVer=nch&&!rep.barra.some(b=>b[0]==="chat"); /* con Chat en «Más», su aviso va en «Más» */
   const puntos=av.puntos+(sinVer?1:0), tit=sinVer&&!suma&&!av.puntos?esc("Avisos en: Chat"):av.tit;
   const masInsignia=suma>0?`<span class="bb-cnt" title="${tit}" role="img" aria-label="${tit}">${suma+puntos}</span>`:puntos?`<span class="cnt-punto${av.soloParado&&!sinVer?" parado":""}" title="${tit}" role="img" aria-label="${tit}"></span>`:"";
-  return SBNAV.barraHtml({esc,destinos,mic:hayMic(),masOn:rep.enMas.has(view)||view==="empresa",masAbierta,masInsignia,volver:!!ESP.activo});
+  return SBNAV.barraHtml({esc,destinos,mic:hayMic()&&esMovil(),masOn:rep.enMas.has(view)||view==="empresa",masAbierta,masInsignia,volver:!!ESP.activo})+(hayMic()&&!esMovil()?SBNAV.MIC_SUELTO:"");
 }
 function datoInsignia(k){return EXT_IDS.has(k)&&SBN.insigniaVista?SBN.insigniaVista(k):null;}
 /* «Más» vive fuera de #root: repintar el tablero no lo cierra ni le quita el scroll, el foco ni lo escrito (solo se rehace la lista). */
@@ -497,9 +497,10 @@ function datosMas(){
   const proy=scopesArr().map(s=>({id:"empresa:"+s.id,empresa:s.id,clave:ESP.activo?"":"empresa:"+s.id,nombre:s.name||s.id,icono:`<span class="dot" style="background:${col(s.color)}"></span>`,insignia:"",fija:pins.includes("empresa:"+s.id),on:ahora==="empresa:"+s.id}));
   if(proy.length) grupos.push({titulo:"Proyectos",vistas:proy});
   grupos.push({titulo:"En la barra",soloBuscar:true,vistas:rep.barra.map(([k,n])=>Object.assign(fila(k,n),{clave:"",insignia:""}))});
-  return {esc,q:masQ,grupos,directo:ESP.activo||!got.config||!rep.sencilla?null:!esSencilla()};
+  return {esc,q:masQ,grupos,directo:ESP.activo||esMovil()||!got.config||!rep.sencilla?null:!esSencilla()};
 }
-const hayMic=()=>esSencilla()&&!ESP.activo&&esMovil();
+/* El micrófono: en el móvil, en todas las vistas y con la barra que sea; en el ordenador, en el Feed. */
+const hayMic=()=>!ESP.activo&&(esMovil()?hayMazo():view==="cartas");
 async function ponerBarra(simple){
   try{ D.config.barra=await SBN.api("/api/barra",{metodo:"POST",cuerpo:{simple}}); render(true); pintarMas(); recargarTareas(); }
   catch(e){ toast("No se ha guardado. Prueba otra vez."); }

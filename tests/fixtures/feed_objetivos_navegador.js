@@ -18,7 +18,7 @@ const { chromium } = require(PW);
   const visibles = (sel) => p.$$eval(sel, (l) => l.filter((x) => x.offsetParent).map((x) => x.textContent));
   // El aspecto de cada lámina con texto: el mismo en un post suelto y en un grupo
   const estilos = (raiz) => p.$$eval(`${raiz} .pz-lamina`, (l) => l.map((x) => {
-    const c = getComputedStyle(x), m = getComputedStyle(x.querySelector(".pz-mas"));
+    const c = getComputedStyle(x), m = getComputedStyle(x.querySelector(".pz-mas") || x.parentElement.querySelector(".pz-mas"));
     return [c.backgroundColor, c.borderTopColor, c.borderRadius, m.color, m.fontSize, m.fontWeight].join("|");
   }));
   res.fotos = await p.locator(".cj-post .pz-metas").count();
@@ -46,6 +46,7 @@ const { chromium } = require(PW);
     res.desborda = res.desborda || await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   }
   await p.evaluate(() => window.BandejaExt.abrirSesion("s3"));
+  await p.locator(".turno .pq-post .pz-texto > .pz-mas, .turno .pq-post .pq-q > .pz-mas").first().click();
   await p.waitForSelector(".turno .pq-post .pz-lamina");
   await p.waitForTimeout(300);
   todos = todos.concat(await estilos(".turno .pq-post"));

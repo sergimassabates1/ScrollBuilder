@@ -7,6 +7,7 @@ import json
 import subprocess
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -14,9 +15,10 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import publicar, publicar_destinos, publicar_mcp, publicar_revisar
+from bandeja import bandeja, publicar, publicar_destinos, publicar_mcp, publicar_revisar
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
+from bandeja.cli import main
 from bandeja.config import Config, ScopeCfg
 from bandeja.extensiones import Registro
 from bandeja.publicar_ext import extension
@@ -88,6 +90,11 @@ class Caso:
         assert exc.value.codigo == codigo
         assert self.servido() == antes
         assert dice.split()[0] in str(self.p.estado("web")["fallo"])
+
+    def no_publica_sin_servir(self, codigo: str, dice: str) -> None:
+        with pytest.raises(publicar.ErrorPublicar, match=dice) as exc:
+            self.p.publicar("web")
+        assert exc.value.codigo == codigo and dice in self.p.estado("web")["fallo"]
 
 
 @pytest.fixture
@@ -170,42 +177,6 @@ def test_lo_visto_y_aprobado_ya_no_para_y_lo_prohibido_si(caso: Caso) -> None:
     assert exc.value.codigo == "bloqueo"
 
 
-@pytest.mark.parametrize("que", ["destino", "comando", "programa"])
-def test_si_cambian_destino_receta_o_programas_vuelve_a_preguntar(caso: Caso, que: str) -> None:
-    caso.escribir("scripts/build.sh", "true")
-    caso.listo(construir="sh scripts/build.sh")
-    caso.p.publicar("web")
-    caso.escribir("public/index.html", "<h1>dos</h1>")
-    if que == "destino":
-        otro = {**caso.receta["destino"], "url": "http://127.0.0.1:1"}
-        caso.p.preparar("web", {**caso.receta, "destino": otro, "construir": "sh scripts/build.sh"})
-    elif que == "comando":
-        caso.p.preparar("web", {**caso.receta, "construir": "true"})
-    else:
-        caso.escribir("scripts/build.sh", "echo otro")
-    caso.no_publica("aprobar", "Han cambiado")
-
-
-@pytest.mark.parametrize(
-    ("comando", "rel"),
-    [
-        ("cd sitio && sh ./build.sh", "sitio/build.sh"),
-        ("make -C sitio", "sitio/Makefile"),
-        ("make", "tools/gen.sh"),
-        ("cd sitio && node hacer.js", "sitio/hacer.js"),
-        ("cd public && sh build.sh", "public/build.sh"),
-        ("cd public && node hacer.js", "public/hacer.js"),
-    ],
-)
-def test_un_programa_en_una_subcarpeta_cuenta(caso: Caso, comando: str, rel: str) -> None:
-    caso.escribir(rel, "true")
-    caso.listo(construir=comando)
-    assert rel in caso.p.estado("web")["programas"]
-    caso.escribir(rel, "echo otro")
-    with pytest.raises(publicar.ErrorPublicar, match="Han cambiado"):
-        caso.p.publicar("web")
-
-
 def test_volver_no_saca_lo_aprobado_para_otro_destino(caso: Caso, tmp_path: Path) -> None:
     caso.escribir("interno/index.html", "INTERNO")
     otro = {"tipo": "carpeta", "ruta": str(tmp_path / "privado"), "url": caso.url}
@@ -259,23 +230,6 @@ def test_lo_publicado_lo_puede_leer_otro_usuario(caso: Caso) -> None:
     ruta = Path(caso.receta["destino"]["ruta"])
     assert ruta.stat().st_mode & 0o777 == 0o755
     assert (ruta / "index.html").stat().st_mode & 0o777 == 0o644
-
-
-@pytest.mark.parametrize("rel", ["public/hacer.sh", "../fuera.sh"])
-def test_un_programa_nombrado_cuenta_este_donde_este(caso: Caso, rel: str) -> None:
-    caso.escribir(rel, "true")
-    caso.listo(construir=f"sh {rel}")
-    caso.escribir(rel, "echo otro")
-    with pytest.raises(publicar.ErrorPublicar, match="Han cambiado"):
-        caso.p.publicar("web")
-
-
-def test_un_build_que_cambia_sus_programas_no_publica(caso: Caso) -> None:
-    caso.escribir("scripts/build.sh", "echo '{}' > package.json")
-    caso.listo(construir="sh scripts/build.sh")
-    with pytest.raises(publicar.ErrorPublicar) as exc:
-        caso.p.publicar("web")
-    assert exc.value.codigo == "aprobar"
 
 
 def test_no_sustituye_una_carpeta_que_no_puso_ella(caso: Caso) -> None:
@@ -359,36 +313,6 @@ def test_api_pide_sesion_y_csrf(caso: Caso, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("comando", "ficheros", "llamado"),
-    [
-        ("npm run build", {"package.json": '{"scripts": {"build": "node hacer.js"}}'}, "hacer.js"),
-        ("npm run build", {"package.json": '{"scripts": {"build": "node hacer"}}'}, "hacer.js"),
-        ("sh build.sh", {"build.sh": "node pasos/uno.js"}, "pasos/uno.js"),
-        ("node hacer.js", {"hacer.js": "require('./lib/util')"}, "lib/util.js"),
-        ("sh build.sh", {"build.sh": "./paso.sh", "paso.sh": "node fin.js"}, "fin.js"),
-        ("cd public && sh build.sh", {"public/build.sh": "node gen.js"}, "public/gen.js"),
-    ],
-)
-def test_lo_que_llama_un_programa_tambien_cuenta(
-    caso: Caso, comando: str, ficheros: dict[str, str], llamado: str
-) -> None:
-    for rel, texto in {**ficheros, llamado: "// uno"}.items():
-        caso.escribir(rel, texto)
-    caso.listo(construir=comando)
-    assert llamado in caso.p.estado("web")["programas"]
-    caso.escribir(llamado, "// otro")
-    with pytest.raises(publicar.ErrorPublicar, match="Han cambiado"):
-        caso.p.publicar("web")
-
-
-def test_el_codigo_que_solo_se_construye_no_vuelve_a_preguntar(caso: Caso) -> None:
-    caso.escribir("src/app.js", "// uno")
-    caso.escribir("public/assets/index-ab.js", "require('./x')")
-    caso.listo(construir="true src/app.js")
-    assert "public/assets/index-ab.js" not in caso.p.estado("web")["programas"]
-
-
-@pytest.mark.parametrize(
     "texto",
     [
         "Llama al 612 345 678.",
@@ -401,6 +325,11 @@ def test_el_codigo_que_solo_se_construye_no_vuelve_a_preguntar(caso: Caso) -> No
         '["Ana,612345678"]',
         "Ana,612345678.",
         "0034612345678",
+        "Llama al (612) 345 678",
+        "+34 (612) 345 678",
+        "+34(612)345678",
+        "(934) 123 456",
+        "(612)345678.",
     ],
 )
 def test_ve_un_telefono_como_se_escriba(caso: Caso, texto: str) -> None:
@@ -420,6 +349,8 @@ def test_ve_un_telefono_como_se_escriba(caso: Caso, texto: str) -> None:
         "f(a,17,606105819)",
         "[1,606105819,2]",
         "0.0034612345678",
+        "f(612)345678",
+        "(612) 345 6789",
     ],
 )
 def test_una_cifra_larga_no_es_un_telefono(caso: Caso, texto: str) -> None:
@@ -454,50 +385,167 @@ def test_una_carpeta_con_el_nombre_de_la_marca_no_publica(caso: Caso) -> None:
     caso.no_publica("bloqueo", "No se publica")
 
 
-@pytest.mark.parametrize(
-    ("ficheros", "comando"),
-    [
-        ({"tsconfig.json": '{"compilerOptions": {"outDir": "./public"}}'}, "true"),
-        (
-            {"package.json": '{"scripts": {"build": "true", "start": "node public/index.js"}}'},
-            "true",
-        ),
-        ({"package.json": '{"scripts": {"build": "true --outfile=./public/index.js"}}'}, "true"),
-        (
-            {"webpack.config.js": "module.exports = {entry: './src/app.js'}", "src/app.js": "1"},
-            "true",
-        ),
-    ],
-)
-def test_una_configuracion_no_convierte_en_programa_lo_que_nombra(
-    caso: Caso, ficheros: dict[str, str], comando: str
-) -> None:
-    for rel, texto in {**ficheros, "public/index.js": "// 1"}.items():
-        caso.escribir(rel, texto)
-    caso.listo(construir=comando)
-    programas = caso.p.estado("web")["programas"]
-    assert "public/index.js" not in programas and "src/app.js" not in programas
-    caso.escribir("public/index.js", "// 2")
+@pytest.mark.parametrize("que", ["destino", "carpeta", "tipos", "hallazgos"])
+def test_dice_que_ha_cambiado_desde_el_si(caso: Caso, que: str) -> None:
+    caso.escribir("otra/index.html", "otra")
+    caso.listo()
     caso.p.publicar("web")
+    assert caso.p.estado("web")["cambio"] is None
+    if que == "destino":
+        caso.p.preparar(
+            "web",
+            {**caso.receta, "destino": {**caso.receta["destino"], "url": "http://127.0.0.1:1"}},
+        )
+    elif que == "carpeta":
+        caso.p.preparar("web", {**caso.receta, "carpeta": "otra"})
+    elif que == "tipos":
+        caso.escribir("public/menu.pdf", "x")
+    else:
+        caso.escribir("public/contacto.html", "hola@empresa.test")
+    fila = caso.p.estado("web")
+    assert fila["aprobada"] is False and fila["cambio"]["que"] == [que]
+    assert fila["cambio"]["tipos"] == ([".pdf"] if que == "tipos" else [])
+    assert len(fila["cambio"]["hallazgos"]) == (que == "hallazgos")
+    with pytest.raises(publicar.ErrorPublicar) as exc:
+        caso.p.publicar("web")
+    assert exc.value.codigo == "aprobar"
+    caso.p.responde = lambda _u, _v: True
+    caso.aprobar()
+    assert caso.p.estado("web")["cambio"] is None and caso.p.publicar("web")["publicada"]
+
+
+def test_no_ejecuta_nada_del_proyecto(caso: Caso) -> None:
+    for extra in ({"construir": "npm run build"}, {"programas": ["build.sh"]}):
+        with pytest.raises(ValueError, match="ya lista"):
+            caso.p.preparar("web", {**caso.receta, **extra})
+
+
+def test_vuelve_a_la_que_se_elige_y_a_la_de_hoy(caso: Caso) -> None:
+    caso.listo()
+    for n in range(3):
+        caso.escribir("public/index.html", f"v{n}")
+        caso.p.publicar("web")
+    ids = [v["id"] for v in caso.p.estado("web")["versiones"]]
+    fila = caso.p.volver("web", ids[0])
+    assert caso.servido() == "v0"
+    assert [v["puedeVolver"] for v in fila["versiones"]] == [False, True, True]
+    caso.p.volver("web", ids[2])  # tras volver atrás, la de hoy se recupera
+    assert caso.servido() == "v2"
+    with pytest.raises(publicar.ErrorPublicar, match="anterior"):
+        caso.p.volver("web", "../../otra")
+
+
+def test_sin_aprobar_no_ofrece_volver(caso: Caso) -> None:
+    caso.listo()
+    caso.p.publicar("web")
+    caso.p.publicar("web")
+    fila = caso.p.retirar("web")
+    assert fila["cambio"] is None and fila["aprobada"] is False
+    assert not fila["puedeVolver"] and not any(v["puedeVolver"] for v in fila["versiones"])
+    with pytest.raises(publicar.ErrorPublicar) as exc:
+        caso.p.volver("web")
+    assert exc.value.codigo == "aprobar"
+
+
+def test_dice_por_donde_va(caso: Caso, monkeypatch: pytest.MonkeyPatch) -> None:
+    vistas: list[Any] = []
+
+    def mira(nombre: str, fn: Any) -> Any:
+        def dentro(*a: Any) -> Any:
+            if caso.p._fases:  # sin publicar, `estado` relee la carpeta y volvería aquí
+                vistas.append((nombre, caso.p.estado("web")["fase"], caso.p.lista()[0]["estado"]))
+            return fn(*a)
+
+        return dentro
+
+    caso.listo()
+    monkeypatch.setattr(publicar_revisar, "recorrer", mira("copia", publicar_revisar.recorrer))
+    monkeypatch.setattr(publicar_destinos, "publicar", mira("envio", publicar_destinos.publicar))
+    caso.p.responde = mira("mira", lambda _u, _v: True)
+    caso.p.publicar("web")
+    assert ("copia", "copia", "publicando") in vistas
+    assert ("envio", "subiendo", "publicando") in vistas
+    assert ("mira", "comprobando", "publicando") in vistas
+    assert caso.p.estado("web")["fase"] is None
+
+
+def test_un_fallo_del_disco_se_cuenta_y_suelta_el_turno(
+    caso: Caso, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def lleno(*_a: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    caso.listo()
+    with monkeypatch.context() as m:
+        m.setattr(publicar.Publicaciones, "_copiar", lleno)
+        caso.no_publica_sin_servir("carpeta", "No se pudo copiar")
+    assert caso.p.publicar("web")["publicada"]
+
+
+def test_lista_dice_como_esta_cada_web(caso: Caso) -> None:
+    estado = lambda: caso.p.lista()[0]["estado"]  # noqa: E731
+    assert estado() == "sin"
+    caso.p.preparar("web", caso.receta)
+    assert estado() == "aprobar"
+    caso.aprobar()
+    assert estado() == "lista"
+    caso.p.publicar("web")
+    assert estado() == "publicada"
+    caso.escribir("public/.env", "A=1")
+    caso.no_publica("bloqueo", "No se publica")
+    assert estado() == "fallo"
+
+
+def test_la_carta_sale_hasta_el_si_y_se_puede_apartar(caso: Caso) -> None:
+    ahora = datetime.now(UTC)
+    cartas = lambda: caso.p.pendientes(None, ahora)  # noqa: E731
+    assert cartas() == []
+    caso.p.preparar("web", caso.receta)
+    (carta,) = cartas()
+    assert carta["scope"] == "web" and carta["url"] == caso.url
+    assert caso.p.pendientes("otro", ahora) == []
+    bandeja.descartar(caso.store, carta["key"], ahora=ahora)
+    assert cartas() == []
+    caso.p.preparar("web", {**caso.receta, "carpeta": "otra"})  # otra receta, otra carta
+    assert len(cartas()) == 1
+    caso.p.preparar("web", caso.receta)
+    bandeja.restaurar(caso.store, carta["key"])
+    caso.aprobar()
+    assert cartas() == []
 
 
 @pytest.mark.parametrize(
-    ("comando", "programa"),
+    ("salida", "dice"),
     [
-        ("cd public && true", "public/package.json"),
-        ("cd public && true", "public/Makefile"),
-        ("true --config otra.js", "otra.js"),
-        ("true", "gulpfile.js"),
+        ("\x1b[31mAuthentication error [code: 10000]\x1b[0m", "no ha aceptado la clave"),
+        ("Project not found. [code: 8000007]", "no encuentro «mi-web»"),
+        ("\x1b[31motra cosa\x1b[0m", "No se pudo publicar: otra cosa"),
     ],
 )
-def test_lo_que_se_usa_sin_nombrarlo_tambien_cuenta(
-    caso: Caso, comando: str, programa: str
+def test_lo_que_contesta_cloudflare_en_llano(
+    caso: Caso, monkeypatch: pytest.MonkeyPatch, salida: str, dice: str
 ) -> None:
-    caso.escribir(programa, "{}")
-    caso.listo(construir=comando)
-    assert programa in caso.p.estado("web")["programas"]
+    destino = {"tipo": "cloudflare", "proyecto": "mi-web", "cuenta": "a" * 32, "url": caso.url}
+    caso.listo(destino=destino)
+    caso.p.poner_clave("web", CLAVE)
+    falla = lambda argv, **_kw: subprocess.CompletedProcess(argv, 1, b"", salida.encode())  # noqa: E731
+    monkeypatch.setattr(subprocess, "run", falla)
+    with pytest.raises(publicar.ErrorPublicar, match=dice):
+        caso.p.publicar("web")
+    assert "\x1b" not in caso.p.estado("web")["fallo"]
 
 
-def test_una_ruta_imposible_en_un_programa_no_rompe(caso: Caso) -> None:
-    caso.escribir("build.sh", "node ./" + "a" * 300)
-    caso.listo(construir="true build.sh")
+def test_el_tablero_no_deja_escribir_un_si_con_la_extension_apagada(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "c.toml").write_text(f'data_dir = "{tmp_path}"\nextensiones = []\n')
+    monkeypatch.setenv("BANDEJA_CONFIG", str(tmp_path / "c.toml"))
+    monkeypatch.setenv("BANDEJA_DB", str(tmp_path / "t.db"))
+    falsa = ["--coll", "publicaciones", "--id", "web", "--data", '{"aprobado": {}}']
+    assert main(["tablero", "set", *falsa]) == 2
+    store = Store(tmp_path / "t.db")
+    store.set("sessions", "s1", {"scope": "web"}, None)
+    (tmp_path / "dump" / "publicaciones").mkdir(parents=True)
+    (tmp_path / "dump" / "publicaciones" / "web.json").write_text('{"aprobado": {}}')
+    assert main(["tablero", "importar", str(tmp_path / "dump")]) == 2
+    assert store.get("publicaciones", "web") is None

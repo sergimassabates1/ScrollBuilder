@@ -49,7 +49,12 @@ const MOVIL = { width, height };
   const visibilidad = (v) => p.evaluate((x) => { window.__vis = x; document.dispatchEvent(new Event("visibilitychange")); }, v);
   const texto = () => p.evaluate(() => document.querySelector(".mic-hoja textarea").value);
   const linea = () => p.evaluate(() => (document.documentElement.classList.contains("mic-con-linea") ? document.querySelector(".mic-dice").textContent : ""));
-  const grabando = () => p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]');
+  const grabando = () => p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]', { state: "attached" });
+  /* Tocar la onda para de grabar y deja el texto; el foco se suelta para que vuelva la barra. */
+  const onda = async () => { await p.click(".mic-hoja .mic-onda"); await p.locator(".mic-hoja textarea").blur(); };
+  const escape = () => p.keyboard.press("Escape");
+  /* Grabando no hay cuadro a la vista (se ve la onda): el texto se pone como lo pondría el dictado. */
+  const escribe = (v) => p.evaluate((x) => { const t = document.querySelector(".mic-hoja textarea"); t.value = x; t.dispatchEvent(new Event("input", { bubbles: true })); }, v);
   const chip = (n) => p.locator(".mic-hoja .chip", { hasText: n }).click();
 
   if (estado === "oculto") {
@@ -94,15 +99,15 @@ const MOVIL = { width, height };
     });
     const filas = () => p.evaluate(() => [...document.querySelectorAll(".mic-ap")].filter((n) => n.getClientRects().length).map((n) => n.textContent));
     const caja = () => p.locator(".mic-hoja textarea");
-    const escribir = async (x) => { await caja().fill(x); await caja().blur(); };
+    const escribir = (x) => escribe(x);
     const parar = async () => {
       await grabando();
-      await p.click(".mic-hoja .voz-btn");
-      await p.waitForSelector('.mic-hoja .voz-caja[data-voz="reposo"]');
+      await onda();
+      await p.waitForSelector('.mic-hoja .voz-caja[data-voz="reposo"]', { state: "attached" });
     };
     const abrirParado = async (proyecto) => { await p.click(".bb-mic"); await chip(proyecto); await parar(); };
-    const cerrarHoja = () => p.click(".mic-hoja .mic-cab .mic-x");
-    const enviar = async (x) => { await escribir(x); await dormir(700); await p.click(".bb-mic"); await dormir(200); };
+    const cerrarHoja = escape; // cierra sin tirar el borrador; la X lo tira
+    const enviar = async (x) => { await escribir(x); await dormir(700); await p.click(".mic-hoja .mic-enviar"); await dormir(200); };
     const desdeCero = async () => {
       await limpia();
       await p.evaluate(async () => { for (const it of window.SBN.apartados.lista()) await window.SBN.apartados.quitar(it.id); });
@@ -114,7 +119,7 @@ const MOVIL = { width, height };
       await grabando();
       await escribir("rechazado-D1 ");
       await dormir(1200);
-      await p.click(".bb-mic");
+      await p.click(".mic-hoja .mic-enviar");
       await dormir(200);
       await cerrarHoja();
       await p.evaluate(async () => { await window.SBN.api("/api/proyectos/taller", { metodo: "DELETE" }); await window.SBN.proyectosCambiados(); });
@@ -123,7 +128,7 @@ const MOVIL = { width, height };
       await grabando();
       await escribir("bueno-D2 ");
       await dormir(1200);
-      await p.click(".bb-mic");
+      await p.click(".mic-hoja .mic-enviar");
       await p.waitForSelector(".mic-hoja .mic-ap", { timeout: 40000 }).catch(() => null);
       await p.screenshot({ path: `${carpeta}/rechazado-aparte-${width}.png` });
       await dormir(9000);
@@ -136,7 +141,7 @@ const MOVIL = { width, height };
       out.filas.recuperado = await caja().inputValue();
       await chip("Guardería Sol");
       await dormir(700);
-      await p.click(".bb-mic");
+      await p.click(".mic-hoja .mic-enviar");
       await dormir(3000);
     } else {
       // Cuadro vacío y quieto: vuelve a él, con su proyecto.
@@ -183,7 +188,7 @@ const MOVIL = { width, height };
       await enviar("segundo");
       await dormir(4500);
       await p.click(".bb-mic").catch(() => null);
-      out.filas.enviando = { filas: await filas() };
+      out.filas.enviando = { filas: await filas(), borrador: await texto() };
       // Dos seguidos: dos filas; se descarta una y la otra sigue tras recargar.
       await desdeCero();
       await abrirParado("Taller Ruiz");
@@ -216,11 +221,11 @@ const MOVIL = { width, height };
       await p.click(".bb-mic");
       await chip("Taller Ruiz");
       await grabando();
-      await p.fill(".mic-hoja textarea", marca + " ");
+      await escribe(marca + " ");
       await p.locator(".mic-hoja textarea").blur();
       caido = true;
       await dormir(1200);
-      await p.click(".bb-mic");
+      await p.click(".mic-hoja .mic-enviar");
     };
     const aviso = () => p.evaluate(() => { const f = document.querySelector(".mic-fallo"); return f.hidden ? "" : f.textContent; });
     // Sin salir: avisa, y cuando el texto llega deja de decir que está por escribir.
@@ -233,7 +238,7 @@ const MOVIL = { width, height };
     // Saliendo con el PC sin contestar: sale una vez cuando vuelve.
     await dictar("se-va");
     await dormir(500);
-    await p.click(".mic-hoja .mic-x");
+    await escape();
     await dormir(12000);
     out.filas.va = { alSalir: await linea(), vivas: await vivas() };
     caido = false;
@@ -244,11 +249,11 @@ const MOVIL = { width, height };
     await limpia();
     await p.click(".bb-mic");
     for (let i = 0; i < 2; i++) {
-      if (i) await p.click(".mic-hoja .voz-btn");
+      if (i) await p.click(".mic-hoja .mic-pausa");
       await grabando();
       await dormir(1200);
-      await p.click(".mic-hoja .voz-btn");
-      await p.waitForSelector('.mic-hoja .voz-caja[data-voz="reposo"]', { timeout: 40000 });
+      await onda();
+      await p.waitForSelector('.mic-hoja .voz-caja[data-voz="reposo"]', { state: "attached", timeout: 40000 });
       await dormir(1500);
     }
     await p.waitForSelector(".mic-fallo:not([hidden])");
@@ -256,24 +261,24 @@ const MOVIL = { width, height };
       const libre = (n) => { const r = n.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!x && (n === x || n.contains(x)); };
       const hoja = document.querySelector(".mic-hoja");
       return {
-        tapados: [".mic-x", ".chip", "textarea", ".voz-btn", ".mic-fallo"].filter((s) => !libre(hoja.querySelector(s))),
+        tapados: [".mic-x", ".chip", "textarea", ".mic-pausa", ".mic-fallo"].filter((s) => !libre(hoja.querySelector(s))),
         avisos: (document.body.innerText.match(/No se pudo transcribir/g) || []).length,
       };
     });
     await p.screenshot({ path: `${carpeta}/fallo-en-la-hoja.png` });
-    await p.click(".mic-hoja .mic-x");
+    await escape();
     await dormir(600);
     out.tira = await p.locator("#pend-envio .pend-txt").allTextContents();
     await p.screenshot({ path: `${carpeta}/fallo-al-cerrar.png` });
   } else {
     const salidas = {
-      equis: () => p.click(".mic-hoja .mic-x"),
+      mas: () => p.click('.bbar [data-act="mas"]'),
       escape: () => p.keyboard.press("Escape"),
-      vista: () => p.click('.bbar [data-view="proyectos"]'),
+      vista: () => p.click('.bbar [data-view="directo"]'),
       fondo: () => visibilidad("hidden"),
       giro: () => p.setViewportSize({ width: 844, height: 390 }),
     };
-    for (const [nombre, salir] of Object.entries(estado === "reabrir" ? { equis: salidas.equis } : salidas)) {
+    for (const [nombre, salir] of Object.entries(estado === "reabrir" ? { escape } : salidas)) {
       const marca = `${estado}-${nombre}`;
       await limpia();
       if (estado === "abriendo") {
@@ -285,40 +290,41 @@ const MOVIL = { width, height };
       if (voz === "voz" && estado !== "abriendo") await grabando();
       const fila = {};
       if (voz !== "voz" && estado === "abriendo") fila.pista = await p.getAttribute(".mic-hoja textarea", "placeholder");
-      await p.fill(".mic-hoja textarea", marca + " ");
+      await escribe(marca + " ");
       await p.locator(".mic-hoja textarea").blur(); /* con el teclado fuera se ve la barra */
       await dormir(1200 * (estado === "abriendo" ? 0.2 : 1));
-      if (estado === "transcribiendo") await p.click(".mic-hoja .voz-btn");
-      if (estado === "envia-dictando" || estado === "reabrir") await p.click(".bb-mic");
+      if (estado === "transcribiendo") await onda();
+      if (estado === "envia-dictando" || estado === "reabrir") await p.click(".mic-hoja .mic-enviar");
       if (estado === "enviando") {
         if (voz === "voz") {
-          await p.click(".mic-hoja .voz-btn");
-          await p.waitForSelector('.mic-hoja .voz-caja[data-voz="reposo"]');
+          await onda();
+          await p.waitForSelector('.mic-hoja .voz-caja[data-voz="reposo"]', { state: "attached" });
         }
         lento = { ruta: "envio", ms: 2500 };
-        await p.click(".bb-mic");
+        await p.click(".mic-hoja .mic-enviar");
       }
       await dormir(300);
       await salir();
       await dormir(600);
+      if (await p.locator(".mas-hoja").count()) await p.click(".mas-x");
       fila.vivas = await vivas();
       if (estado === "reabrir") {
         // Mientras el envío sigue por detrás se pide otra cosa a otro proyecto: no se mezclan.
         await p.click(".bb-mic");
         await chip("Guardería Sol");
         await grabando();
-        await p.fill(".mic-hoja textarea", "lo-siguiente ");
+        await escribe("lo-siguiente ");
         await p.locator(".mic-hoja textarea").blur();
         await dormir(600);
-        await p.click(".mic-hoja .mic-x");
+        await escape();
       }
       fila.alSalir = await linea();
       // Se puede cambiar de vista sin esperar a la transcripción.
       if (nombre !== "fondo") {
         await p.setViewportSize(MOVIL);
         await p.click('.bbar [data-view="cartas"]');
-        await p.click('.bbar [data-view="proyectos"]');
-        fila.navega = await p.waitForSelector(".pr", { state: "visible", timeout: 3000 }).then(() => true, () => false);
+        await p.click('.bbar [data-view="directo"]');
+        fila.navega = await p.waitForSelector('.bbar [data-view="directo"].on', { timeout: 3000 }).then(() => true, () => false);
       }
       await dormir(estado === "abriendo" ? 1800 : 8000);
       /* Lo siguiente vuelve entero a la hoja cuando su dictado tiene texto. */
@@ -327,11 +333,11 @@ const MOVIL = { width, height };
       fila.borrador = await texto();
       fila.linea = await linea();
       if (nombre === "vista" && estado === "envia-dictando") await p.screenshot({ path: `${carpeta}/enviado-al-salir.png` });
-      if (nombre === "equis" && estado === "grabando") await p.screenshot({ path: `${carpeta}/borrador-al-salir.png` });
+      if (nombre === "escape" && estado === "grabando") await p.screenshot({ path: `${carpeta}/borrador-al-salir.png` });
       if (nombre === "fondo") {
         await visibilidad("visible");
-        await p.click('.bbar [data-view="proyectos"]');
-        fila.navega = await p.waitForSelector(".pr", { state: "visible", timeout: 3000 }).then(() => true, () => false);
+        await p.click('.bbar [data-view="directo"]');
+        fila.navega = await p.waitForSelector('.bbar [data-view="directo"].on', { timeout: 3000 }).then(() => true, () => false);
       }
       out.filas[nombre] = fila;
     }
