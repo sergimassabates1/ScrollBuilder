@@ -686,9 +686,11 @@
       const cambia = String(antes) !== String(cartas.filter((c) => posts.has(c.key)).map((c) => c.key));
       const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && (cambia || cartas.some((c) => !posts.has(c.key)));
       // Arriba del todo sí empuja a la primera: por un momento no se contesta, que el dedo ya iba hacia la de antes.
-      // Vale tanto si la primera sube como si baja la que estaba arriba.
-      const relevo = cambia && !!cartas.length && antes[0] !== cartas[0].key;
-      if (posts.size && !entran && cartas.length && (relevo || !posts.has(cartas[0].key)) && !vuelven.includes(cartas[0].key)) {
+      // También a media pantalla: cambian de sitio las que ya estaban o una nueva se cuela por delante de alguna.
+      const nueva = (c) => !posts.has(c.key) && !vuelven.includes(c.key);
+      const cuela = cartas.findIndex(nueva);
+      const empuja = cambia || (cuela >= 0 && (cuela === 0 || cartas.slice(cuela + 1).some((c) => posts.has(c.key))));
+      if (posts.size && !entran && empuja) {
         F.ocupada = true;
         setTimeout(() => { F.ocupada = false; }, 400);
       }

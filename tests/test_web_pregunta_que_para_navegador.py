@@ -40,30 +40,34 @@ def _datos(store: Store) -> None:
         )
     marcha = {"title": "Cobros", "scope": "p1", "status": "running", "goal": "g1"}
     store.set("tasks", "T-1", {**marcha, "lane": {"beatAt": _iso(0)}}, None)
-    for sid, scope, horas in (("s1", "p0", 5.0), ("s2", "p1", 1.0)):
-        at = _iso(horas)
-        pregunta = {
-            "question": f"¿Abro ya las reservas ({scope})?",
-            "header": "Reservas",
-            "multiSelect": False,
-            "options": [
-                {"label": "Sí", "description": "Hoy."},
-                {"label": "No", "description": "-"},
-            ],
-        }
-        paso = {
-            "type": "tool",
-            "id": f"t-{sid}",
-            "name": "mcp__bandeja__preguntar",
-            "input": {},
-            "output": "ok",
-            "pregunta": [pregunta],
-        }
-        store.set("sessions", sid, {"scope": scope, "title": "Reservas", "createdAt": at}, None)
-        run = {"session": sid, "status": "done", "prompt": "x", "createdAt": at, "steps": [paso]}
-        store.set("runs", f"r-{sid}", run, None)
-        pendiente = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": at}
-        store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
+    _preguntar(store, "s1", "p0", 5.0)
+    _preguntar(store, "s2", "p1", 1.0)
+
+
+def _preguntar(store: Store, sid: str, scope: str, horas: float) -> None:
+    at = _iso(horas)
+    pregunta = {
+        "question": f"¿Abro ya las reservas ({scope})?",
+        "header": "Reservas",
+        "multiSelect": False,
+        "options": [
+            {"label": "Sí", "description": "Hoy."},
+            {"label": "No", "description": "-"},
+        ],
+    }
+    paso = {
+        "type": "tool",
+        "id": f"t-{sid}",
+        "name": "mcp__bandeja__preguntar",
+        "input": {},
+        "output": "ok",
+        "pregunta": [pregunta],
+    }
+    store.set("sessions", sid, {"scope": scope, "title": "Reservas", "createdAt": at}, None)
+    run = {"session": sid, "status": "done", "prompt": "x", "createdAt": at, "steps": [paso]}
+    store.set("runs", f"r-{sid}", run, None)
+    pendiente = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": at}
+    store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
 
 
 def _config(tmp_path: Path, idioma: str) -> Config:
@@ -118,7 +122,12 @@ def test_al_bajar_no_corta_lo_que_se_escribe_ni_deja_contestar_otra(tmp_path: Pa
         store.set("tasks", "T-2", {**tarea, "status": estado}, previa and previa["version"])
         return PlainTextResponse("ok")
 
-    prueba = Extension(nombre="prueba", rutas=lambda _n: [Route("/api/prueba/marcha/{si}", marcha)])
+    async def nueva(r: Request) -> PlainTextResponse:
+        _preguntar(store, "s3", "p1", 0.0)
+        return PlainTextResponse("ok")
+
+    rutas = [Route("/api/prueba/marcha/{si}", marcha), Route("/api/prueba/nueva", nueva)]
+    prueba = Extension(nombre="prueba", rutas=lambda _n: rutas)
     registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg), prueba])
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
         res = guion(
@@ -132,3 +141,4 @@ def test_al_bajar_no_corta_lo_que_se_escribe_ni_deja_contestar_otra(tmp_path: Pa
         "orden": ["c:t-s2", "c:t-s1"],
     }
     assert res["toque"] == ["c:t-s2", "c:t-s1"]  # las dos siguen: no se ha contestado ninguna
+    assert res["colada"] == ["c:t-s1", "c:t-s3", "c:t-s2"]

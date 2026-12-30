@@ -42,6 +42,23 @@ async function baja(b) {
   await llega;
   await dos.waitForTimeout(800);
   res.toque = await orden(dos);
+  // Con la parada fija arriba, una pregunta nueva se cuela en segundo lugar: el toque que iba a la que estaba ahí no la contesta.
+  await marcha(dos, "no");
+  const tres = await entrar();
+  const cuela = tres.evaluate((sel) => new Promise((ok) => {
+    const o = new MutationObserver(() => {
+      const b = document.querySelector(`${sel}[data-key="c:t-s3"] .cj-resp button`);
+      if (!b) return;
+      o.disconnect();
+      setTimeout(() => { b.click(); ok(); }, 60);
+    });
+    o.observe(document.querySelector(".cj-feed-lista"), { childList: true, subtree: true });
+  }), POST);
+  await tres.request.get(`${URL.replace(/\/$/, "")}/api/prueba/nueva`);
+  await tres.evaluate(() => window.BandejaExt.cargarBandeja());
+  await cuela;
+  await tres.waitForTimeout(800);
+  res.colada = await orden(tres);
 }
 
 (async () => {
