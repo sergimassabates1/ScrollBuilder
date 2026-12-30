@@ -761,13 +761,20 @@ class Marca:
             motor._apuntar_entregada(sid)
         motor._entregar_logo(sid)  # si la marca ya estaba allí sin él
 
-    def _en_identidad(self, sid: str, cambios: Mapping[str, Any]) -> None:
+    def _en_identidad(
+        self,
+        sid: str,
+        cambios: Mapping[str, Any] | Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    ) -> None:
+        """Si lo que se escribe depende de lo que hay, `cambios` es una función: decide en cada
+        intento, sobre lo mismo que se va a sustituir."""
         for _ in range(5):
             doc = self.store.get("scopes", sid)
             if doc is None:
                 return
             actual = doc["data"].get("identidad")
-            identidad = {**(actual if isinstance(actual, dict) else {}), **cambios}
+            identidad = dict(actual) if isinstance(actual, dict) else {}
+            identidad.update(cambios(identidad) if callable(cambios) else cambios)
             with contextlib.suppress(VersionConflict):
                 self.store.update("scopes", sid, {"identidad": identidad}, doc["version"])
                 return
@@ -878,8 +885,14 @@ class Marca:
             suyos = [c.lower() for c in suya.colores if _HEX.fullmatch(c)][:3]
             colores = (suyos + colores[len(suyos) :])[:3]
         datos["colores"] = colores[:1] if datos["marca"].get("personal") else colores
-        fuente = suya.fuentes[0] if suya and suya.fuentes else fuente
-        datos["marca"].update(fuente=fuente, esperaColores=None, sinGuardar=True)
+        marca = datos["marca"]
+        if suya and suya.fuentes:
+            fuente = suya.fuentes[0]
+        elif not marca.get("rechazados"):  # tras un reinicio, la de su carpeta apuntada al crear
+            fuente = marca.get("fuente") or fuente
+        marca.update(fuente=fuente, esperaColores=None, sinGuardar=True)
+        if not fuente:  # no vale: se debe, y `_fuente_tarde` cuenta la respuesta
+            marca["esperaFuente"] = intento
         self.store.set("proyecto_nuevo", hecho["id"], datos, hecho["version"])
         self._guardar_tarde(bid)
 
@@ -957,13 +970,20 @@ class Marca:
 
     def _cambiar_colores(self, sid: str, colores: list[str], marca: Mapping[str, Any]) -> None:
         """Los colores en la identidad; el texto, solo si está vacío o sigue como se generó."""
-        scope = self.store.get("scopes", sid)
-        identidad = (scope["data"].get("identidad") if scope else None) or {}
-        cambios: dict[str, Any] = {"colores": colores}
-        viejos, texto = marca.get("sustituyeColores"), identidad.get("texto")
-        if not texto or (viejos and texto == texto_identidad(viejos, marca.get("fuenteVieja"))):
-            cambios["texto"] = texto_identidad(colores, marca["fuente"])
-        self._en_identidad(sid, cambios)
+        viejos = marca.get("sustituyeColores")
+        # Como se creó, o como quedó al llegar los colores sin la letra.
+        generados = [texto_identidad(colores, None)]
+        if viejos:
+            generados.append(texto_identidad(viejos, marca.get("fuenteVieja")))
+
+        def decidir(identidad: Mapping[str, Any]) -> Mapping[str, Any]:
+            cambios: dict[str, Any] = {"colores": colores}
+            texto = identidad.get("texto")
+            if not texto or texto in generados:
+                cambios["texto"] = texto_identidad(colores, marca["fuente"])
+            return cambios
+
+        self._en_identidad(sid, decidir)
 
     # --- lo que quedó a deber -------------------------------------------------------------------
 
