@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«Proyectos», segunda versión.** Objetivos es la primera vista: destino, mes, semana y día con su avance, y ahí mismo se aceptan, se cambian o se ponen. Marca es una guía (logo, color, letra, voz y personaje opcional) y Contenido un calendario con cada publicación; las dos leen también lo que guarda el plugin «Lanza tu Marca» en la marca de ese proyecto. Al final, Aprendizajes. Sin redes sociales.
 - **«Proyectos» con cuatro puertas.** La lista enseña cada proyecto con su avance; al tocarlo, su objetivo en grande, lo que espera de ti y cuatro apartados en pantallas aparte: Marca (logo, colores, letra), Trabajo (tareas y tokens de la semana), Finanzas (sus tareas; la app no tiene ingresos ni gastos) y Contenido (lo entregado y la web publicada). Lo que está vacío lo dice y ofrece pedírselo a Claude, sin enviar nada solo.
 - **El dictado vuelve a funcionar en instalaciones nuevas.** El modelo de voz se volvió a publicar el 25-12 con otros ficheros y la descarga fallaba. Si ya lo tenías, no se baja nada. Además, los números dictados ya no salen pegados a la palabra de antes («vender20»), y al dictar un proyecto nuevo en el móvil se lee lo dicho a todo el ancho.
 - Una tarea cuyo cambio ya está fusionado e instalado se entrega sola y pasa a revisión, sin esperar a que la conversación lo apunte.

@@ -183,6 +183,7 @@ MODULOS = (
     "plugins_mcp",
     "plugins_publicar",
     "preguntas",
+    "proyecto_marca_plugin",
     "proyecto_nuevo",
     "proyecto_puertas",
     "proyectos",

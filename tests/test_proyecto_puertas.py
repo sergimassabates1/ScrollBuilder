@@ -1,5 +1,6 @@
 """Lo que hay detrás de las cuatro puertas de un proyecto: solo datos que la app ya guarda."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -7,7 +8,7 @@ from typing import Any
 import httpx
 from navegador import CLAVE, USUARIO, RunnerFalso, config, png, servidor
 
-from bandeja import mazo_ext, objetivos_ext, publicar
+from bandeja import aprendizajes, mazo_ext, objetivos_ext, plugins, publicar
 from bandeja.config import Config
 from bandeja.extensiones import Registro
 from bandeja.store import Store
@@ -40,9 +41,12 @@ def test_un_proyecto_sin_nada_sale_vacio(tmp_path: Path) -> None:
         "texto": "",
         "imagenes": [],
         "web": None,
+        "guia": None,
+        "plugin": False,
     }
+    assert r["objetivos"] == {"lista": [], "propuestos": []} and r["aprendizajes"] == []
     assert r["finanzas"] == {"total": 0, "tareas": []}
-    assert r["contenido"] == {"piezas": [], "web": None}
+    assert r["contenido"] == {"piezas": [], "web": None, "calendario": [], "plugin": False}
     assert r["trabajo"]["abiertas"] == 0 and r["trabajo"]["hecho"] == []
     assert _pedir(tmp_path, Store(tmp_path / "u.db"), config(tmp_path), "otro")[0] == 404
 
@@ -78,3 +82,77 @@ def test_cada_puerta_sale_de_lo_que_hay_de_ese_proyecto(tmp_path: Path) -> None:
     assert r["marca"]["colores"] == ["#112233"] and r["marca"]["texto"] == "Cercana y clara."
     store.update(publicar.COLECCION, "demo", {"publicada": True}, 1)
     assert _pedir(tmp_path, store, cfg)[1]["contenido"]["web"] == "https://ejemplo.test"
+
+
+def _marca_del_plugin(tmp_path: Path, cfg: Config) -> plugins.Plugins:
+    """«Lanza tu Marca» instalado, con una marca del proyecto, otra de otro y una sin proyecto."""
+    caja = plugins.Plugins(cfg.data_dir)
+    visto = caja.mirar_incluido("incluido:lanza-tu-marca")
+    caja.instalar("incluido:lanza-tu-marca", None, visto["manifiesto"]["permisos"])
+    png(tmp_path / "poster.png", 2)
+    caja.poner_medio("lanza-tu-marca", tmp_path / "poster.png")
+    return caja
+
+
+def _entregar(caja: plugins.Plugins, datos: dict[str, Any]) -> None:
+    caja.entregar("lanza-tu-marca", json.dumps(datos).encode())
+
+
+def test_la_marca_y_el_calendario_salen_de_las_marcas_del_proyecto(tmp_path: Path) -> None:
+    """Si falla, se cuela la marca de otro, falta lo entregado sin abrir el plugin o sale la red."""
+    cfg = config(tmp_path)
+    caja = _marca_del_plugin(tmp_path, cfg)
+    publicacion = {"id": "p1", "pieza": "MV-1", "red": "x", "fecha": "2030-01-05", "hora": "10:00"}
+    _entregar(
+        caja,
+        {
+            "para": "cafe-norte",
+            "marca": {
+                "nombre": "Café Norte",
+                "proyecto": "demo",
+                "logo": "no-esta.png",
+                "colores": [{"nombre": "Tostado", "hex": "#3b2a20"}, {"hex": "rojo"}],
+            },
+            "piezas": [{"id": "MV-1", "titulo": "Apertura", "poster": "poster.png"}],
+            "publicaciones": [publicacion, {"id": "p2", "texto": "Sin fecha aún"}],
+        },
+    )
+    _entregar(caja, {"para": "cafe-norte", "quitar": {"publicaciones": ["p2"]}})
+    _entregar(
+        caja,
+        {"para": "ajena", "marca": {"proyecto": "otro"}, "publicaciones": [{"id": "z"}]},
+    )
+    # Sin proyecto, cuenta si se llama como él
+    _entregar(caja, {"para": "demo", "marca": {"nombre": "Demo"}, "publicaciones": [{"id": "s"}]})
+
+    _, r = _pedir(tmp_path, Store(tmp_path / "t.db"), cfg)
+    guia = r["marca"]["guia"]
+    assert guia["nombre"] == "Café Norte" and guia["logos"] == []
+    assert [c["hex"] for c in guia["colores"]] == ["#3b2a20"]
+    calendario = r["contenido"]["calendario"]
+    assert [p["id"] for p in calendario] == ["cafe-norte/p1", "demo/s"]
+    assert calendario[0]["titulo"] == "Apertura" and "red" not in calendario[0]
+    assert calendario[0]["imagen"].startswith(
+        "/api/plugins/lanza-tu-marca/medios/poster.png?sello="
+    )
+
+
+def test_los_objetivos_y_aprendizajes_son_los_del_proyecto(tmp_path: Path) -> None:
+    """Si falla, sale un aprendizaje de otro proyecto o no se puede aceptar un propuesto."""
+    store = Store(tmp_path / "t.db")
+    for gid, scope, estado in (("g1", "demo", "activo"), ("g2", "demo", "propuesto")):
+        meta = {"scope": scope, "title": gid, "type": "goal", "horizon": "mes", "status": estado}
+        store.set("goals", gid, {**meta, "due": "2030-01-31"}, None)
+    store.set("tasks", "T-1", {"title": "a", "scope": "demo", "status": "done", "goal": "g1"}, None)
+    aprendizajes.apuntar(store, "Siempre en corto", None)
+    aprendizajes.apuntar(store, "Nunca con prisa", "demo")
+    aprendizajes.apuntar(store, "De otro", "otro")
+
+    _, r = _pedir(tmp_path, store, config(tmp_path))
+    (g,) = r["objetivos"]["lista"]
+    assert (g["id"], g["due"], g["hechos"], g["total"]) == ("g1", "2030-01-31", 1, 1)
+    assert [(p["id"], p["version"]) for p in r["objetivos"]["propuestos"]] == [("g2", 1)]
+    assert [(a["texto"], a["general"]) for a in r["aprendizajes"]] == [
+        ("Nunca con prisa", False),
+        ("Siempre en corto", True),
+    ]
