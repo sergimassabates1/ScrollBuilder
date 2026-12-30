@@ -3,7 +3,6 @@
 from pathlib import Path
 from typing import Any
 
-import pytest
 from navegador import requiere_playwright
 from test_plugins_acoplado_navegador import OidoFalso
 from test_web_barra_simple_navegador import _correr
