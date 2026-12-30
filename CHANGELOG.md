@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **El micrófono no cambia nada sin decirlo.** Con una llamada en marcha, «Enviar» ya no queda tapado; si quitas el proyecto de un borrador, te pide elegir otro; descartar un texto se puede deshacer; y lo que tecleas mientras un dictado espera no se pierde al recargar.
 - **Claude aplica más método en cada área.** En Producto, cuánto prueba cada cosa que has visto y qué preguntas de entrevista sirven; antes de algo caro, ataca la propuesta; en derecho español, lee el BOE vigente; en código, comprueba que los tests fallan cuando deben. Y si le dices qué va primero, lo apunta en tus objetivos.
 - **Cola de publicación (apagada de serie):** la enciendes por proyecto en «Ajustes › Por proyecto». Junta lo que otra conversación ha revisado, lo prueba en tu equipo, aparta lo que falla (te sale en el Feed) y lo sube a `main` sin PR. Linux y WSL.
 - **Al volver a un comentario del Feed mientras acaba tu dictado, lo que escribes va detrás.** Antes podía ponerse delante de lo que ya habías escrito.

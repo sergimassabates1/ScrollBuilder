@@ -4185,7 +4185,8 @@
   // sobreviven a recargar y «Cerrar sesión» avisa de ellos antes de borrarlos.
   const apartados = {
     poner: (x) => listoCola.then(() => cola && cola.apartar({ ...x, id: idUnico(), tipo: "mensaje", creado: Date.now() })),
-    lista: () => (cola ? cola.lista().filter((i) => i.apartado) : []),
+    // Lo que ya va dentro de un envío guardado (`recupera`) no se vuelve a ofrecer, ni tras recargar.
+    lista: () => (cola ? cola.lista().filter((i) => i.apartado && !cola.lista().some((o) => o.recupera && o.recupera.includes(i.id))) : []),
     quitar: (id) => (cola ? cola.descartar(id) : Promise.resolve()),
   };
   const enCola = () => (cola ? cola.lista().filter((i) => i.estado !== "fallido").map((i) => i.id) : []);
@@ -4204,6 +4205,7 @@
   // Lo que se hace cuando se confirma algo que se había dado por «guardado» (el cuadro ya se vació y la pantalla siguió).
   async function tras(it, r) {
     finEnvio(it.id, { ok: true, resp: r });
+    for (const id of it.recupera || []) await cola.descartar(id);
     // Un audio de la cola (recuperado, o «fallido» que se reenvía) no tiene cuadro esperando su texto: sea cual sea el
     // botón con que se lanzó, el texto sale en la tira. Si no, al confirmarlo se borraría el audio y se perdería.
     if (it.tipo === "audio") {
@@ -4277,12 +4279,12 @@
   // reintenta como un mensaje. Devuelve la respuesta del PC, o null si quedó guardada esperando la conexión (quien llama
   // ya puede dar la acción por hecha). `etiqueta` y `texto` salen en la tira «Pendiente de enviar».
   // `serie`: cambios sucesivos de una misma cosa; salen en orden (ver `cola-envio.js`).
-  async function enviarAccion({ ruta, metodo = "POST", cuerpo = {}, etiqueta, texto, seguir, serie, alGuardar }) {
+  async function enviarAccion({ ruta, metodo = "POST", cuerpo = {}, etiqueta, texto, seguir, serie, recupera, alGuardar }) {
     await listoCola;
     const cid = idUnico();
     if (!cola) return api(ruta, { metodo, cuerpo, cid, seguir });
     try {
-      return await COLA.enviarConVentana(cola, { id: cid, tipo: "accion", ruta, metodo, cuerpo, etiqueta: etiqueta || "Acción", texto: texto || "", seguir: !!seguir, serie: serie || null, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: (it) => { alGuardarEnvio(); if (alGuardar) alGuardar(it.id); } });
+      return await COLA.enviarConVentana(cola, { id: cid, tipo: "accion", ruta, metodo, cuerpo, etiqueta: etiqueta || "Acción", texto: texto || "", seguir: !!seguir, serie: serie || null, recupera: recupera && recupera.length ? [...recupera] : null, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: (it) => { alGuardarEnvio(); if (alGuardar) alGuardar(it.id); } });
     } catch (e) {
       if (e && e.noGuardado) return api(ruta, { metodo, cuerpo, cid, seguir });
       throw e;
@@ -4329,6 +4331,8 @@
     if (!el) return;
     const filas = [];
     const btn = (txt, fn) => h("button", { class: "btn sm", type: "button", onclick: fn }, txt);
+    // Descartar un envío descarta también lo que se recuperó para hacerlo: no vuelve a ofrecerse.
+    const soltar = async (it) => { for (const id of it.recupera || []) await cola.descartar(id); await cola.descartar(it.id); };
     for (const it of cola ? cola.lista() : []) {
       const dur = it.tipo === "audio" ? fmtDur(it.dur || 0) : "";
       const curso = cola.enCurso(it.id);
@@ -4339,12 +4343,12 @@
       } else if (it.estado === "fallido") {
         const motivo = String(it.error === "version" ? "La tarea cambió desde que la miraste." : it.error || "error").replace(/\.+$/, "");
         filas.push(filaPend(it.tipo === "audio" ? `${titulo}: no se pudo transcribir (${motivo}).` : `${titulo}: no se pudo enviar (${motivo}).`,
-          [btn("Reenviar", () => reenviarFallido(it)), btn("Descartar", () => cola.descartar(it.id))]));
+          [btn("Reenviar", () => reenviarFallido(it)), btn("Descartar", () => soltar(it))]));
       } else if (curso) {
-        filas.push(filaPend(`${titulo}: guardado, se enviará al volver la conexión.`, [btn("Reintentar ya", () => cola.despertar()), btn("Descartar", () => cola.descartar(it.id))]));
+        filas.push(filaPend(`${titulo}: guardado, se enviará al volver la conexión.`, [btn("Reintentar ya", () => cola.despertar()), btn("Descartar", () => soltar(it))]));
       } else {
         filas.push(filaPend(it.tipo === "audio" ? `${titulo} sin transcribir.` : `${titulo} sin enviar.`,
-          [btn(it.tipo === "audio" ? "Transcribir" : "Reenviar", () => { it.fuera = true; cola.reenviar(it.id); }), btn("Descartar", () => cola.descartar(it.id))]));
+          [btn(it.tipo === "audio" ? "Transcribir" : "Reenviar", () => { it.fuera = true; cola.reenviar(it.id); }), btn("Descartar", () => soltar(it))]));
       }
     }
     for (const [id, f] of fondoVoz) if (!f.oculto()) filas.push(filaPend(`Dictado de ${fmtDur(f.dur)}: guardado, ${f.espera()}.`, [btn("Descartar", () => f.descartar(id))]));

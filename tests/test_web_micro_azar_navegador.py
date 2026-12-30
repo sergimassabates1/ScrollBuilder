@@ -14,9 +14,13 @@ pytestmark = requiere_playwright
 MARCA = re.compile(r"(?:voz|tec)\d+en(?:demo|taller|olivar|ninguno)", re.IGNORECASE)
 
 
-@pytest.mark.parametrize("semilla", [11, 23, 37, 41, 53, 67, 79, 97])  # 104 secuencias, a trozos
+@pytest.mark.parametrize(
+    ("semilla", "modo"),
+    [(s, "") for s in (11, 23, 37, 41, 53, 67, 79, 97)]  # 104 secuencias, a trozos
+    + [(s, "vivo") for s in (11, 41, 79)],  # y con el texto llegando mientras se habla
+)
 def test_ningun_texto_cambia_de_proyecto_ni_se_repite_ni_se_pierde(
-    tmp_path: Path, semilla: int
+    tmp_path: Path, semilla: int, modo: str
 ) -> None:
     """Si un mensaje lleva texto escrito para otro proyecto, sale dos veces o desaparece."""
     r = _correr(
@@ -24,7 +28,7 @@ def test_ningun_texto_cambia_de_proyecto_ni_se_repite_ni_se_pierde(
         "es",
         "micro_azar_navegador.js",
         oido=OidoFalso(),
-        mas=[str(semilla), "13"],
+        mas=[str(semilla), "13", *([modo] if modo else [])],
         quitable=True,
     )
     pasos = "\n".join(r["pasos"])
@@ -38,6 +42,8 @@ def test_ningun_texto_cambia_de_proyecto_ni_se_repite_ni_se_pierde(
     guardadas = " ".join([r["borrador"], *r["aparte"]]).lower()
     perdidas = [m for m in r["marcas"] if m not in enviadas and m not in guardadas]
     assert not perdidas, f"perdidas: {perdidas} pendiente={r['pendiente']}\n{pasos}"
+    siguen = [m for m in enviadas if m in guardadas]
+    assert not siguen, f"ya enviadas y aún guardadas: {siguen}\n{pasos}"
     assert r["errores"] == [], r["errores"]
     # Que la semilla siga recorriendo algo: si no dicta ni envía, lo de arriba no prueba nada.
     assert len(r["marcas"]) > 20 and r["mensajes"] and r["aparte"], pasos

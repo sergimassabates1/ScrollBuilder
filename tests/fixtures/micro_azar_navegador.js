@@ -1,8 +1,8 @@
 // Secuencias al azar (con semilla) sobre la hoja del micrófono con voz de nube. Cada trozo de texto, tecleado o
 // dictado, lleva la marca del proyecto para el que se escribió. Uso: node micro_azar_navegador.js <playwright> <url>
-// <carpeta> <semilla> <secuencias>. Última línea: JSON con las marcas puestas y dónde han acabado las que no salieron.
+// <carpeta> <semilla> <secuencias> [vivo]. Con `vivo`, el texto llega mientras se habla. Última línea: JSON con las marcas puestas y dónde han acabado las que no salieron.
 const { chromium } = require(process.argv[2]);
-const [base, , semilla, cuantas] = process.argv.slice(3);
+const [base, , semilla, cuantas, vivo] = process.argv.slice(3);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const PROYECTOS = { demo: "Guardería Sol", taller: "Taller Ruiz", olivar: "Olivar" };
 let s = Number(semilla);
@@ -30,8 +30,8 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
   const json = (route, status, cuerpo) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(cuerpo) }).catch(() => null);
   await p.route(/\/api\/voz\/(preparar|parcial|transcribir)/, async (route) => {
     const u = new URL(route.request().url());
-    if (u.pathname.endsWith("preparar")) return json(route, 200, { en_vivo: false, refinar: [] });
-    if (u.pathname.endsWith("parcial")) return json(route, 501, { error: "nube" });
+    if (u.pathname.endsWith("preparar")) return json(route, 200, { en_vivo: !!vivo, refinar: [] });
+    if (u.pathname.endsWith("parcial") && !vivo) return json(route, 501, { error: "nube" });
     const id = u.searchParams.get("id");
     if (!dictados.has(id)) {
       const marca = `voz${++n}en${id.split("-")[0]}`;
@@ -41,7 +41,10 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
     pendientes++;
     await dormir(espera);
     pendientes--;
-    return json(route, 200, { texto: dictados.get(id), idioma: "es", segundos: 1, modelo: "falso" });
+    if (!u.pathname.endsWith("parcial")) return json(route, 200, { texto: dictados.get(id), idioma: "es", segundos: 1, modelo: "falso" });
+    // En vivo: la palabra se oye al principio; pasado ese corte, silencio.
+    const palabras = Number(u.searchParams.get("desde") || 0) < 0.4 ? [{ ini: 0, fin: 0.4, texto: dictados.get(id) }] : [];
+    return json(route, 200, { palabras, pausas: [], segundos: 1.4, idioma: "es", idioma_fijo: true });
   });
   await p.route(/\/api\/sesiones/, async (route) => {
     if (route.request().method() !== "POST" || !rechazar) return route.continue().catch(() => null);

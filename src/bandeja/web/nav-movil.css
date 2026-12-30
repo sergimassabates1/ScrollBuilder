@@ -177,12 +177,19 @@
 .sb-pet-e[data-e="lista"]{border-color:var(--ok);color:color-mix(in srgb,var(--ok) 55%,var(--text))}
 .sb-pet-e[data-e="pregunta"],.sb-pet-e[data-e="mal"]{border-color:var(--urgent);color:color-mix(in srgb,var(--urgent) 70%,var(--text))}
 .sb-pet-x{flex:none;width:32px;height:44px;color:var(--muted);font-size:var(--letra-4)}
-.mic-fila,.mic-ap{display:flex;align-items:center;gap:8px}
+.mic-fila,.mic-ap,.mic-quitado{display:flex;align-items:center;gap:8px}
 .mic-fila[hidden]{display:none}
 .mic-ap-t{flex:1;min-width:0;font-size:var(--letra-1);overflow-wrap:anywhere}
 .mic-ap-t small{display:block;color:var(--muted)}
 .mic-ap .btn{flex:none;min-height:44px}
-.mic-hoja .mic-ap{margin-top:6px}
+.mic-hoja .mic-ap,.mic-hoja .mic-quitado{margin-top:6px}
+.mic-quitado .btn{flex:none;min-height:44px}
+.mic-nota{margin:0 4px 6px;font-size:var(--letra-2);color:var(--muted)}
+.mic-nota[hidden]{display:none}
+/* Con la llamada en su pastilla la app se encoge y la barra sube: el panel y la línea, por encima de las dos. */
+body.ll-con-pastilla{--pastilla:calc(68px + env(safe-area-inset-bottom,0px))}
+/* Con «Más» abierta, lo que flota (deshacer, pendiente de enviar) queda debajo de la hoja. */
+:root:has(.mas-hoja) .cj .cj-feed-aviso,:root:has(.mas-hoja) .pend-envio{z-index:43}
 .mic-dice{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:var(--letra-1)}
 .mic-linea[data-e="mal"] .mic-dice{color:var(--urgent)}
 .mic-linea .btn{flex:none;min-height:44px}
@@ -259,10 +266,10 @@ body:has(.app.con-mic) .toast{bottom:calc(46px + var(--bbar-h))}
 /* «Respuesta enviada · Deshacer», por encima del botón (y de la línea de estado si está). */
 .app.con-mic .cj .cj-feed-aviso{margin-bottom:24px}
 .mic-con-linea:not(.teclado) .app.con-mic .cj .cj-feed-aviso{margin-bottom:calc(var(--mic-l,0px) + 36px)}
-.mic-abierto .mic-hoja{box-sizing:border-box;max-height:calc(100dvh - var(--bbar-h) - 16px);overflow-y:auto;overscroll-behavior:contain;display:block;position:fixed;left:0;right:0;bottom:var(--bbar-h);z-index:29;padding:4px 8px 8px;background:var(--panel);border-top:1px solid var(--line);border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;box-shadow:var(--shadow);outline:0}
-.teclado.mic-abierto .mic-hoja{bottom:var(--kb,0px);max-height:calc(100dvh - var(--kb,0px) - 8px)}
-.mic-con-linea:not(.teclado) .pend-envio{bottom:calc(var(--bbar-h) + var(--mic-l,0px) + 36px)}
-.mic-con-linea:not(.mic-abierto):not(.teclado) .mic-linea{display:flex;flex-direction:column;gap:6px;max-height:45dvh;overflow-y:auto;position:fixed;left:8px;right:8px;bottom:calc(var(--bbar-h) + 30px);z-index:29;padding:6px 6px 6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control);box-shadow:var(--shadow)}
+.mic-abierto .mic-hoja{box-sizing:border-box;max-height:calc(100dvh - var(--bbar-h) - var(--pastilla,0px) - 16px);overflow-y:auto;overscroll-behavior:contain;display:block;position:fixed;left:0;right:0;bottom:calc(var(--bbar-h) + var(--pastilla,0px));z-index:29;padding:4px 8px 8px;background:var(--panel);border-top:1px solid var(--line);border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;box-shadow:var(--shadow);outline:0}
+.teclado.mic-abierto .mic-hoja{bottom:calc(var(--kb,0px) + var(--pastilla,0px));max-height:calc(100dvh - var(--kb,0px) - var(--pastilla,0px) - 8px)}
+.mic-con-linea:not(.teclado) .pend-envio{bottom:calc(var(--bbar-h) + var(--pastilla,0px) + var(--mic-l,0px) + 36px)}
+.mic-con-linea:not(.mic-abierto):not(.teclado) .mic-linea{display:flex;flex-direction:column;gap:6px;max-height:45dvh;overflow-y:auto;position:fixed;left:8px;right:8px;bottom:calc(var(--bbar-h) + var(--pastilla,0px) + 30px);z-index:29;padding:6px 6px 6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control);box-shadow:var(--shadow)}
 }
 /* Con «Más» abierto, el botón no asoma por debajo de la hoja; y los de la publicación, del tamaño del dedo. */
 @media (max-width:760px){
