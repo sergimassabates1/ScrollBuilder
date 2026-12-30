@@ -83,7 +83,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     out.navega = await vista(".pr");
     // Con un proyecto abierto en «Proyectos», se le pide a él.
     await p.locator(".pr-nombre", { hasText: "Taller Ruiz" }).click();
-    await p.waitForSelector(".pr-bloque.solo");
+    await p.waitForSelector(".pr-solo");
     await p.click(".bb-mic");
     out.pide = await p.locator(".mic-a").textContent();
     await foto("detalle");

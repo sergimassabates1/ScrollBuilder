@@ -184,6 +184,7 @@ MODULOS = (
     "plugins_publicar",
     "preguntas",
     "proyecto_nuevo",
+    "proyecto_puertas",
     "proyectos",
     "proyectos_quitar",
     "proyectos_web",

@@ -545,6 +545,21 @@ class Reparto:
             }
         return calcular(self.store, self.opciones(), self.indice, semana, ahora)
 
+    def de_proyecto(
+        self, scope: str, ahora: datetime, espera: float = 0.0
+    ) -> dict[str, Any] | None:
+        """Tokens de un proyecto en la semana de la suscripción y en la anterior entera, y qué parte
+        es de lo de esta; None mientras se leen las conversaciones."""
+        esta, antes = semanas(self.store, ahora)[:2]
+        ini, previo = uso.fecha(esta["inicio"]), uso.fecha(antes["inicio"])
+        assert ini is not None and previo is not None
+        if not self._al_dia(previo, ahora, espera):
+            return None
+        op = self.opciones()
+        actual = consumo_de(self.store, op, self.indice, scope, ini.timestamp(), ahora.timestamp())
+        pasada = consumo_de(self.store, op, self.indice, scope, previo.timestamp(), ini.timestamp())
+        return {**actual, "previos": pasada["tokens"]}
+
     def por_proyecto(
         self, ahora: datetime, espera: float = 0.0, exigir: bool = False
     ) -> list[PorProyecto] | None:
