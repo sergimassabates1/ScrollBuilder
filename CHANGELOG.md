@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«Proyectos», segunda versión.** Objetivos es la primera vista: destino, mes, semana y día con su avance, y ahí mismo se aceptan, se cambian o se ponen. Marca es una guía (logo, color, letra, voz y personaje opcional) y Contenido un calendario con cada publicación; las dos leen también lo que guarda el plugin «Lanza tu Marca» en la marca de ese proyecto. Al final, Aprendizajes. Sin redes sociales.
 - **El Feed dice cuántas decisiones tienes** («Feed · 3 decisiones»; los avisos para leer no cuentan). Sin ninguna y con algo en marcha, «Nada que decidir. Claude sigue». La vista «Todas» ahora se llama «Tareas», y en «Más», bajo «Avanzado», «Modelos» y «Permisos» abren Ajustes por su sitio.
 - **Imágenes por juzgar, sin repetidas.** Las variantes viejas de una conversación ya no tapan las imágenes de otra, la misma imagen no sale en dos publicaciones y un boceto desaparece cuando ya tienes la captura, aunque venga dentro de una pregunta. La tarjeta de un comando para tu equipo dice entero lo que va a hacer («Esto borra tus datos locales») y no da sin contexto el de volver atrás.
 - **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice claro lo que cuesta («Esto no te cuesta dinero» con una suscripción) y ya no nombra tu plan; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
