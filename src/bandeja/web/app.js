@@ -2687,7 +2687,7 @@
   const LIMITES_CODEX = "Puede leer y cambiar ficheros; no puede hacer commits, usar internet ni preguntarte con botones.";
   // Un chat nuevo con el mensaje ya escrito, sin enviarlo: lo envía la persona. Va en su propio borrador («propuesta»):
   // lo que hubiera a medias en «Nueva conversación» no se toca.
-  function proponerBorrador(texto) {
+  function proponerBorrador(texto, scope) {
     if (typeof texto !== "string" || !texto.trim()) return;
     S.chat.borradores.propuesta = texto;
     delete S.chat.adjuntos.propuesta;
@@ -2696,6 +2696,7 @@
     if (anterior) { anterior.retirado = true; compositores.delete("propuesta"); }
     nuevaConversacion(null, true, true);
     S.chat.nueva.clave = "propuesta";
+    if (typeof scope === "string" && scope) S.chat.nueva.scope = scope;
     pintarNueva();
     if (window.SBT) SBT.setView("chat");
   }
@@ -5813,7 +5814,7 @@
     abrirPrimero: (id, hecho) => { pasoAbierto = id; abiertoHecho = !!hecho; }, seguirPrimeros, repintarPrimeros: () => { if (S.listo) pintarListaSesiones(); },
     // `fn(id, quitar, origen)` -> nodo | null: en la cabecera de un chat abierto en un espacio, de qué plugin lleva instrucciones.
     etiquetaEspacio(fn) { EXT.etiquetaEspacio = typeof fn === "function" ? fn : null; },
-    borrador: proponerBorrador, // (texto): abre un chat nuevo con ese borrador, sin enviarlo
+    borrador: proponerBorrador, // (texto, proyecto?): abre un chat nuevo con ese borrador, sin enviarlo
     borradorPlugin, // (texto): como `borrador`, para crear un plugin: sin proyectos, añade antes el de los plugins
     esperar(promesa) { if (promesa && typeof promesa.then === "function") EXT.esperas.push(promesa); }, // la Bandeja no se marca lista hasta que se resuelva (con tope de 8 s)
     recargarTareas: () => (window.SBT && window.SBT.recargar ? window.SBT.recargar() : Promise.resolve()), // tras cambiar una tarea por su cuenta
