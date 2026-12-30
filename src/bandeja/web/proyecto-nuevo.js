@@ -840,26 +840,27 @@
 
   // --- la tarjeta del proyecto recién creado, en su conversación aún vacía --------------------------
 
-  // Devuelve su nodo, o null si el proyecto no se creó hablando. `alEmpezar(mensaje)` lo envía y dice si salió;
-  // `alContar()` lleva a la caja de escribir. Si la marca sigue en marcha, se completa sola al llegar.
+  // Devuelve su nodo, o null si el proyecto no se creó hablando. `alEmpezar(mensaje)` lo envía y decide cuándo el botón
+  // vuelve a valer; `alContar()` lleva a la caja de escribir. Si la marca sigue en marcha, se completa sola al llegar.
   const CADA_MS = 4000, VECES = 45;
   async function tarjeta(id, { alEmpezar, alContar }) {
     const ruta = `/api/proyecto-nuevo/tarjeta/${encodeURIComponent(id)}`;
     let t = (await pedir(ruta)).recien, quedan = VECES;
     if (!t) return null;
     const marca = h("div", { class: "pn-t-marca" }), espera = h("p", { class: "pn-nota", role: "status" });
-    const empezar = h("button", { class: "btn pri pn-crear", type: "button", onclick: async () => {
+    const objetivo = h("p", { class: "pn-t-objetivo" });
+    const empezar = h("button", { class: "btn pri pn-crear", type: "button", onclick: () => {
       empezar.disabled = true;
-      const salio = await alEmpezar(t.objetivo
+      alEmpezar(t.objetivo
         ? /*tr*/`Empecemos por este objetivo: «${t.objetivo}». Dime cuál es el primer paso y ponte con él.`
         : /*tr*/"Empecemos. Con lo que ya sabes de este proyecto, dime cuál es el primer paso y ponte con él.");
-      if (!salio) empezar.disabled = false;
     } }, "Empezar por aquí");
     const nodo = h("section", { class: "pn-tarjeta", "aria-label": t.name }, marca,
-      t.objetivo ? h("p", { class: "pn-t-objetivo" }, /*tr*/`Objetivo: ${t.objetivo}`) : null,
-      espera, empezar, h("button", { class: "pn-enlace", type: "button", onclick: alContar }, "Prefiero contarlo yo"));
+      objetivo, espera, empezar, h("button", { class: "pn-enlace", type: "button", onclick: alContar }, "Prefiero contarlo yo"));
     let firma = "";
     const ponerMarca = () => {
+      objetivo.textContent = t.objetivo ? /*tr*/`Objetivo: ${t.objetivo}` : ""; // el que se ve es el que se envía
+      objetivo.hidden = !t.objetivo;
       espera.textContent = t.esperando && quedan > 0 ? "Claude sigue con la marca: saldrá aquí." : "";
       espera.hidden = !espera.textContent;
       const nueva = JSON.stringify([t.logo, t.web]);
