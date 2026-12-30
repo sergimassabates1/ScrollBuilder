@@ -945,8 +945,23 @@ class Cola:
         except ErrorCola as e:
             raise Aplazada(_t("no pude guardar en {0}: {1}", rama, e)) from None
 
+    def _guion_del_proyecto(self, pid: str, clon: Path, sha: str) -> None:
+        """`./tras-publicar.sh`, si el commit publicado lo trae (etiquetar la versión, p. ej.)."""
+        self._limpiar(clon, sha)
+        if not (clon / "tras-publicar.sh").is_file():
+            return
+        registros = self.carpeta / "tras-publicar" / pid
+        pasa, salida = ejecutar_pruebas("./tras-publicar.sh", clon, registros)
+        if pasa:
+            return
+        log.warning("%s: tras-publicar.sh: %s", pid, salida[-2000:])
+        aviso = _t("Publicado, pero falló tras-publicar.sh")
+        self.poner(pid, aviso=aviso)
+        self._avisar(pid, aviso, salida.strip()[-300:])
+
     def _tras_subir(self, pid: str, repo: Path, clon: Path, sha: str, ids: Sequence[int]) -> None:
-        """Lo que se hace en GitHub después: nada de esto deshace lo publicado si falla."""
+        """Lo que se hace después de subir: nada de esto deshace lo publicado si falla."""
+        self._guion_del_proyecto(pid, clon, sha)
         gh_repo = ci.repo_de(repo, efectivo(self.cfg, self.store, pid).remote)
         if not gh_repo:
             return

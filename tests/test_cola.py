@@ -693,3 +693,27 @@ def test_volver_a_probar_no_cuela_lo_apartado_que_lleva_debajo_un_no(tmp_path: P
     m.cola.reintentar("demo")
     m.cola.pasada("demo")
     assert m.main() == ["base"]
+
+
+@pytest.mark.parametrize("sale", [0, 1])
+def test_tras_subir_corre_el_guion_del_proyecto_y_su_fallo_no_deshace_nada(
+    tmp_path: Path, sale: int
+) -> None:
+    m = Mundo(tmp_path, origen=True)
+    m.montar(config(tmp_path, m.pid))
+    huella = tmp_path / "huella"
+    carpeta = m.agente("a", {"a.txt": "a"})  # el guion llega con un cambio suyo
+    (carpeta / "tras-publicar.sh").write_text(
+        f"#!/bin/sh\ngit rev-parse HEAD > '{huella}'\nexit {sale}\n"
+    )
+    (carpeta / "tras-publicar.sh").chmod(0o755)
+    sha = commit(carpeta, {}, "guion")
+    m.cola.pedir(m.pid, carpeta, "autor")
+    m.cola.revisar(m.pid, sha, "otra", True)
+
+    assert m.cola.pasada("demo") == "hecho"
+
+    assert m.origen
+    assert huella.read_text().strip() == git(m.origen, "rev-parse", "main")
+    assert m.estados() == {"guion": cola.DENTRO}
+    assert bool(m.cola.ajustes(m.pid)["aviso"]) is bool(sale)

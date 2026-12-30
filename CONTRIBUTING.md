@@ -45,8 +45,10 @@ goes through a pull request:
 - The macOS check is its own workflow, run on `main` and by hand: GitHub sometimes has no Mac to give it.
   Tagging does not wait for it, but refuses while the last macOS run that actually executed steps failed.
   To clear that, merge a fix (or re-run macOS), then re-run CI on `main`.
-- **If GitHub does not run the workflow** (no "Release tag" run that tagged it), a maintainer tags by hand.
-  Take the commit on `main`'s first-parent line that raised the version, check that the last macOS run on
+- **With the publish queue on**, the maintainer's computer also tags: the queue runs `./tras-publicar.sh`
+  after pushing to `main`, so it does not depend on GitHub running anything. It builds no installers.
+- **If neither ran** (no tag), a maintainer runs `./tras-publicar.sh` from a checkout of the published commit,
+  or tags by hand. Take the commit on `main`'s first-parent line that raised the version, check that the last macOS run on
   `main` that executed steps did not fail, and run:
 
   ```bash
@@ -57,8 +59,11 @@ goes through a pull request:
   git push origin refs/tags/vX.Y.Z
   ```
 
-  Pushing the tag yourself starts the desktop installers. If no run appears, start them once GitHub runs
-  workflows again: `gh workflow run installers.yml --ref vX.Y.Z`.
+  Pushing the tag yourself starts the desktop installers, which also create the Release. If no run appears,
+  create it yourself (below); when GitHub runs workflows again: `gh workflow run installers.yml --ref vX.Y.Z`.
+- **Never create a version's Release by hand**: the website's download buttons point at the latest one. Run
+  `installers/release.sh vX.Y.Z` (also repairs a Release without installers): it publishes only once the
+  Windows and Mac installers are on it, the previous ones unless you pass tried new ones with `--from`.
 - Add a line under "Sin publicar" in [CHANGELOG.md](CHANGELOG.md) if users will notice the change.
 
 Never commit secrets or personal data: everything you push, including commit messages, branch names
