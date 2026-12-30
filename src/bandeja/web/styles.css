@@ -2702,3 +2702,18 @@ button.pz-mas[hidden]{display:none}
 .btn.rec-ver{justify-content:center;width:100%;min-height:44px;font-size:var(--letra-2)}
 .vis[data-clase="recorrido"] .vis-marco{display:block;aspect-ratio:auto;min-height:0;max-height:none;padding:var(--e2) var(--e3);background:none}
 @media (max-height:700px){.rec-paso{flex-basis:22%}.rec-tira.hay-mas .rec-paso{flex-basis:27%}.rec-paso.apaisada,.rec-tira.hay-mas .rec-paso.apaisada{flex-basis:36%}}
+
+/* «‹» de volver (DESIGN.md, «Volver»): el mismo en todas las pantallas, arriba a la izquierda. */
+.sb-volver.sb-volver{flex:none;min-width:44px;min-height:44px;display:inline-grid;place-items:center;padding:0;border:0;border-radius:var(--radio-control);background:none;box-shadow:none;color:var(--muted);font-family:inherit;font-size:var(--letra-5);font-weight:400;line-height:1;cursor:pointer}
+.sb-volver.sb-volver:hover{background:var(--hover);color:var(--text)}
+.c-volver.sb-volver{display:none}
+@media (max-width:1000px){.c-volver.sb-volver{display:inline-grid}}
+/* Los 44 px del dedo no hacen más altas las cabeceras. */
+:is(.top,.c-cab,.sh-top) .sb-volver.sb-volver{margin:-10px 0 -10px -10px}
+/* El de la carta abierta, a ras del borde como los demás. */
+.cj-barra .sb-volver.sb-volver{margin-left:-12px}
+/* Un solo «‹» a la vista: si la vista ya tiene el de su nivel, el de la cabecera sobra. */
+.main:has(#content :is(.pr-volver,.dmo-volver,.rn-reg.abierta .rn-atras)) .top>.sb-volver{display:none}
+/* En el visor, la acción de volver va a la izquierda y lo demás sigue a la derecha. */
+.vis-full-cab .vis-cerrar{order:-1;margin-right:auto}
+.vis-full[data-clase="html"] .vis-full-cab .vis-cerrar{order:-1;margin-right:0}

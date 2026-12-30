@@ -44,7 +44,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await deslizar([300, 400], [60, 400]);
   out.izquierdaSeQueda = (await hilo()) && (await limpio());
   await deslizar([8, 400], [300, 400]);
-  out.bordeSeQueda = (await hilo()) && (await limpio());
+  out.bordeVuelve = !(await hilo()) && (await limpio()); // desde el borde también vuelve (volver.js)
+  await abrir();
   const c = await p.locator(".c-componer textarea").boundingBox();
   await deslizar([c.x + 20, c.y + 15], [c.x + 280, c.y + 15]);
   out.cuadroSeQueda = (await hilo()) && (await limpio());

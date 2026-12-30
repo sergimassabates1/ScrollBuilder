@@ -426,6 +426,7 @@
       h("div", { class: "pl-acciones" }, a, boton("Ya lo he creado", () => publicar(true), { foco: "ya-creado", no: !!pub.enviando })));
   }
   const tamano = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1).replace(".", ",")} MB`);
+  const salirDePublicar = () => (window.SBT ? window.SBT.subir(cerrarPublicar) : cerrarPublicar());
   function cerrarPublicar() {
     const id = S.publicar && S.publicar.id;
     S.publicar = null;
@@ -435,7 +436,7 @@
   }
   function panelPublicar() {
     const pub = S.publicar, p = porId(pub.id) || { id: pub.id, nombre: pub.id }, d = pub.preparado;
-    const volver = h("button", { class: "btn sm", type: "button", "data-foco": "volver", onclick: cerrarPublicar }, /*tr*/"‹ Instalados");
+    const volver = h("button", { class: "btn sm", type: "button", "data-foco": "volver", onclick: salirDePublicar }, /*tr*/"‹ Instalados");
     const titulo = h("h2", {}, `Publicar «${txt(p.nombre, 40)}»`);
     if (pub.hecho) {
       return [volver, titulo, h("p", { role: "status" }, pub.privado ? "Publicado en privado: solo lo ves tú." : "Publicado. Ya lo puede instalar cualquiera."),
@@ -467,7 +468,7 @@
       pub.enviando ? esperando("Publicando en GitHub… puede tardar un minuto.") : null,
       h("div", { class: "pl-acciones" },
         pub.crear ? null : boton("Publicar en GitHub", publicar, { pri: true, foco: "publicar", no: !d || pub.cargando || pub.enviando || problemas.length > 0 }),
-        boton("Cancelar", cerrarPublicar, { foco: "cancelar", no: !!pub.enviando }))];
+        boton("Cancelar", salirDePublicar, { foco: "cancelar", no: !!pub.enviando }))];
   }
 
   // --- la vista «Plugins» ----------------------------------------------------------------------------
@@ -651,7 +652,7 @@
         abrible(p) ? botonEspacio(p) : null,
         abrible(p) ? botonFijar(`p-${p.id}`) : null,
         nueva && abrible(p) ? boton("Actualizar", actualizar, { foco: `act-${p.id}`, etiqueta: `Actualizar ${nombre}` }) : null,
-        carpeta && abrible(p) ? boton("Publicar", () => prepararPublicacion(p.id, false), { foco: `pub-${p.id}`, etiqueta: `Publicar ${nombre}` }) : null,
+        carpeta && abrible(p) ? boton("Publicar", () => { prepararPublicacion(p.id, false); if (window.SBT) SBT.nav(); }, { foco: `pub-${p.id}`, etiqueta: `Publicar ${nombre}` }) : null,
         boton("Quitar", () => { S.quitando = p.id; S.borrarDatos = false; S.errores.delete(clave); pintar(); }, { foco: `quitar-${p.id}`, etiqueta: `Quitar ${nombre}` })),
       abajo);
   }
@@ -1190,7 +1191,7 @@
   setInterval(mirarAvisos, 10000);
   window.addEventListener("focus", mirarAvisos);
 
-  BandejaExt.vista("plugins", { montar(donde) { if (S.publicar && S.publicar.hecho) S.publicar = null; donde.replaceWith(nodo); entrar(); }, refrescar() { if (S.tab === "descubrir") entrar(); else cargarLista(); } });
+  BandejaExt.vista("plugins", { nivel: () => (S.publicar ? `publicar:${S.publicar.id}` : null), ponerNivel(p) { if (!p && S.publicar) cerrarPublicar(); }, montar(donde) { if (S.publicar && S.publicar.hecho) S.publicar = null; donde.replaceWith(nodo); entrar(); }, refrescar() { if (S.tab === "descubrir") entrar(); else cargarLista(); } });
   BandejaExt.alCambiarVista(() => {
     const v = window.SBT && SBT.vista();
     if (vivo && v !== `p-${vivo.id}`) cerrarMarco();

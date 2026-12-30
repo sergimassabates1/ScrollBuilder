@@ -55,6 +55,7 @@
     guardarLocal(ABIERTA, "1");
     marco();
     document.addEventListener("keydown", escapar, true);
+    V.capa = window.SBVolver ? window.SBVolver.capa(() => cerrar(true)) : null;
     pintar();
     cargar();
   }
@@ -69,8 +70,10 @@
     else cerrar();
   }
 
-  function cerrar() {
-    if (!V) return;
+  // `porAtras`: ya lo cerró el historial. Devuelve cuándo ha salido su entrada, para quien va a navegar después.
+  function cerrar(porAtras) {
+    if (!V) return Promise.resolve();
+    const fuera = porAtras !== true && V.capa ? V.capa.soltar() : Promise.resolve();
     document.removeEventListener("keydown", escapar, true);
     const { nodo, antes, reloj, compositor } = V;
     clearTimeout(reloj);
@@ -82,6 +85,7 @@
     const root = document.getElementById("root");
     if (root) root.inert = false;
     if (antes && antes.isConnected) antes.focus();
+    return fuera;
   }
 
   const reanudar = () => {
@@ -304,7 +308,7 @@
 
   async function irAlProyecto(r) {
     const alCrear = V.alCrear || window.SBN.proyectoCreado;
-    cerrar();
+    await cerrar();
     try {
       await alCrear(r.id, r.name);
     } catch (e) {
@@ -343,7 +347,7 @@
     const descarte = h("button", { class: "pn-enlace pn-descartar", type: "button", "data-f": /*id*/"descartar", onclick: descartar });
     const nodo = h("div", { class: "pn", role: "dialog", "aria-modal": "true", "aria-label": "Proyecto nuevo" },
       h("header", { class: "pn-cab" },
-        h("button", { class: "pn-enlace pn-cerrar", type: "button", "aria-label": "Cerrar", onclick: cerrar }, "✕"),
+        h("button", { class: "pn-enlace pn-cerrar sb-volver", type: "button", "aria-label": "Cerrar", onclick: () => cerrar() }, "‹"),
         h("span", { class: "pn-titulo" }, "Proyecto nuevo"), descarte),
       centro);
     Object.assign(V, { nodo, cuerpo, bajo, centro, descarte, compositor });

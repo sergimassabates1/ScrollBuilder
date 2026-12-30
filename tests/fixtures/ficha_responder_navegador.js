@@ -30,7 +30,7 @@ const [base, carpeta, idioma] = [process.argv[3], process.argv[4], process.argv[
     r.marcada = await carta.locator(`input[value="${eleccion}"]`).isChecked();
     if (eleccion === "otra") r.escrito = await carta.locator("textarea.dc-otra").inputValue();
     r.recomendada = await carta.locator(".dc-op.rec").count();
-    r.cerrar = await ficha.locator('[data-act="close"]').first().innerText();
+    r.cerrar = await ficha.locator('[data-act="close"]').first().getAttribute("aria-label");
     await p.waitForTimeout(400); // que la hoja acabe de entrar antes de la captura
     r.desborda = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     await p.screenshot({ path: `${carpeta}/ficha-responder-${idioma}-${ancho}-${id}.png` });

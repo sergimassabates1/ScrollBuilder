@@ -197,10 +197,10 @@ function avance(o) {
 }
 function fila(p) {
   const o = p.objetivo, n = avance(o);
-  return h("article", { class: "pr-bloque", "data-proyecto": p.id, onclick: (ev) => { if (!ev.target.closest("button")) abrir(p.id); } },
+  return h("article", { class: "pr-bloque", "data-proyecto": p.id, onclick: (ev) => { if (!ev.target.closest("button")) { abrir(p.id); apuntar(); } } },
     sello(p),
     h("div", { class: "pr-datos" },
-      h("div", { class: "pr-quien" }, boton("pr-nombre", p.nombre, () => abrir(p.id), { "data-foco": `${p.id}:nombre` }), h("span", { class: "spacer" }), estadoDe(p)),
+      h("div", { class: "pr-quien" }, boton("pr-nombre", p.nombre, () => { abrir(p.id); apuntar(); }, { "data-foco": `${p.id}:nombre` }), h("span", { class: "spacer" }), estadoDe(p)),
       h("p", { class: o ? "pr-meta" : /*id*/"pr-meta pr-sin" }, o ? o.titulo : "Sin objetivo"),
       n === null ? null : h("div", { class: "pr-avance" }, h("div", { class: "pr-barra", "aria-hidden": "true" }, h("i", { style: `width:${n}%` })), h("span", {}, `${n} %`)),
       linea(p)),
@@ -255,7 +255,7 @@ const RESUMEN = {
 function puerta(p, [id, nombre]) {
   const d = P.puertas[p.id];
   const [dato, pie] = d ? RESUMEN[id](d) : [null, P.fallos[p.id] ? "No se ha podido leer" : "Cargando…"];
-  return h("button", { class: "pr-puerta", type: "button", "data-puerta": id, "data-foco": `puerta:${id}`, onclick: () => entrar(id) },
+  return h("button", { class: "pr-puerta", type: "button", "data-puerta": id, "data-foco": `puerta:${id}`, onclick: () => { entrar(id); apuntar(); } },
     h("span", { class: "pr-puerta-n" }, nombre, h("span", { class: "pr-va", "aria-hidden": "true" }, "›")),
     h("span", { class: "pr-puerta-d" }, dato), h("small", {}, pie));
 }
@@ -272,7 +272,7 @@ function portada(p) {
     p.esperan.map((e) => boton("pr-fila", e.titulo, () => contestar(e), { "data-foco": `espera:${e.carta}` })),
     recorte(p.esperan.length, p.quedan)) : null;
   return [
-    cabecera("Proyectos", null, volver),
+    cabecera("Proyectos", null, () => atras(volver)),
     meta(p), espera,
     demo ? h("a", { class: "pr-fila pr-demo", href: demo, target: "_blank", rel: "noopener noreferrer", "data-foco": /*id*/"demo" }, h("span", {}, "Probar la demo"), h("span", { "aria-hidden": "true" }, "↗")) : null,
     h("div", { class: "pr-puertas" }, APARTADOS.map((a) => puerta(p, a))),
@@ -280,7 +280,7 @@ function portada(p) {
 }
 function cabecera(vuelta, titulo, alVolver) {
   return h("header", { class: "pr-cab" },
-    boton("pr-volver", "‹", alVolver, { "aria-label": `Volver a ${vuelta}`, "data-foco": /*id*/"volver" }),
+    boton("pr-volver sb-volver", "‹", alVolver, { "aria-label": `Volver a ${vuelta}`, "data-foco": /*id*/"volver" }),
     titulo ? h("h2", {}, titulo) : h("span", { class: "pr-miga" }, vuelta));
 }
 
@@ -350,7 +350,7 @@ function pantalla(p, id) {
   const d = P.puertas[p.id], nombre = APARTADOS.find(([k]) => k === id)[1];
   const cuerpo = d ? PANTALLAS[id](p, d).filter(Boolean)
     : [P.fallos[p.id] ? h("p", { class: "pr-vacio" }, "No se ha podido leer. ", boton("pr-link", "Reintentar", () => cargarPuertas(p.id))) : h("div", { class: "loading tarde" }, "Cargando…")];
-  return [cabecera(p.nombre, nombre, salir), ...cuerpo];
+  return [cabecera(p.nombre, nombre, () => atras(salir)), ...cuerpo];
 }
 
 /* ---------- Ir y volver ---------- */
@@ -370,6 +370,20 @@ function cargarPuertas(id) {
 function arriba() {
   const c = raiz.closest("#content");
   if (c) c.scrollTop = 0;
+}
+// Cada paso hacia dentro deja su entrada en el historial: «‹», atrás y el gesto vuelven de uno en uno.
+const apuntar = () => { if (window.SBT) window.SBT.nav(); };
+const atras = (sinHistorial) => (window.SBT ? window.SBT.volver(sinHistorial) : sinHistorial());
+const nivel = () => (P.abierto ? (P.apartado ? `${P.abierto}/${P.apartado}` : P.abierto) : null);
+function ponerNivel(p) {
+  const [id, apartado] = p ? p.split("/") : [null, null];
+  if (p === nivel()) return;
+  if (P.abierto && id === P.abierto && !apartado) salir();
+  else if (!id) volver();
+  else {
+    if (id !== P.abierto) abrir(id);
+    if (apartado) entrar(apartado);
+  }
 }
 function abrir(id) {
   P.abierto = id;
@@ -446,7 +460,8 @@ function pintarVista() {
 
 /* ---------- «Tus proyectos», junto al Feed (solo en el ordenador) ---------- */
 function irAProyecto(id) {
-  P.abierto = null;
+  // Una sola entrada: atrás vuelve al Feed, de donde se venía.
+  P.abierto = id || null;
   P.apartado = null;
   BandejaExt.irA(/*id*/"proyectos");
   if (id) abrir(id);
@@ -529,6 +544,8 @@ BandejaExt.vista(/*id*/"proyectos", {
     if (lista.some(([c]) => c === "tasks" || c === "goals" || c === "sessions" || c === "runs" || c === "scopes" || c === "mazo" || c === "aun_no")) refrescar();
   },
   refrescar,
+  nivel,
+  ponerNivel,
   alAbrir(origen) { if (origen === "barra") volver(); },
 });
 BandejaExt.alEntrar(() => { visto = null; mirarFeed(); cargar(); });

@@ -1851,8 +1851,8 @@
 
   // Con la conversación a toda la pantalla (móvil), deslizar a la derecha vuelve a la lista: el hilo sigue al dedo con la
   // lista debajo, y al soltar se va (como la «‹») o regresa. Lo vertical, lo que se desliza por dentro (código, tablas),
-  // el cuadro de escribir y el borde de la pantalla (ahí «atrás» es del sistema) no se tocan.
-  const BORDE_SISTEMA = 24, FUERA_DE_GESTO = ".c-componer, input, textarea, select, [contenteditable], [role=slider]";
+  // el cuadro de escribir y el borde de la pantalla (ahí manda volver.js) no se tocan.
+  const BORDE_SISTEMA = (window.SBVolver && SBVolver.BORDE) || 28, FUERA_DE_GESTO = ".c-componer, input, textarea, select, [contenteditable], [role=slider]";
   let gesto = null; // {x, y, t, dx, ancho, fijo}; `fijo`: ya se sabe que es horizontal
   let cierraGesto = 0;
   function limpiarGesto() {
@@ -1878,12 +1878,12 @@
     setTimeout(() => {
       if (turno !== cierraGesto) return;
       if (!volver || !conversacion()) { limpiarGesto(); return; }
-      volverALista();
+      salirDelHilo();
       // «Atrás» del historial llega un instante después: hasta entonces el hilo sigue fuera, sin parpadeo.
       const hasta = performance.now() + 600;
       (function espera() {
         if (turno !== cierraGesto) return;
-        if (!nodoC.classList.contains("con-hilo") || performance.now() > hasta) limpiarGesto();
+        if (!nodoC.isConnected || !nodoC.classList.contains("con-hilo") || performance.now() > hasta) limpiarGesto();
         else requestAnimationFrame(espera);
       })();
     }, ms);
@@ -1893,7 +1893,7 @@
     gesto = null;
     const t = ev.touches[0], sel = window.getSelection && getSelection();
     if (ANCHO.matches || !conversacion() || nodoC.classList.contains("deslizando")) return;
-    if (t.clientX < BORDE_SISTEMA || (window.visualViewport && visualViewport.scale > 1.01) || (sel && !sel.isCollapsed)) return;
+    if (t.clientX <= BORDE_SISTEMA || (window.visualViewport && visualViewport.scale > 1.01) || (sel && !sel.isCollapsed)) return;
     if (ev.target.closest(FUERA_DE_GESTO) || deslizadoPorDentro(ev.target)) return;
     gesto = { x: t.clientX, y: t.clientY, t: ev.timeStamp, dx: 0, ancho: hiloC.clientWidth, fijo: false };
     // Los toques van siempre al nodo donde empezaron. Si Claude está escribiendo, ese nodo se repinta y sale del
@@ -2564,6 +2564,12 @@
     else if (hojaChat()) soltarHoja().then(() => SBT.atras("c", cerrarConversacion));
     else SBT.atras("c", cerrarConversacion);
   };
+  // «‹» y el gesto: a donde se estaba (la lista, el Feed, «En directo»…), no siempre a la lista.
+  const salirDelHilo = () => {
+    if (!window.SBT) cerrarConversacion();
+    else if (hojaChat()) soltarHoja().then(() => SBT.volver(cerrarConversacion));
+    else SBT.volver(cerrarConversacion);
+  };
   // Pulsar «Chat» (la pestaña o «ve a chat» por voz) lleva siempre a la lista de conversaciones, nunca a la
   // última abierta (si no, no había forma de llegar al historial). Estando ya en Chat con una abierta, «atrás» como la «‹»;
   // llegando desde otra vista, la conversación no dejó entrada en el historial: se cierra sin más. Recargar la página
@@ -2586,7 +2592,7 @@
 
   function cabecera(titulo, extra) {
     poner(cabHilo,
-      h("button", { class: "btn sm c-volver", type: "button", "aria-label": "Volver a las conversaciones", onclick: volverALista }, "‹"),
+      h("button", { class: "btn sm c-volver sb-volver", type: "button", "aria-label": "Volver", onclick: salirDelHilo }, "‹"),
       h("h2", { title: "Doble clic para cambiar el título", ondblclick: (ev) => { if (S.chat.sesion) editarTitulo(S.chat.sesion, ev.currentTarget); } }, titulo),
       h("span", { class: "spacer" }), extra || null);
   }
@@ -6074,6 +6080,9 @@
     esperando: esperandoDe, abrirSesion, // La pastilla «Esperando tu respuesta» del tablero
     terminadas: () => (S.chat.enMenu = terminadas()), // lo que pinta el menú, para saber si repintarlo
     montarUso, conversacion, irAConversacion, alPulsarChat, hojaChat, cerrarHoja,
+    // El nivel abierto dentro de una vista de extensión (`nivel()` / `ponerNivel(p)`): su entrada del historial.
+    nivel: (id) => EXT.registro.get(id)?.nivel?.() || null,
+    ponerNivel: (id, p) => EXT.registro.get(id)?.ponerNivel?.(p),
     controlAdjuntos, liberarPrevias, // El control de adjuntos del chat, también en «Otra…» de las tarjetas
     scopeChat: () => { const s = sesion(S.chat.sesion); return s && s.data ? s.data.scope || null : null; }, // El repo de un `#123`
     alSoltar: (fn) => { S.alSoltar.add(fn); },

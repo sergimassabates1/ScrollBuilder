@@ -252,6 +252,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "documento-tema.js",
         "areas.js",
         "errores.js",
+        "volver.js",
         "estrella.js",
         "directo-automaticas.css",
         "directo-automaticas.js",
@@ -633,15 +634,15 @@ def test_atras_del_movil_y_del_navegador_vuelve_a_la_vista_anterior() -> None:
     set_view = tablero.split("function setView(", 1)[1].split("\n}\n", 1)[0]
     assert "navPush(" in set_view
     for abre in ("function openTaskSheet(", "function openRoleSheet("):
-        # De ficha a ficha, sustituye.
-        assert "navPush(r)" in tablero.split(abre, 1)[1].split("\n", 1)[0], abre
+        # De ficha a ficha, se apila: atrás vuelve a la anterior.
+        assert "navPush()" in tablero.split(abre, 1)[1].split("\n", 1)[0], abre
     # Cerrar la ficha no borra el historial a mano: lo lleva navPush/navAtras.
     cerrar = tablero.split("function closeSheet(", 1)[1].split("\n", 1)[0]
     assert "history." not in cerrar
     assert 'if(act==="close"){cerrarFicha();return;}' in tablero
     # La flecha de volver del chat en el móvil va atrás; una conversación abierta desde otra vista
     # no deja dos entradas.
-    assert "onclick: volverALista" in app and 'SBT.atras("c", cerrarConversacion)' in app
+    assert "onclick: salirDelHilo" in app and "SBT.volver(cerrarConversacion)" in app
     assert "abrirSesion(propias[0].id, true)" in app
     assert "conversacion, irAConversacion" in app
     # Atrás con el teclado abierto repinta, y la conversación recién enviada
