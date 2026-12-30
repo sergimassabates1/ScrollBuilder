@@ -51,16 +51,19 @@ def preparar(base: Path, puerto: int) -> Path:
         claude.symlink_to(AQUI / "claude_falso.py")
     os.environ["PATH"] = f"{bin_}{os.pathsep}{os.environ['PATH']}"
 
-    from bandeja.instalar import PLANTILLA_CONFIG
+    from bandeja.instalar import cookie_propia, crear_config
 
+    # La config es la de `bandeja init` (en español). La cookie propia no pisa la sesión de la
+    # bandeja de verdad que haya en 127.0.0.1.
+    ruta = base / "config" / "bandeja" / "config.toml"
+    ruta.unlink(missing_ok=True)
+    crear_config(ruta, puerto, "es", cookie_propia())
     # Se graban cinco trabajos a la vez; de serie son tres y el resto espera en cola.
-    toml = "max_runs_simultaneos = 8\n" + PLANTILLA_CONFIG.format(port=puerto)
+    toml = "max_runs_simultaneos = 8\n" + ruta.read_text(encoding="utf-8")
     for pid, nombre in (("tienda", "Tienda"), ("blog", "Blog"), ("app", "App")):
         repo = base / "home" / "proyectos" / pid
         repo.mkdir(parents=True, exist_ok=True)
         toml += f'\n[proyectos.{pid}]\nrepo = "{repo}"\nname = "{nombre}"\n'
-    ruta = base / "config" / "bandeja" / "config.toml"
-    ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text(toml, encoding="utf-8")
     return ruta
 

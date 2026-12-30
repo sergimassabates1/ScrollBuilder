@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from bandeja import (
     __version__,
+    actualizacion,
     cli_tablero,
     consumo_cli,
     coste,
@@ -29,6 +30,7 @@ from bandeja import (
     plugins_cli,
     proyectos,
     turno_gpu,
+    versiones_web,
 )
 
 if TYPE_CHECKING:
@@ -119,8 +121,17 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("proyectos", help=i18n.t("El id y el nombre de tus proyectos, en JSON"))
     coste.registrar(sub)
     consumo_cli.registrar(sub)
+    versiones_web.registrar(sub)
     plugins_cli.registrar(sub)
     turno_gpu.registrar(sub)
+    ac = sub.add_parser("actualizar", help=i18n.t("Actualizarse sola (Linux y WSL)"))
+    ac.add_argument(
+        "accion",
+        nargs="?",
+        default="estado",
+        choices=["estado", "activar", "desactivar", "soltar", "canal", "reintentar", "pasada"],
+    )
+    ac.add_argument("canal", nargs="?", choices=actualizacion.CANALES)
     return ap
 
 
@@ -297,6 +308,34 @@ def _serve(args: argparse.Namespace) -> int:
     return servir(cfg, puerto=args.port, config_ruta=ruta)
 
 
+def _actualizar(args: argparse.Namespace) -> int:
+    from bandeja import actualizador
+    from bandeja.config import cargar_config, ruta_config
+
+    # El que pone el servicio manda: es el que corre y el que hay que probar.
+    config = args.config or actualizacion.config_del_servicio()
+    ruta = (config or ruta_config()).expanduser().resolve()
+    cfg = cargar_config(ruta)
+    i18n.fijar(cfg.idioma)
+    if args.accion == "pasada":
+        logging.basicConfig(level="INFO", format="%(name)s %(message)s")
+        print(actualizador.pasada(cfg, ruta if ruta.is_file() else None, __version__))
+        return 0
+    if args.accion == "canal":
+        if not args.canal:
+            return _error("publicadas | main")
+        actualizacion.guardar_estado(canal=args.canal, malas=None, probada=None)
+    elif args.accion in ("activar", "desactivar"):
+        if motivo := actualizacion.decidir(args.accion == "activar"):
+            return _error(i18n.t(motivo))
+    elif args.accion == "soltar":
+        actualizacion.soltar()
+    elif args.accion == "reintentar":
+        actualizacion.guardar_estado(malas=None, probada=None)
+    print(json.dumps(actualizacion.resumen(__version__), indent=1, ensure_ascii=False))
+    return 0
+
+
 def _claude_al_alcance() -> None:
     """Recién instalados, `claude` y `uv` pueden no estar aún en el PATH de la terminal: sin esto,
     `init` dice que faltan y en `serve` falla el primer mensaje. Misma carpeta que `install.sh`."""
@@ -322,7 +361,7 @@ def servir(
 
     _claude_al_alcance()
 
-    from bandeja import acumulado, errores, sesiones
+    from bandeja import acumulado, avisos_feed, errores, sesiones
     from bandeja.acceso import Acceso, SistemaReal
     from bandeja.app import crear_app, push_defecto
     from bandeja.auth import Auth
@@ -334,6 +373,7 @@ def servir(
     from bandeja.telemetria import Telemetria
     from bandeja.titulos import Titulador
     from bandeja.uso import Sondeo
+    from bandeja.visuales import Visuales
     from bandeja.webpush import bucle as bucle_push
 
     logging.basicConfig(level=nivel_log.upper(), format="%(asctime)s %(name)s %(message)s")
@@ -346,6 +386,11 @@ def servir(
 
         extra = (*extra, terminal())
     registro = registro_de(cfg, extra)
+    # La prueba del actualizador: datos de una copia y nada en marcha (ni planificador, ni runs,
+    # ni avisos, ni telemetría).
+    ensayo = os.environ.get(actualizacion.ENSAYO)
+    if ensayo:
+        cfg.data_dir, cfg.store_db = Path(ensayo), None
     cfg.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     store = Store(cfg.store_path)
     systemd = systemd_disponible()
@@ -360,12 +405,22 @@ def servir(
         sondeo.lanzar
     )  # un solo sondeo del uso: el de `/api/uso` y el de las extensiones
     # Web Push; las extensiones pueden añadir avisos de una vez (`Extension.avisos_push`).
-    push = push_defecto(cfg, extras=lambda st, ahora: registro.avisos_push(nucleo, st, ahora))
+    ficha_de = Visuales(cfg.visuales, ()).ficha
+    push = push_defecto(
+        cfg,
+        extras=lambda st, ahora: registro.avisos_push(nucleo, st, ahora),
+        feed=lambda st, ahora: avisos_feed.cartas(st, registro, ahora, ficha_de),
+    )
     nucleo.extra["push"] = push  # el planificador avisa si el respaldo falla seguido
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: Any) -> AsyncIterator[None]:
         log = logging.getLogger("bandeja")
+        if ensayo:
+            yield
+            return
+        with contextlib.suppress(Exception):  # sin ponerse al día, pero arranca
+            await asyncio.to_thread(actualizacion.al_arrancar)
         # El oído de la voz se carga ya y se queda cargado: la primera llamada o dictado del día no
         # espera al modelo. En un hilo, para no retrasar el arranque; si falla, carga al primer uso.
         for nombre in ("precargar_voz", "precargar_modelos"):
@@ -463,6 +518,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         os.environ["BANDEJA_CONFIG"] = str(args.config.expanduser().resolve())
     if args.cmd == "tablero":
         return cli_tablero.main(args)
+    if args.cmd == "actualizar":
+        return _actualizar(args)
     if args.cmd == "gpu":
         from bandeja.config import cargar_config
         from bandeja.store import Store
@@ -486,6 +543,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         cfg = cargar_config(args.config)
         i18n.fijar(cfg.idioma)
         return consumo_cli.main(args, cfg)
+    if args.cmd == "versiones":
+        from bandeja.config import cargar_config
+
+        cfg = cargar_config(args.config)
+        i18n.fijar(cfg.idioma)
+        return versiones_web.main(args, cfg)
     if args.cmd == "plugin":
         from bandeja.config import cargar_config
 

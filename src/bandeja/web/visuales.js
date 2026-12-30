@@ -12,12 +12,59 @@
   const ID = /^[0-9a-f]{32}$/;
   const web = (u) => /^https?:\/\/[^\s]+$/i.test(String(u || ""));
   // `src`: lo que no está en el almacén de visuales (un adjunto del chat, o su vista previa mientras sube).
-  const SRC = /^(blob:|\/api\/adjuntos\/)/;
+  const SRC = /^(blob:|\/api\/adjuntos\/|\/api\/proyecto-nuevo\/web)/;
   const ruta = (v, vista) => (SRC.test(String(v.src || "")) ? v.src : !ID.test(String(v.id || "")) ? null : vista ? `/api/visuales/${v.id}/vista` : `/api/visuales/${v.id}`);
+  // Día o noche de los HTML: "" (como venga), "claro" u "oscuro". Se elige una vez y vale para todos; lo aplica
+  // el guion que hoja.py añade a cada uno, porque aquí no se puede entrar en su marco.
+  const CLAVE_TEMA = "sb-tema-html";
+  const vale = (t) => (t === "claro" || t === "oscuro" ? t : "");
+  let tema = "";
+  try { tema = vale(localStorage.getItem(CLAVE_TEMA)); } catch (_) { /* sin almacenamiento */ }
+  // `v=2`: el navegador guarda una semana los HTML, y los de antes no traen el guion.
+  const rutaHtml = (v) => (ID.test(String(v.id || "")) && !v.src ? `${ruta(v)}?v=2${tema ? `#sbtema=${tema}` : ""}` : ruta(v));
+  function ponerTema(t) {
+    tema = vale(t);
+    try { if (tema) localStorage.setItem(CLAVE_TEMA, tema); else localStorage.removeItem(CLAVE_TEMA); } catch (_) { /* sin almacenamiento */ }
+    for (const f of document.querySelectorAll("iframe[data-visual]")) delete f.dataset.auto;
+    for (const f of document.querySelectorAll("iframe[data-visual]")) f.contentWindow.postMessage({ sbPon: tema }, "*");
+  }
+  // Un marco que cargó después de elegir (los de más abajo cargan tarde) aún trae el de antes: se le dice.
+  window.addEventListener("message", (ev) => {
+    const t = ev.data && vale(ev.data.sbTema);
+    if (!t || t === tema) return;
+    for (const f of document.querySelectorAll("iframe[data-visual]")) {
+      if (f.contentWindow !== ev.source) continue;
+      if (!tema) { // en automático vale lo que diga, salvo que cargara con una elección ya quitada: se le dice una vez
+        if (f.dataset.auto || !String(f.getAttribute("src")).includes("#sbtema=")) continue;
+        f.dataset.auto = "1";
+      }
+      f.contentWindow.postMessage({ sbPon: tema }, "*");
+    }
+  });
   // Lo que se puede pintar: un fichero del almacén o un enlace web.
   const valido = (v) => !!v && (v.clase === "url" ? web(v.url) : !!ETIQUETA[v.clase] && !!ruta(v));
   const host = (u) => { try { return new URL(u).host; } catch (_) { return String(u); } };
   const quieto = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  // Un «recorrido» (un proceso entero con sus capturas) es un HTML, pero su tarjeta no lo pinta en un marco: enseña la
+  // tira de las primeras capturas numeradas y un botón que lo abre entero.
+  const esRecorrido = (v) => !!(v && v.clase === "html" && v.recorrido && Array.isArray(v.recorrido.capturas));
+  function recorrido(v, ver) {
+    const r = v.recorrido;
+    const ids = r.capturas.filter((x) => ID.test(String(x)));
+    const abre = ver || (() => abrir({ ...v }));
+    const pasos = ids.map((id, k) => {
+      const img = h("img", { src: `/api/visuales/${id}`, alt: "", loading: "lazy", decoding: "async", draggable: "false" });
+      const paso = h("span", { class: "rec-paso" }, img, h("b", {}, String(k + 1)));
+      img.addEventListener("load", () => { if (img.naturalWidth > img.naturalHeight) paso.classList.add("apaisada"); });
+      return paso;
+    });
+    const n = Number(r.pasos) || ids.length, m = Number(r.partes) || 1;
+    return h("div", { class: "rec-caja" },
+      h("button", { class: `rec-tira${n > ids.length ? " hay-mas" : ""}`, type: "button", "aria-label": `Ver el recorrido: ${v.titulo || ""}`, onclick: abre }, pasos),
+      h("p", { class: "rec-cuenta" }, `${n} ${n === 1 ? "paso" : "pasos"} · ${m} ${m === 1 ? "parte" : "partes"}`),
+      h("button", { class: "btn pri rec-ver", type: "button", onclick: abre }, "Ver el recorrido"));
+  }
 
   // De dónde sale una imagen: el usuario juzga distinto lo que hay (captura) que lo que podría
   // haber (generada por un modelo, dibujo). El texto lo pone el núcleo, no el modelo que enseña.
@@ -94,20 +141,30 @@
   }
 
   function aparte(v, texto, pri) {
-    const href = v.clase === "url" ? v.url : ruta(v);
+    const href = v.clase === "url" ? v.url : v.clase === "html" ? rutaHtml(v) : ruta(v);
     return h("a", { class: `btn sm${pri ? " pri" : ""}`, href, target: "_blank", rel: "noopener noreferrer", onclick: v.clase === "pdf" ? (ev) => abrirPdf(ev, v) : null }, texto);
+  }
+
+  // Bajar el fichero. Lo del almacén, con su nombre; un adjunto del chat ya trae el suyo.
+  function descargar(v) {
+    if (v.clase === "url" || v.aislada) return null;
+    const propio = v.src ? v.src : `${ruta(v)}?descargar=1`;
+    return h("a", { class: "vis-flota vis-bajar", href: propio, download: v.nombre || v.titulo || "", "aria-label": "Descargar", title: "Descargar" }, trazo(/*id*/"M12 4v11M7 10.5l5 5 5-5M5 20h14"));
   }
 
   // Un HTML puede avisar de lo que mide (`postMessage({sbAltura})`, como la tarjeta del Rumbo) y su
   // marco se ajusta (entre 160 y 900 px) en vez de esconder la mitad. Solo se atiende al mensaje de ese marco.
   function ajustarAltura(f) {
     let puesto = false; // el marco se crea antes de pintarse: solo se da por quitado tras haber estado
+    let alto = 0, firma = 0; // `sbFirma`: lo que mide la firma que añade hoja.py, que el HTML no cuenta
     const oir = (ev) => {
       if (f.isConnected) puesto = true;
       else if (puesto) { window.removeEventListener("message", oir); return; }
-      const a = ev.data && ev.data.sbAltura;
-      if (!f.isConnected || ev.source !== f.contentWindow || !Number.isFinite(a)) return;
-      f.style.height = `${Math.min(900, Math.max(160, Math.round(a)))}px`;
+      if (!f.isConnected || ev.source !== f.contentWindow || !ev.data) return;
+      if (Number.isFinite(ev.data.sbFirma)) firma = Math.min(200, Math.max(0, ev.data.sbFirma));
+      else if (Number.isFinite(ev.data.sbAltura)) alto = ev.data.sbAltura;
+      else return;
+      if (alto) f.style.height = `${Math.min(900, Math.max(160, Math.round(alto + firma)))}px`;
     };
     window.addEventListener("message", oir);
   }
@@ -120,7 +177,8 @@
     // Que el HTML navegue su marco a otra web (una página falsa de «vuelve a entrar») lo corta el
     // `frame-src 'self'` de la CSP de la bandeja (app.py), no este iframe.
     if (v.clase === "html") {
-      const f = h("iframe", { src, sandbox: "allow-scripts", title: v.titulo || "HTML", loading: grande ? null : "lazy", referrerpolicy: "no-referrer" });
+      // `aislada`: la página web de una marca, sin scripts siquiera.
+      const f = h("iframe", { src: rutaHtml(v), "data-visual": "", sandbox: v.aislada ? "" : "allow-scripts", title: v.titulo || "HTML", loading: grande ? null : "lazy", referrerpolicy: "no-referrer" });
       if (!grande) ajustarAltura(f);
       return f;
     }
@@ -181,7 +239,8 @@
     const titulo = h("b", { class: "vis-t", title: o.corto ? inicio.titulo || "" : null }, o.corto || inicio.titulo || "");
     const sellos = h("span", { class: "vis-sellos" }, o.compacta ? null : sello(inicio));
     // `compacta`: la miniatura de una tira, sin etiqueta, sellos, nota, botones ni valoración; todo eso va en el visor.
-    const cab = h("figcaption", { class: "vis-cab" }, o.compacta ? null : h("span", { class: "vis-et" }, `Claude te enseña · ${ETIQUETA[inicio.clase] || "Visual"}`), o.compacta ? null : sellos, titulo);
+    const etiqueta = h("span", { class: "vis-et" }, `Claude te enseña · ${ETIQUETA[inicio.clase] || "Visual"}`);
+    const cab = h("figcaption", { class: "vis-cab" }, o.compacta ? null : etiqueta, o.compacta ? null : sellos, titulo);
     const el = h("figure", { class: `vis${o.compacta ? " compacta" : ""}${o.entra && !quieto() ? " entra" : ""}`, "data-clase": inicio.clase || "", "data-estado": "preparando" },
       cab, marco, o.compacta ? null : nota, o.compacta ? null : acts);
     const c = { el, hecho: false };
@@ -223,6 +282,13 @@
         poner(acts, aparte(v, "Abrir", true), comentar);
         return;
       }
+      if (esRecorrido(v)) {
+        etiqueta.textContent = `Claude te enseña · Recorrido`;
+        el.dataset.clase = "recorrido";
+        poner(marco, recorrido(v, () => abrir(v, o)));
+        poner(acts, aparte(v, "Abrir aparte"), comentar);
+        return;
+      }
       const m = medio(v, false);
       m.addEventListener("error", () => c.fallo("No se pudo cargar (¿se borró del PC?)."));
       // Una imagen o un PDF se abren al tocarlos; un vídeo o un HTML se usan en la tarjeta.
@@ -239,6 +305,7 @@
       const abre = () => abrir(v, { ...o, lista: o.lista, i: o.i });
       let m;
       if (v.clase === "imagen" || v.clase === "pdf") m = medio(v, false);
+      else if (esRecorrido(v) && ID.test(String(v.recorrido.capturas[0]))) m = h("img", { src: `/api/visuales/${v.recorrido.capturas[0]}`, alt: v.titulo || "", loading: "lazy", decoding: "async" });
       else if (v.clase === "video") m = h("video", { src: ruta(v), muted: true, playsinline: true, preload: "metadata" });
       else m = h("span", { class: "vis-doc" }, h("b", {}, ETIQUETA[v.clase] || "Visual"));
       if (m.addEventListener) m.addEventListener("error", () => c.fallo("No se pudo cargar (¿se borró del PC?)."));
@@ -596,17 +663,38 @@
     const sig = h("button", { class: "vis-flota vis-paso sig", type: "button", "aria-label": "Siguiente", onclick: () => paso(1) }, trazo(/*id*/"M9 5l7 7-7 7"));
     const fondo = h("div", { class: "vis-full-fondo" });
     // Encima de la imagen solo flotan la ✕ y, si hay algo más que contar o hacer, «⋯» con los detalles.
+    const bajarSlot = h("span", { class: "vis-slot" });
+    const cabTitulo = h("b", { class: "vis-cab-t" }); // solo en un HTML, que lleva cabecera
+    const luz = h("button", { class: "vis-flota vis-luz", type: "button", hidden: true, onclick: () => elegirTema(el.dataset.tema === "oscuro" ? "claro" : "oscuro") });
+    const botonesTema = [["claro", "Día"], ["oscuro", "Noche"], ["", "Automático"]].map(([t, texto]) => [t, h("button", { class: "btn sm", type: "button", "data-t": t, onclick: () => elegirTema(t) }, texto)]);
+    const temas = h("div", { class: "vis-temas", role: "group", "aria-label": "Aspecto del documento", hidden: true }, botonesTema.map(([, b]) => b));
     const mas = h("button", { class: "vis-flota vis-mas", type: "button", "aria-label": "Detalles", "aria-expanded": "false", onclick: () => { if (!cerrarInfo()) abrirInfo(); } }, trazo(/*id*/"M5 12h.01M12 12h.01M19 12h.01", 3.5));
     const info = h("div", { class: "vis-full-info", hidden: true },
       h("div", { class: "vis-full-t" }, selloSlot, titulo, nota),
-      h("div", { class: "vis-full-acts" }, comentarSlot, aparteSlot, real), val);
+      h("div", { class: "vis-full-acts" }, comentarSlot, aparteSlot, real), temas, val);
     // Si se pide tu valoración, los pulgares flotan también: valorar es un toque. Tras «no me gusta», el comentario va en los detalles.
     const votos = h("div", { class: "vis-votos" });
     votos.addEventListener("click", () => { const t = val.querySelector(".val-tira"); if (t && !t.hidden) abrirInfo(); });
-    const cab = h("div", { class: "vis-full-cab" }, votos, varios ? cuenta : null, mas, x);
+    const cab = h("div", { class: "vis-full-cab" }, votos, cabTitulo, varios ? cuenta : null, luz, bajarSlot, mas, x);
     const el = h("div", { class: `vis-full${quieto() ? "" : " entra"}`, role: "dialog", "aria-modal": "true", "aria-label": "Visual" },
       fondo, cab, info,
       h("div", { class: "vis-full-mar" }, varios ? ant : null, cuerpo, varios ? sig : null));
+
+    // Cómo se ve ahora el HTML (lo dice él mismo): la cabecera va a juego y el botón ofrece lo contrario.
+    function pintarTema(t) {
+      if (t) el.dataset.tema = t; else delete el.dataset.tema;
+      const noche = t === "oscuro";
+      luz.setAttribute("aria-label", noche ? "Pasar a modo día" : "Pasar a modo noche");
+      luz.title = noche ? "Pasar a modo día" : "Pasar a modo noche";
+      poner(luz, trazo(noche ? /*id*/"M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" : /*id*/"M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"));
+      for (const [de, b] of botonesTema) b.setAttribute("aria-pressed", String(de === tema));
+    }
+    function elegirTema(t) { ponerTema(t); pintarTema(el.dataset.tema); } // la cabecera cambia cuando el documento contesta
+    const oirTema = (ev) => {
+      if (!el.isConnected) { window.removeEventListener("message", oirTema); return; }
+      const f = pista.querySelector("iframe");
+      if (f && ev.source === f.contentWindow && ev.data && vale(ev.data.sbTema)) { luz.hidden = temas.hidden = false; pintarTema(ev.data.sbTema); }
+    };
 
     // Los botones se ven al abrir, al tocar o al mover el ratón, y se van solos para dejar la imagen entera.
     let reloj = 0, teclado = false, raton = "";
@@ -690,9 +778,12 @@
     function pintar() {
       const v = lista[i];
       poner(selloSlot, sello(v));
-      titulo.textContent = v.titulo || "";
+      titulo.textContent = cabTitulo.textContent = v.titulo || "";
       nota.textContent = v.nota || "";
       nota.hidden = !v.nota;
+      poner(bajarSlot, descargar(v));
+      luz.hidden = temas.hidden = true; // salen cuando el HTML contesta: el que no corre scripts no puede cambiar
+      pintarTema("");
       cuenta.textContent = `${i + 1} de ${lista.length}`;
       opcion.textContent = v.opcion || "";
       opcion.hidden = !v.opcion;
@@ -704,7 +795,7 @@
       if (!el.classList.contains("limpio") || fijos() || v.opcion) mostrar(); // si estaban escondidos, pasar de imagen no los trae, salvo para decir qué opción es
       poner(pista, diapo(0), varios ? diapo(1) : null, varios ? diapo(-1) : null);
       mando.reiniciar();
-      poner(aparteSlot, aparte(v, "Abrir aparte"));
+      poner(aparteSlot, v.aislada ? null : aparte(v, "Abrir aparte"));
       poner(comentarSlot, o.comentar ? h("button", { class: "btn sm", type: "button", onclick: () => { cerrar(false); o.comentar(v.titulo || ""); } }, "Comentar") : null);
       // La valoración vive aquí, donde el usuario ya ha mirado lo que puntúa, y no en la miniatura.
       poner(val);
@@ -719,10 +810,11 @@
         const fallo = vv.lineas.querySelector(".val-fallo");
         if (fallo) new MutationObserver(() => { if (!fallo.hidden && fallo.isConnected) abrirInfo(); }).observe(fallo, { attributes: true, attributeFilter: ["hidden"] });
       }
-      mas.hidden = v.clase === "imagen" && !v.nota && !v.origen && !o.comentar && !vv; // una foto sola: nada más que la ✕
+      mas.hidden = (v.clase === "imagen" || v.aislada) && !v.nota && !v.origen && !o.comentar && !vv; // una foto sola: nada más que la ✕
     }
     pintar();
     document.body.append(el);
+    window.addEventListener("message", oirTema);
     let empujada = heredada;
     if (!heredada) { try { history.pushState({ ...(history.state || {}), sbVisual: 1 }, ""); empujada = true; } catch (_) { /* sin historial */ } }
     abierta = { el, empujada, ampliada: heredada && ampliadaAntes, vuelta, mando, cerrarInfo, paso: (d) => { paso(d); mostrar(); }, conTeclado: () => { teclado = true; mostrar(); } };
@@ -747,7 +839,7 @@
   // El HTML adjunto a una pregunta (la tarjeta del Rumbo), pintado en línea: el mismo marco aislado que
   // la tarjeta del chat, con su alto ajustado al contenido.
   function marcoHtml(id, titulo) {
-    const f = h("iframe", { class: "vis-en-linea", src: `/api/visuales/${id}`, sandbox: "allow-scripts", title: titulo || "Adjunto", referrerpolicy: "no-referrer" });
+    const f = h("iframe", { class: "vis-en-linea", src: rutaHtml({ id }), "data-visual": "", sandbox: "allow-scripts", title: titulo || "Adjunto", referrerpolicy: "no-referrer" });
     ajustarAltura(f);
     return f;
   }
@@ -760,5 +852,5 @@
     return h("a", { class: "vis-portada vis-enlace", href: v.url, target: "_blank", rel: "noopener noreferrer" }, h("b", {}, host(v.url)), h("small", {}, v.url));
   }
 
-  window.SBV = { tarjeta, abrir, cerrar, sello, juicio, marcoHtml, portada };
+  window.SBV = { tarjeta, abrir, cerrar, sello, juicio, marcoHtml, portada, recorrido, esRecorrido };
 })();

@@ -107,7 +107,7 @@ and they do not work the same in every engine:
 
 ## Automatic tasks
 
-In **Settings → Models → Automatic tasks**, off by default. For each project turned on, Claude
+In **Live**, with the switch on each project, off by default. Opening its row gives “Priority only”, “Pause” and “Focus or off-limits”; the rest is under “More settings” below the rows; stopping everything is the Automode. For each project turned on, Claude
 works on its own on the ready tasks (with an AI owner, with no blockers or open questions) and another
 conversation reviews each delivery. It uses your subscription.
 
@@ -123,21 +123,15 @@ reminders are not handed over.
   (no date goes last), then the oldest. Those that failed the last time go behind all the others. To set a topic aside or push it forward, use **Put on hold**, **Off-limits** and **Work only on**.
 - **Model:** the one set in Settings for that kind of task. On the card of a Claude task you can set another
   for it (**Automatic** goes back to Settings); this applies to the work, not to the review.
-- **If a task fails, retry with Opus** (off by default; 1, 3 or 5 times a week at most):
-  if the last attempt ended without a delivery, ran out of turns or budget, or the review sent it back,
-  and it was due Haiku or Sonnet, the next one goes with Opus, which uses quite a lot more. One raise per
-  task (for another, set Opus on its card). Stopping it, a restart, a usage limit, a Claude error or reopening it do not count. With a model set on the card or Opus without quota, it does not raise.
 - If the model of a task has no quota, that task waits (its card says so) and the next one starts.
 - It starts nothing once you reach 50, 70 (default) or 90 % of your weekly limit, with the 5 h window
-  used up or without a recent usage figure. Always with Claude, not with Codex or OpenCode.
+  used up or without a recent usage figure. Always with Claude, not with Codex or OpenCode. What is already
+  running finishes: the limit does not cut it.
 - **Split between projects** (with two or more turned on): the percentage of each one. The next slot goes to the one that is furthest behind in spending for the week (only automatic tasks and their reviews count).
   Without a choice, equal parts. If one has nothing ready, its share is used by the others; at 0 % nothing of its starts, and one just turned on gets an equal share anyway.
-  0 % always applies: if turning off another leaves all the turned-on ones at 0 %, nothing starts and Settings says so. With only one project turned on, the share does not apply. “Ask me every week” (off by default)
+  0 % always applies: if turning off another leaves all the turned-on ones at 0 %, nothing starts and “More settings” says so. With only one project turned on, the share does not apply. “Ask me every week” (off by default)
   puts a card in the Feed to confirm or change it; it uses no subscription.
-- **Why nothing happens:** Settings lists, per project, the tasks that do not start and their reason; “Live” says the brake or, with no list, how many there are of each cause; the card of a delivery not yet reviewed says why (“Not reviewed. …”).
-- **Spread the limit over the week** (off by default): when on, it also starts nothing if you have already
-  used the share of the limit that corresponds to that point of the week (on the first day, one seventh).
-  It needs to know when your week renews; without that date it starts nothing.
+- **Why nothing happens:** opening a project's row in “Live” lists the tasks that do not start and their reason; “Live” says the brake or, with no list, how many there are of each cause; the card of a delivery not yet reviewed says why (“Not reviewed. …”).
 - 3 work attempts per task and 3 reviews per piece of work; on reaching them, it asks you. Whatever
   you answer, the task stays yours (there are no more attempts unless you give it back) and a new
   count starts. Every conversation that got to work counts, whatever made it fail. One
@@ -145,7 +139,7 @@ reminders are not handed over.
   asks you.
 - After a failed attempt, the task waits 10 minutes and goes behind the others.
 - If the installation fails (no session, no Claude, usage limit or a core error), it starts nothing
-  for 15, 30 and up to 60 minutes, until something finishes well. Settings says why it is stopped.
+  for 15, 30 and up to 60 minutes, until something finishes well. “Live” says why it is stopped.
 - Nothing stays “in progress” with no one on it: after 10 minutes it goes back to the queue. If someone else (a chat, a terminal)
   picks it up after the last automatic run, that is respected as long as its heartbeat is less than
   24 hours old.
@@ -162,8 +156,8 @@ reminders are not handed over.
   enough. On macOS and without systemd only the variable counts. It is not isolation: whoever runs code
   on your computer can get around it.
 - An “Off-limits” or “Put on hold” set while Claude is working on the task stops it: it is left half-paused and the card says why. Remove the order and press **Resume** so that it carries on in the same conversation. Nothing already delivered is cut, nor a task where you have a
-  message in progress. “Pause” (a project or everything) cuts nothing by itself; after **Pause everything**,
-  **Stop that too** does cut the automatic tasks and reviews in progress, and **Resume everything** brings them back.
+  message in progress. “Pause” on a project and the Automode's **Soft off** cut nothing;
+  **Full off** does cut the automatic tasks and reviews in progress, and **On** brings them back.
 - Turning a project off does not cut what is in progress: it finishes reviewing it.
 - Each conversation has the same permissions as one of yours, including the GitHub ones and the “Yes,
   always” answers you have given. On old installs without the `git` line, push, PR and merge are

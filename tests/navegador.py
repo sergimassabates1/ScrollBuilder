@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 import uvicorn
 
+import bandeja
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -31,7 +32,9 @@ from bandeja.extensiones import Registro
 from bandeja.store import Store
 from bandeja.telemetria import Telemetria
 
-WEB = Path(__file__).resolve().parents[1] / "src" / "bandeja" / "web"
+# La web del paquete que se prueba, no la de las fuentes: con la app instalada (ci-local, SB-602) solo se
+# traduce lo del paquete, y los casos en inglés salían en español.
+WEB = Path(bandeja.__file__).resolve().parent / "web"
 FIXTURES = Path(__file__).parent / "fixtures"
 USUARIO = "ana"
 CLAVE = "una-contraseña-larga"
@@ -44,6 +47,8 @@ requiere_playwright = pytest.mark.skipif(
 
 class RunnerFalso:
     """Un runner que no ejecuta nada: crea la sesión y el run en el store y recuerda los adjuntos."""
+
+    claude_bin = "/nonexistent/claude"  # las cartas se redactan siempre: que no lance el del equipo
 
     def __init__(self, store: Store) -> None:
         self.store = store
@@ -118,6 +123,7 @@ def servidor(
     cfg: Config | None = None,
     config_ruta: Path | None = None,
     telemetria: Telemetria | None = None,
+    barra: str = "clasica",
 ) -> Iterator[str]:
     """Levanta la bandeja en un puerto libre y devuelve su URL; la apaga al salir."""
     crear_usuario(tmp_path / "auth.json", USUARIO, CLAVE)
@@ -126,6 +132,10 @@ def servidor(
     if telemetria is None:
         telemetria = Telemetria(tmp_path)
         telemetria.rechazar()
+    # La barra de la prueba (SB-650): sin decirlo, la de siempre, que es la que recorren los guiones. `sencilla`, la de una
+    # instalación nueva. Si la prueba ya puso la suya en el store, manda esa.
+    if not store.get("config", "barra"):
+        store.set("config", "barra", {"simple": barra == "sencilla", "ofrecer": False}, None)
     app = crear_app(
         store,
         runner,

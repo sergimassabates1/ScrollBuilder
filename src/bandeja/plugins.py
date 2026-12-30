@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from bandeja import i18n
+from bandeja import i18n, logo_dibujado
 from bandeja.redes import REDES
 
 FORMATO = 1
@@ -167,6 +167,8 @@ MEDIOS: Mapping[str, str] = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
     ".webp": "image/webp",
+    # Solo el que reescribe `logo_dibujado.limpiar`, y se enseña como imagen: nunca como HTML.
+    ".svg": "image/svg+xml",
 }
 MEDIO_MAX = 40 * 1024 * 1024
 # Cómo empieza cada tipo: lo que se sube es lo que dice su nombre.
@@ -176,6 +178,7 @@ _FIRMAS: Mapping[str, Callable[[bytes], bool]] = {
     ".png": lambda b: b.startswith(b"\x89PNG\r\n\x1a\n"),
     ".jpg": lambda b: b.startswith(b"\xff\xd8\xff"),
     ".webp": lambda b: b[:4] == b"RIFF" and b[8:12] == b"WEBP",
+    ".svg": lambda b: b.startswith(b"<svg"),  # el resto lo mira `_svg_limpio`, entero
 }
 MEDIOS_MAX = 300
 MEDIOS_TOTAL_MAX = 1024 * 1024 * 1024
@@ -271,6 +274,14 @@ def es_skill(fichero: str) -> bool:
 def tope_de(fichero: str) -> int | None:
     """El tamaño máximo de un fichero admitido, o None si no se admite."""
     return SKILL_MAX if es_skill(fichero) else FICHEROS.get(fichero)
+
+
+def _svg_limpio(crudo: bytes) -> bool:
+    """Ya limpio, byte a byte: no se arregla aquí lo que llega, se rechaza."""
+    try:
+        return logo_dibujado.limpiar(crudo.decode("utf-8")) == crudo
+    except ValueError:
+        return False
 
 
 class ErrorPlugin(Exception):
@@ -2462,6 +2473,12 @@ class Plugins:
     ) -> None:
         if len(crudo) > MEDIO_MAX:
             raise ErrorPlugin(413, "demasiado", i18n.t("un fichero es como mucho de 40 MB"))
+        if nombre.endswith(".svg") and not _svg_limpio(crudo):
+            raise ErrorPlugin(
+                422,
+                "svg_no_admitido",
+                i18n.t("de SVG solo se admite un dibujo simple, sin scripts, enlaces ni texto"),
+            )
         with self._cerrojo():
             id_, entrada = self._utilizable(id_, pantalla)
             if permiso:
@@ -2498,6 +2515,13 @@ class Plugins:
         if ruta.is_symlink() or not ruta.is_file():
             raise ErrorPlugin(404, "no_existe", i18n.t("no hay ningún «{0}»").format(nombre))
         return MEDIOS[ruta.suffix], ruta
+
+    def medios(self, id_: object) -> tuple[str, dict[str, str]]:
+        """El sello de la instalación y sus ficheros (nombre → versión), para que la app los
+        enseñe fuera de la pantalla del plugin."""
+        id_, entrada = self._utilizable(id_)
+        lista = self._medios(self._carpeta_medios(id_, entrada))
+        return sello(entrada), {m["nombre"]: m["version"] for m in lista}
 
     def datos(self, id_: object) -> dict[str, Any]:
         """Lo guardado y lo entregado, para que la terminal lo lea antes de entregar algo más: con

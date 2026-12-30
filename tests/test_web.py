@@ -76,10 +76,12 @@ API_EXT = [
     "hayControlPregunta",
     "irA",
     "itemBandeja",
+    "logoScope",
     "nombreScope",
     "pendientes",
     "persona",
     "poner",
+    "ponerNumero",
     "primerPaso",
     "procesos",
     "pulso",
@@ -92,6 +94,7 @@ API_EXT = [
     "resumen",
     "seccion",
     "seguirPrimeros",
+    "sinSalir",
     "tarea",
     "tarjetaPregunta",
     "tarjetaVisual",
@@ -190,13 +193,14 @@ def test_estaticos_servidos(tmp_path: Path) -> None:
         "ajustes-permisos.js",
         "ajustes-ci.css",
         "ajustes-ci.js",
+        "ajustes-comprobar.js",
         "ajustes-proyecto.css",
         "ajustes-proyecto.js",
         "ajustes-brevedad.js",
         "ajustes-carpeta.js",
         "asesor.js",
         "asesor.css",
-        "ajustes-automaticas.js",
+        "barra.js",
         "carriles.js",
         "carrusel.js",
         "enlaces.js",
@@ -214,6 +218,7 @@ def test_estaticos_servidos(tmp_path: Path) -> None:
         "styles.css",
         "suscripciones.js",
         "telemetria.js",
+        "actualizaciones.js",
         "manifest.webmanifest",
         "llevar.js",
         "niveles.js",
@@ -235,6 +240,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "ajustes-acceso.js",
         "ajustes-ci.css",
         "ajustes-ci.js",
+        "ajustes-comprobar.js",
         "anillos.css",
         "anillos.js",
         "directo-concurrencia.js",
@@ -243,6 +249,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "directo-concurrencia.css",
         "ajustes-proyecto.css",
         "ajustes-proyecto.js",
+        "documento-tema.js",
         "areas.js",
         "errores.js",
         "estrella.js",
@@ -269,7 +276,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "ajustes-carpeta.js",
         "asesor.js",
         "asesor.css",
-        "ajustes-automaticas.js",
+        "barra.js",
         "primer-herramientas.js",
         "bienvenida.css",
         "bienvenida.js",
@@ -310,6 +317,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "styles.css",
         "suscripciones.js",
         "telemetria.js",
+        "actualizaciones.js",
         "sw.js",
         "tablero.js",
         "tip.js",
@@ -426,7 +434,6 @@ def test_textos_clave() -> None:
         "Tú decides",
         "Posponer a mañana",
         "Algún día",
-        "Responder en Scroll Builder",
         "Hablar de esta tarea",
         "Terminó",
         "Falló",
@@ -690,10 +697,10 @@ def test_bandeja_pone_primero_las_de_elegir_concepto_y_las_recarga_con_las_sesio
 
 def test_notificacion_del_navegador_con_permiso_pedido_por_boton() -> None:
     js = (WEB / "app.js").read_text(encoding="utf-8")
-    # El permiso solo se pide al tocar el botón, nunca al cargar.
+    # El permiso se pide tras un toque, nunca al cargar (el primero en la app: test_web_avisos_feed_…).
     assert js.count("Notification.requestPermission") == 1
     boton = js.split("function botonAvisos()")[1].split("\n  }\n")[0]
-    assert "Notification.requestPermission" in boton and 'addEventListener("click"' in boton
+    assert "encenderAvisos()" in boton and 'addEventListener("click"' in boton
     assert "Avisarme en este navegador" in boton
     assert "new Notification(titulo, opciones)" in js
     assert "`Elige concepto: ${nombre}`" in js
@@ -702,8 +709,8 @@ def test_notificacion_del_navegador_con_permiso_pedido_por_boton() -> None:
     assert "!document.hidden && nodoB.isConnected" in js
     assert "if (!avisosListos) { avisosListos = true; return; }" in js
     # El título de la pestaña lleva cuántas hay.
-    assert "document.title = n ? `(${n}) ${TITULO}` : TITULO;" in js
-    # (con la pestaña oculta sigue mirando la bandeja si hay permiso: test_el_reloj_… más abajo, ejecutándolo)
+    assert "const titulo = n ? `(${n}) ${TITULO}` : TITULO;" in js
+    # (con la pestaña oculta sigue mirando la bandeja: test_el_reloj_… más abajo, ejecutándolo)
     # Con permiso y push, el aviso con el móvil bloqueado lo da Web Push: sw.js lo enseña.
     assert 'navigator.serviceWorker.register("/sw.js")' in js and "PushManager" in js
     assert 'api("/api/push/clave")' in js and "/api/push/suscribir" in js
@@ -713,8 +720,8 @@ def test_notificacion_del_navegador_con_permiso_pedido_por_boton() -> None:
 def test_el_reloj_mira_la_bandeja_oculto_y_se_para_a_la_vista_y_al_volver_refresca(
     tmp_path: Path,
 ) -> None:
-    """Con la pestaña oculta y permiso de avisos la bandeja se mira cada 30 s; a la vista no (lo hace el sondeo);
-    sin permiso, oculta no hace nada; y al volver se pide al momento la versión, sin esperar su minuto."""
+    """Con la pestaña oculta la bandeja se mira cada 30 s, con permiso de avisos o sin él (el «(2)» del título);
+    a la vista no (lo hace el sondeo); y al volver se pide al momento la versión, sin esperar su minuto."""
     yo = {"usuario": "ana", "csrf": "x", "modelos": [], "web": "", "vistas": []}
     ordenes = [
         ["avanzar", 100],
@@ -740,7 +747,7 @@ def test_el_reloj_mira_la_bandeja_oculto_y_se_para_a_la_vista_y_al_volver_refres
     sin = _app_ext(
         tmp_path, {"yo": yo, "reloj": True, "notificacion": "denied", "ordenes": ordenes}
     )
-    assert "/api/bandeja" not in sin["oculta"]
+    assert sin["oculta"].count("/api/bandeja") == 1
 
 
 def test_tarea_esperando_al_usuario_lleva_su_pastilla_con_enlace() -> None:

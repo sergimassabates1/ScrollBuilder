@@ -317,7 +317,9 @@ def test_que_chats_llevan_la_herramienta(tmp_path: Path) -> None:
     cfg = Config.model_validate({"data_dir": tmp_path})
     argv = argv_ligera(session_id="s", resume=False, model="sonnet", cfg=cfg, crea_proyectos=True)
     servidor = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]["bandeja"]
-    assert servidor["env"]["BANDEJA_SOLO"] == f"{desde_chat.HERRAMIENTA},quitar_proyecto"
+    assert servidor["env"]["BANDEJA_SOLO"] == ",".join(
+        [desde_chat.HERRAMIENTA, "quitar_proyecto", "feed", "ensenar", "crear_tarea"]
+    )
     assert desde_chat.NOMBRE_COMPLETO in argv[argv.index("--allowedTools") + 1].split(",")
     sin = argv_ligera(session_id="s", resume=False, model="sonnet", cfg=cfg)
     cerrado = argv_solo_carpeta(

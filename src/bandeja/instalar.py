@@ -461,7 +461,14 @@ def _path_servicio() -> str:
 
 
 def _argv_servicio(config: Path) -> list[str]:
-    return [sys.executable, "-m", "bandeja", "--config", str(config), "serve"]
+    from bandeja import actualizacion as act  # tarde: ella importa este módulo
+
+    programa = [sys.executable, "-m", "bandeja"]
+    # Con la actualización sola puesta, el servicio sigue arrancando por su lanzador: con la ruta de
+    # hoy, las versiones siguientes no llegarían a arrancar.
+    if act.leer_estado().get("orden_original") and act.lanzador().is_file():
+        programa = [str(act.lanzador())]
+    return [*programa, "--config", str(config), "serve"]
 
 
 def _sd(arg: str) -> str:

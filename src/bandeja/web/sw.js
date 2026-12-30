@@ -1,49 +1,50 @@
-// Service worker de la Bandeja: recibe el Web Push y enseña la notificación aunque la PWA
-// esté cerrada y el móvil bloqueado. El aviso llega cifrado del núcleo: {title, body, tag, sesion|tarea|vista|mazo}.
-// Una extensión puede dar a todos el mismo tag (un aviso nuevo sustituye al anterior, «3 cosas nuevas
-// por decidir») y `mazo` (la clave de la tarjeta de su Bandeja alternativa, o "" si son varias): al tocarlo
-// se abre esa Bandeja. `vista` abre una vista de extensión por su id.
-// `claves` son las tarjetas que cubre un aviso; un push `{cierra: [claves]}` (tag `sb-cierre`) dice que esas
-// tarjetas ya no esperan (retiradas por el editor, contestadas, vencidas) y el service worker cierra sus avisos.
+// Service worker de la Bandeja: recibe el Web Push y enseña la notificación aunque la PWA esté cerrada y el móvil
+// bloqueado. El aviso llega cifrado del núcleo: {title, body, n, mudo?, suelto?, sesion|tarea|vista|mazo}.
+// En la pantalla hay siempre una sola notificación: la nueva sustituye a la que hubiera («3 consultas en el Feed»).
+// `mudo`: solo ha bajado el número (`n`); se cambia en la que hay, sin sonar, y con 0 se quita. `suelto`: no habla del
+// Feed (el respaldo falla, un plugin). Al tocarla, `mazo` (la clave de una carta, o "" si son varias) abre el Feed y
+// `vista`, una vista de extensión por su id.
 "use strict";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (ev) => ev.waitUntil(self.clients.claim()));
 
-// Las claves de tarjeta que cubre una notificación: las de su `claves` o, si es de una sola, su `mazo`.
-function clavesDe(d) {
-  const lista = Array.isArray(d.claves) ? d.claves.filter((c) => typeof c === "string" && c) : [];
-  if (lista.length) return lista;
-  return typeof d.mazo === "string" && d.mazo ? [d.mazo] : [];
+const TAG = "sb-feed";
+
+// Se cierran las demás a mano: las de versiones anteriores llevan otro `tag`, y no todos los móviles sustituyen por él.
+async function mostrar(d, mudo) {
+  for (const n of await self.registration.getNotifications()) n.close();
+  await self.registration.showNotification(String(d.title || "Scroll Builder"), {
+    body: String(d.body || ""),
+    tag: TAG,
+    renotify: !mudo, // lo nuevo vuelve a sonar aunque sustituya a la anterior
+    silent: mudo,
+    icon: "/static/icon-192.png",
+    data: { sesion: d.sesion || null, tarea: d.tarea || null, mazo: typeof d.mazo === "string" ? d.mazo : null, vista: d.vista || null, suelto: !!d.suelto },
+  });
 }
 
-// Cierra los avisos de las tarjetas que ya no esperan: el que cubre solo tarjetas cerradas se va; uno agrupado con
-// alguna que sigue esperando se queda. iOS exige enseñar una notificación por cada push (si no, retira la
-// suscripción): se enseña una muda y se cierra al momento, así el cierre no deja nada en la pantalla.
-async function cerrarAvisos(cierra) {
-  const idas = new Set(cierra.filter((c) => typeof c === "string"));
-  const visibles = await self.registration.getNotifications();
-  for (const n of visibles) {
-    const claves = clavesDe(n.data || {});
-    if (claves.length && claves.every((c) => idas.has(c))) n.close();
-  }
+// Solo ha bajado el número. Si la persona ya quitó la notificación (o se ve una suelta), no se le pone otra: iOS exige
+// enseñar una por cada push (si no, retira la suscripción), así que sale una muda y se cierra al momento.
+async function bajar(d) {
+  const suyas = (await self.registration.getNotifications()).filter((n) => !(n.data && n.data.suelto));
+  if (suyas.length && d.n > 0) return mostrar(d, true);
+  for (const n of suyas) n.close();
   await self.registration.showNotification("Scroll Builder", { tag: "sb-cierre", silent: true, icon: "/static/icon-192.png" });
-  const mudas = await self.registration.getNotifications({ tag: "sb-cierre" });
-  for (const n of mudas) n.close();
+  for (const n of await self.registration.getNotifications({ tag: "sb-cierre" })) n.close();
+}
+
+// El número del icono de la app: cuántas cosas hay en el Feed (`n`). Donde no se puede (Android enseña un punto), nada.
+function ponerNumero(n) {
+  if (!Number.isInteger(n) || !self.navigator || !("setAppBadge" in self.navigator)) return Promise.resolve();
+  return (n > 0 ? self.navigator.setAppBadge(n) : self.navigator.clearAppBadge()).catch(() => undefined);
 }
 
 self.addEventListener("push", (ev) => {
   let d = {};
   try { d = ev.data ? ev.data.json() : {}; } catch (_) { d = { title: "Scroll Builder", body: ev.data ? ev.data.text() : "" }; }
-  if (Array.isArray(d.cierra)) { ev.waitUntil(cerrarAvisos(d.cierra)); return; }
-  // iOS exige enseñar siempre una notificación por cada push (si no, retira la suscripción).
-  ev.waitUntil(self.registration.showNotification(String(d.title || "Scroll Builder"), {
-    body: String(d.body || ""),
-    tag: String(d.tag || "bandeja"),
-    renotify: true, // con el mismo tag, que el aviso nuevo vuelva a sonar aunque sustituya al anterior
-    icon: "/static/icon-192.png",
-    data: { sesion: d.sesion || null, tarea: d.tarea || null, mazo: typeof d.mazo === "string" ? d.mazo : null, vista: d.vista || null, claves: Array.isArray(d.claves) ? d.claves.filter((c) => typeof c === "string") : [] },
-  }));
+  ev.waitUntil(ponerNumero(d.n));
+  ev.waitUntil(d.mudo ? bajar(d) : mostrar(d, false));
 });
 
 self.addEventListener("notificationclick", (ev) => {

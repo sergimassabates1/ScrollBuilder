@@ -90,3 +90,7 @@
 }
 @media (pointer:coarse){.pp-persona,.pp-tab{min-height:40px}}
 @media (prefers-reduced-motion:reduce){.pp-bloque.entra{animation:none}}
+.pp-ide-logo{width:64px;height:64px;margin:var(--e2) 0;border-radius:var(--radio-tarjeta);box-shadow:0 0 0 1px var(--line);object-fit:cover}
+.pp-sin-marca .btn{min-height:44px}
+.pp-sin-marca .pn-entrar{margin:var(--e2) 0}
+.pp-web{align-self:flex-start;min-height:44px}

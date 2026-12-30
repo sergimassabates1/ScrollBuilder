@@ -9,6 +9,7 @@ El orden lo calcula el servidor (`objetivos_arbol`): la vista no recalcula prior
   persona acepta (pasa a `activo`) o descarta (pasa a `abandonado`) un objetivo propuesto.
 - `como_van` (`GET /api/proyectos-estado`): cada proyecto con su objetivo en grande, sus pasos y
   si avanza o está parado, para la vista «Proyectos», «Tus proyectos» y la barra (`hayParados`).
+  En `paran`, las preguntas de un proyecto parado: el Feed las pone las primeras y lo dice.
   Con algo en marcha, «avanza». Sin nada en marcha, «parado» si algo espera una respuesta, o si han
   pasado más de 7 días desde lo último terminado de su objetivo y desde que se puso activo (lo
   que sea más reciente). Sin objetivo, o sin saber desde cuándo y sin nada hecho, no hay estado.
@@ -194,7 +195,7 @@ def _cuando(valor: Any) -> datetime | None:
     return cuando.replace(tzinfo=UTC) if cuando and not cuando.tzinfo else cuando
 
 
-def _terminada(t: Mapping[str, Any]) -> datetime | None:
+def terminada(t: Mapping[str, Any]) -> datetime | None:
     """Cuándo se cerró una tarea hecha: `doneAt`; con solo `doneOn`, el final de ese día (hora del
     equipo); sin ninguno, `updatedAt`. `lastAction` no: colgarla de un objetivo no es avanzar."""
     if cuando := _cuando(t.get("doneAt")):
@@ -282,6 +283,7 @@ def _esperan(
                 "titulo": item["text"] or item["title"],
                 "tarea": d["id"],
                 "carta": d["id"],
+                "clave": item["key"],
                 "donde": "feed" if not tarde and t.get("status") == "blocked-question" else "tarea",
                 "tarde": tarde,
             }
@@ -296,6 +298,7 @@ def _esperan(
                 "titulo": _primera_pregunta(p["questions"], p["title"]),
                 "tarea": p["task"],
                 "carta": p["id"],
+                "clave": p["key"],
                 "sesion": p["session"],
                 "donde": "chat" if tarde else "feed",
                 "tarde": tarde,
@@ -339,7 +342,7 @@ def como_van(
             (
                 (cuando, t)
                 for t in arbol.tasks.values()
-                if estado_tarea(t) == "done" and (cuando := _terminada(t))
+                if estado_tarea(t) == "done" and (cuando := terminada(t))
             ),
             key=lambda x: (x[0], x[1]["id"]),
             reverse=True,
@@ -348,6 +351,7 @@ def como_van(
         le_esperan = esperan.get(sid, [])
         objetivo = None
         como: str | None = None
+        sin_esperar: str | None = None  # cómo quedaría contestado todo lo que espera
         if gid:
             g = arbol.goals[gid]
             pr = arbol.progreso(gid)
@@ -372,21 +376,27 @@ def como_van(
             # La más reciente de las dos: reactivarlo hoy también vuelve a contar.
             desde = max((c for c in (ultima, _activo_desde(g)) if c), default=None)
             if ahora_en:
-                como = "avanza"
-            elif le_esperan:
-                como = "parado"
-            elif desde is not None:  # sin saber desde cuándo, no se dice nada
-                como = "parado" if ahora - desde > SIN_AVANZAR else "avanza"
+                como = sin_esperar = "avanza"
+            else:
+                if desde is not None:  # sin saber desde cuándo, no se dice nada
+                    sin_esperar = "parado" if ahora - desde > SIN_AVANZAR else "avanza"
+                como = "parado" if le_esperan else sin_esperar
         out.append(
             {
                 "id": sid,
                 "nombre": nombre,
                 "color": colores.get(sid),
                 "estado": como,
+                "estadoSin": sin_esperar,
                 "ahora": ahora_en[0] if ahora_en else None,
                 "ultimo": str(hechas[0][1].get("title") or hechas[0][1]["id"]) if hechas else None,
                 "objetivo": objetivo,
                 "esperan": le_esperan[:LISTA_MAX],
+                "esperanN": len(le_esperan),
+                # Las cartas que lo tienen parado: el Feed las pone las primeras.
+                "paran": [e["clave"] for e in le_esperan if not e["tarde"]]
+                if como == "parado"
+                else [],
                 "hecho": [
                     {"id": t["id"], "titulo": str(t.get("title") or t["id"])}
                     for c, t in hechas[:LISTA_MAX]

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import fnmatch
+import io
 import json
 import re
 import stat
+import subprocess
 import sys
 import urllib.error
 from datetime import UTC, datetime, timedelta
@@ -1070,3 +1072,80 @@ def test_opencode_niega_el_git_que_el_proyecto_no_permite(tmp_path: Path) -> Non
     runner = Runner(store, cfg, tmp_path)
     assert "gh pr merge*" in runner._argv_opencode("s1", ["opencode/x"], "/d", scope="demo")
     assert "gh pr merge*" not in runner._argv_opencode("s1", ["opencode/x"], "/d")
+
+
+def test_un_run_de_opencode_lleva_las_reglas_que_lleva_claude(tmp_path: Path) -> None:
+    """Sin ellas editaba en la carpeta principal, pasaba unos tests y se paraba sin rama ni PR."""
+    import bandeja.runner as mod
+
+    for orden in (["init", "-q"], ["remote", "add", "origin", "https://example.com/r.git"]):
+        subprocess.run(["git", "-C", str(tmp_path), *orden], check=True)
+    reglas = mod.reglas_otros_motores(
+        tmp_path, ["PREFERENCIA-1\nenseña con mcp__x__y", "mcp__x__z", ""]
+    )
+    texto = reglas["opencode"]
+    assert texto.startswith(f"{mod.REGLA_RAMA}\n\n{mod.REGLA_ENTREGA}")
+    assert "PREFERENCIA-1" in texto and "mcp__" not in texto  # esa herramienta aquí no existe
+    # Codex no puede escribir en git: no se le pide una rama, se le pide que lo diga
+    idioma = mod.REGLA_IDIOMA_DEL_USUARIO  # las reglas en español no deciden en qué se contesta
+    assert reglas["codex"] == f"{mod.REGLA_CODEX_SIN_GIT}\n\nPREFERENCIA-1\n\n{idioma}"
+    # sin proyecto no hay código que entregar
+    sin = f"P\n\n{idioma}"
+    assert mod.reglas_otros_motores(None, ["P"]) == {"opencode": sin, "codex": sin}
+    assert mod.reglas_otros_motores(None, []) == {}
+
+
+def test_opencode_sin_git_o_sin_remoto_no_recibe_la_regla_de_la_rama(tmp_path: Path) -> None:
+    import bandeja.runner as mod
+
+    assert mod.reglas_otros_motores(tmp_path, [])["opencode"].startswith(mod.REGLA_SIN_GIT)
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    assert mod.reglas_otros_motores(tmp_path, [])["opencode"].startswith(mod.REGLA_SIN_REMOTO)
+
+
+def test_las_reglas_llegan_a_opencode_por_su_config(tmp_path: Path) -> None:
+    """De la línea del runner al `instructions` de OpenCode, también con un mensaje enorme."""
+    visto = tmp_path / "visto.jsonl"
+    falso = tmp_path / "opencode"
+    falso.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os\n"
+        "conf = json.loads(os.environ['OPENCODE_CONFIG_CONTENT'])\n"
+        "leidas = [open(r, encoding='utf-8').read() for r in conf.get('instructions', [])]\n"
+        f"open({str(visto)!r}, 'a').write(json.dumps(leidas) + '\\n')\n"
+        "print(json.dumps({'type': 'text', 'sessionID': 's', 'part': {'text': 'ok'}}))\n",
+        encoding="utf-8",
+    )
+    falso.chmod(0o755)
+    como: dict[str, Any] = {
+        "session_id": "s1", "cadena": ["opencode/x"], "estado": tmp_path / "estado",
+        "cwd": str(tmp_path), "claves": {"opencode": "k"}, "binario": str(falso),
+    }  # fmt: skip
+    reglas = {"opencode": "Haz A=B 👍", "codex": "otra"}
+    for mensaje in ("hola", "x" * (opencode_adapter.PROMPT_MAX + 1)):
+        assert not opencode_adapter.correr(mensaje, reglas=reglas, **como)["is_error"]
+    opencode_adapter.correr("sin reglas", **como)
+    leidas = [json.loads(x) for x in visto.read_text(encoding="utf-8").splitlines()]
+    assert leidas == [["Haz A=B 👍"], ["Haz A=B 👍"], []]
+    fichero = tmp_path / "estado" / "reglas" / "s1.md"
+    assert fichero.stat().st_mode & 0o777 == 0o600
+
+
+def test_el_runner_pasa_las_reglas_y_el_adaptador_las_lee(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = Config.model_validate({"data_dir": str(tmp_path), "store_db": str(tmp_path / "t.db")})
+    runner = Runner(Store(tmp_path / "t.db"), cfg, tmp_path)
+    reglas = {"opencode": "una=dos\ntres", "codex": "cuatro"}
+    argv = runner._argv_opencode("s1", ["opencode/x"], "/d", reglas=reglas)
+    recibido: dict[str, Any] = {}
+
+    def correr(mensaje: str, **kw: Any) -> dict[str, Any]:
+        recibido.update(kw)
+        return {"is_error": False}
+
+    monkeypatch.setattr(opencode_adapter, "correr", correr)
+    entrada = json.dumps({"message": {"content": "hola"}}) + "\n"
+    monkeypatch.setattr("sys.stdin", io.StringIO(entrada))
+    assert opencode_adapter.main(argv[argv.index("bandeja.opencode_adapter") + 1 :]) == 0
+    assert recibido["reglas"] == reglas

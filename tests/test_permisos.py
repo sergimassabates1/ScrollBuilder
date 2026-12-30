@@ -1,6 +1,7 @@
 """Permisos de la bandeja: lo inofensivo se permite, lo grave se deniega."""
 
 import json
+import re
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -9,7 +10,13 @@ import pytest
 from bandeja.cli import _parser
 from bandeja.config import Config
 from bandeja.permisos import carpetas_escribibles, reglas_deny, reglas_nucleo
-from bandeja.runner import argv_claude
+from bandeja.runner import (
+    REGLA_CARPETA_PLUGINS,
+    REGLA_RAMA,
+    REGLA_SIN_GIT,
+    REGLA_SIN_REMOTO,
+    argv_claude,
+)
 
 
 @pytest.fixture
@@ -388,8 +395,23 @@ def test_gpu_usar_no_se_permite_solo_y_los_demas_subcomandos_siguen(
         for orden in ("gpu usar -- x", "gpu usar --gb 1 -- rm -rf /", "--config c gpu usar -- x"):
             assert not permitida(f"{antes}uv run bandeja {orden}"), antes + orden
     (sub,) = [a for a in _parser()._actions if a.dest == "cmd"]
-    antes_valian = [c for c in (sub.choices or {}) if c != "gpu"]  # type: ignore[union-attr]
+    # Encender la actualización sola o cambiar de canal es de la persona: nunca sin preguntar.
+    assert not permitida("uv run bandeja actualizar activar")
+    antes_valian = [c for c in (sub.choices or {}) if c not in ("gpu", "actualizar")]  # type: ignore[union-attr]
     for c in (*antes_valian, "proyectos", "gpu estado"):
         for antes in prefijos[:2]:
             assert permitida(f"{antes}uv run bandeja {c}"), c
             assert permitida(f"{antes}uv run bandeja {c} --x y"), c
+
+
+def test_las_ordenes_que_dictan_las_reglas_de_carpeta_estan_permitidas(
+    reglas: dict[str, list[str]],
+) -> None:
+    """Se comprueba la orden tal como se le dicta a Claude: permitir solo `uv run …` no la cubre."""
+    patrones = [r[5:-1] for r in reglas["allow"] if r.startswith("Bash(")]
+    textos = (REGLA_RAMA, REGLA_SIN_REMOTO, REGLA_SIN_GIT, REGLA_CARPETA_PLUGINS)
+    dictadas = [o for t in textos for o in re.findall(r"`(bandeja [^`]*)`", t)]
+    assert "bandeja versiones volver ayer" in dictadas
+    for orden in (*dictadas, "bandeja versiones volver hoy"):
+        orden = orden.replace("<id>", "mi-plugin")
+        assert any(fnmatch(orden, p) for p in patrones), orden

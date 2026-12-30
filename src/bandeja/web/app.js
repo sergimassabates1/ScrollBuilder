@@ -351,6 +351,7 @@
     corte.ok();
     aviso("");
     if (habia && cola) cola.despertar(); // lo guardado se reenvía ya, sin esperar a su turno
+    if (pushSinPc) reenlazarPush();
   }
   // Mientras dura el corte se pregunta al PC con espera creciente (1, 2, 4, 8 y 15 s): el aviso se actualiza con
   // lo que dura y desaparece al contestar, aunque la persona no toque nada.
@@ -514,7 +515,10 @@
   }
   const SIN_PROYECTO = "Sin proyecto"; // una conversación con `scope` vacío: Claude sin plugin ni ficheros
   const nombreScope = (id) => !id ? SIN_PROYECTO : (S.scopes.find((s) => s.id === id) || {}).name || (window.SBT ? SBT.scopeName(id) : id);
-  const colorScope = (id) => (id && window.SBT ? SBT.scopeColor(id) : "");
+  // El color lo da el servidor con la lista de proyectos (llega en la primera carga); el tablero, para los que no están en ella.
+  const colorScope = (id) => !id ? "" : (S.scopes.find((s) => s.id === id) || {}).color || (window.SBT ? SBT.scopeColor(id) : "");
+  // El logo de un proyecto, el mismo en todas partes: con el que nació o el que dé una extensión; sin él, null (su inicial).
+  const logoScope = (id) => (S.scopes.find((s) => s.id === id) || {}).logo || (window.SBC_PURO ? window.SBC_PURO.logoProyecto(id) : null);
   const repintarTablero = () => { if (window.SBT) SBT.render(); };
 
   // --- login y arranque ------------------------------------------------------------
@@ -525,6 +529,7 @@
     if (S.cache) S.cache.borrar(); // sin sesión no se guarda nada de lo que había: otra persona podría abrir esta pantalla
     copias = new Map();
     pintarPend();
+    ponerTitulo(); // sin sesión, sin número
     $("#root").hidden = true;
     if (window.SBBV) SBBV.cerrar();
     $("#login").hidden = false;
@@ -607,6 +612,7 @@
     $("#root").hidden = false;
     S.dentro = true;
     if (window.SBTEL) SBTEL.entrar(); // La tarjeta de datos de uso, solo si aún no decidió
+    if (window.SBACT) SBACT.entrar();
     marcarSesion(true);
     let sinVista = false; // ¿entra sin haber elegido vista ni venir de un enlace?
     try { sinVista = !sessionStorage.getItem("sb-vista") && !location.hash && !location.search; } catch (_) { /* nada */ }
@@ -662,7 +668,22 @@
   }
 
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
-  async function cargarScopes() { S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra(); }
+  async function cargarScopes() {
+    const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color, s.logo]));
+    const quienes = () => JSON.stringify(S.scopes.map((s) => [s.id, !!s.sinCarpeta]).sort());
+    const antes = firma(), estaban = quienes();
+    S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra();
+    if (quienes() !== estaban) window.dispatchEvent(new Event("sb-proyectos")); // ajustes-proyecto.js
+    // Lo que se pintó sin ellos (o con los de antes) se rehace: si no, queda el id por nombre y el logo gris.
+    if (S.bandeja && firma() !== antes) { avisarVistas(); pintarSeccionesB(); }
+  }
+  // Las vistas de extensión que pintan con los datos de la Bandeja (`alBandeja(ctx)`) los reciben aunque la Bandeja no esté a la vista.
+  function avisarVistas() {
+    for (const [id, d] of EXT.registro) {
+      if (typeof d.alBandeja !== "function") continue;
+      try { d.alBandeja(ctxBandeja()); } catch (e) { console.error("bandeja: alBandeja de la vista", id, e); }
+    }
+  }
 
   // Un proyecto que solo está en el tablero sale en el selector, pero no puede conversar hasta que se le pone carpeta.
   const conCarpeta = () => S.scopes.filter((s) => !s.sinCarpeta);
@@ -838,7 +859,12 @@
     // Con `tasks` también: cancelar una tarea cierra la pregunta de su conversación.
     if (cols.has("sessions") || cols.has("runs") || cols.has("tasks")) cargarSesiones().then(() => { pintarListaSesiones(); pintarAyuda(); }).catch(() => null);
     // Un proyecto creado en otro sitio (otro dispositivo, Claude, una tarea) sale en el selector sin recargar.
-    if (cols.has("scopes")) cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); }).catch(() => null);
+    // Y si cambia lo asignado (el reparto o un límite), el orden también.
+    if (cols.has("scopes") || lista.some(([c, id]) => (c === "config" && ["reparto", "automaticas"].includes(id)) || (c === "circulo" && id === "limites"))) {
+      const orden = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color, s.logo])), antes = orden();
+      // El tablero y el Feed se pintaron con el orden, los nombres, los colores y los logos de antes: si son otros, se rehacen.
+      cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return orden() === antes ? null : repintarTablero(); }).catch(() => null);
+    }
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
     cambiosExt(lista); // las vistas de extensión
     const sid = S.chat.sesion;
@@ -871,12 +897,8 @@
       else pintarBandeja();
     }
     avisarNuevas();
-    ponerTitulo();
-    // Las vistas de extensión que pintan con los datos de la Bandeja (`alBandeja(ctx)`) los reciben aunque la Bandeja no esté a la vista.
-    for (const [id, d] of EXT.registro) {
-      if (typeof d.alBandeja !== "function") continue;
-      try { d.alBandeja(ctxBandeja()); } catch (e) { console.error("bandeja: alBandeja de la vista", id, e); }
-    }
+    avisarVistas();
+    ponerTitulo(); // con el Feed ya al día
     return firmaTablero() !== antes;
   }
   // Las preguntas de las tareas más las que Claude dejó con botones en una conversación.
@@ -906,12 +928,14 @@
     const b = S.bandeja;
     return { n: b && Number.isInteger(b.en_marcha_n) ? b.en_marcha_n : null, objetivo: b && Number.isInteger(b.objetivo) ? b.objetivo : 0 };
   };
-  const firmaTablero = () => `${pendientes()}|${enMarcha().n}|${JSON.stringify((S.bandeja && S.bandeja.esperando) || {})}`;
+  // ¿Hay algo que Claude esté haciendo ahora, una tarea o una conversación? Lo dice el Feed vacío.
+  const hayEnMarcha = () => (enMarcha().n || 0) > 0 || S.chat.sesiones.some(enCurso);
+  const firmaTablero = () => `${pendientes()}|${enElFeed()}|${enMarcha().n}|${JSON.stringify((S.bandeja && S.bandeja.esperando) || {})}`;
 
   // --- avisos del navegador ---------------------------------------------------
   // Con la bandeja abierta (en otra pestaña o en otra vista), una pregunta nueva sale como
-  // notificación y el título de la pestaña lleva cuántas hay. El permiso se pide una vez, con un
-  // botón en la Bandeja, nunca al cargar. Con el móvil bloqueado o la PWA cerrada, el aviso lo da
+  // notificación y el título de la pestaña lleva cuántas hay. El permiso se pide una vez, en el
+  // primer toque dentro de la app, nunca al cargar. Con el móvil bloqueado o la PWA cerrada, el aviso lo da
   // Web Push: el núcleo lo envía y `sw.js` lo enseña. Esto de aquí queda para el título
   // y para los navegadores sin push.
   const NOTIF = typeof window.Notification === "function";
@@ -922,10 +946,29 @@
   const TITULO = document.title || "Scroll Builder";
   const avisadas = new Set();
   let avisosListos = false;
+  let numeroIcono = null;
   const permiso = () => (NOTIF ? Notification.permission : "denied");
+  // Cuántas cosas esperan: las cartas del Feed, las mismas que dice su pestaña; sin Feed (o mientras carga), la Bandeja.
+  const enElFeed = () => {
+    const d = EXT.registro.get("cartas");
+    if (!d || typeof d.cuantas !== "function") return pendientes();
+    try { const n = d.cuantas(); return Number.isInteger(n) ? n : pendientes(); } catch (e) { console.error("bandeja: cuantas", e); return pendientes(); }
+  };
   function ponerTitulo() {
-    const n = pendientes();
-    document.title = n ? `(${n}) ${TITULO}` : TITULO;
+    const n = S.dentro ? enElFeed() : 0;
+    const titulo = n ? `(${n}) ${TITULO}` : TITULO;
+    if (document.title !== titulo) document.title = titulo;
+    // El número del icono de la app instalada (en Android el sistema enseña un punto con el aviso).
+    if (n === numeroIcono || !("setAppBadge" in navigator)) return;
+    numeroIcono = n;
+    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => null);
+  }
+  // Con la app en segundo plano, el número lo cambia `sw.js`: al volver se pone otra vez el de aquí.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.dentro) { numeroIcono = null; ponerTitulo(); quitarAviso(); } });
+  // Con la app delante, el aviso ya ha hecho su trabajo.
+  async function quitarAviso() {
+    if (!PUSH || document.hidden) return;
+    try { for (const n of await (await navigator.serviceWorker.ready).getNotifications()) n.close(); } catch (_) { /* sin service worker */ }
   }
   const primeraImagen = (qs) => {
     for (const q of qs || []) for (const o of (q && q.options) || []) if (o && /^[0-9a-f]{32}$/.test(String(o.imagen || ""))) return o.imagen;
@@ -939,18 +982,19 @@
     for (const it of b.preguntas) { const k = `t:${it.id}|${it.text || ""}`; if (!avisadas.has(k)) { avisadas.add(k); nuevas.push({ it, chat: false }); } }
     if (!avisosListos) { avisosListos = true; return; } // lo que ya estaba al abrir no avisa
     if (S.push) return; // el aviso ya lo manda Web Push, también con la pestaña oculta
-    if (permiso() !== "granted" || (!document.hidden && nodoB.isConnected)) return; // ya la está mirando
+    if (permiso() !== "granted" || avisosApagados() || (!document.hidden && nodoB.isConnected)) return; // ya la está mirando
     nuevas.sort((a, b2) => Number(!!b2.it.conImagen) - Number(!!a.it.conImagen));
-    for (const n of nuevas.slice(0, 3)) notificar(n.it, n.chat);
+    if (nuevas.length) notificar(nuevas[0].it, nuevas[0].chat);
   }
+  // Una sola notificación, que va cambiando: cuántas consultas hay y la última (lo mismo que manda `webpush.py`).
   function notificar(it, chat) {
     const img = chat && it.conImagen ? primeraImagen(it.questions) : null;
     const red = it.redaccion; // la del editor del Feed, como en la carta
     const nombre = (red && red.titulo) || it.title;
-    const titulo = chat ? (it.bloqueoPc ? `Acción en tu PC: ${nombre}` : it.conImagen ? `Elige concepto: ${nombre}` : `Pregunta en «${nombre}»`) : `Pregunta para ti: ${nombre}`;
-    const paso = red && red.pasos && red.pasos[0];
-    const cuerpo = paso ? String(paso.pregunta) : chat ? String(((it.questions || [])[0] || {}).question || "") : String(it.text || "");
-    const opciones = { body: cuerpo.slice(0, 180), tag: `sb-${it.id}`, icon: img ? `/api/visuales/${img}` : "/static/icon-192.png" };
+    const cual = chat ? (it.bloqueoPc ? `Acción en tu PC: ${nombre}` : it.conImagen ? `Elige concepto: ${nombre}` : `Pregunta en «${nombre}»`) : `Pregunta para ti: ${nombre}`;
+    const cuantas = enElFeed();
+    const titulo = cuantas === 1 ? "1 consulta en el Feed" : `${cuantas} consultas en el Feed`;
+    const opciones = { body: cual.slice(0, 180), tag: "sb-feed", renotify: true, icon: img ? `/api/visuales/${img}` : "/static/icon-192.png" };
     if (img) opciones.image = `/api/visuales/${img}`;
     try {
       const n = new Notification(titulo, opciones);
@@ -961,37 +1005,131 @@
       });
     } catch (_) { /* Android: sin service worker no hay `new Notification`; queda el título */ }
   }
+  // Los avisos vienen encendidos en cada dispositivo. El navegador exige que la persona acepte su permiso y que se pida
+  // tras un toque suyo: se pide una vez, en el primero que da dentro de la app. Apagarlos en Ajustes se recuerda aquí.
+  const CLAVE_AVISOS = "sb-avisos"; // "no": apagados; "pedido": el permiso ya se pidió solo una vez
+  const recuerdoAvisos = () => { try { return localStorage.getItem(CLAVE_AVISOS) || ""; } catch (_) { return "pedido"; } }; // sin memoria no se insiste
+  const recordarAvisos = (v) => { try { localStorage.setItem(CLAVE_AVISOS, v); } catch (_) { /* sin almacenamiento */ } };
+  const avisosApagados = () => recuerdoAvisos() === "no";
+  async function encenderAvisos() {
+    recordarAvisos("pedido");
+    try { await Notification.requestPermission(); } catch (_) { /* nada */ }
+    if (PUSH && permiso() === "granted" && !avisosApagados()) {
+      try { await suscribirPush(true); } catch (_) { S.push = false; aviso("No se pudieron activar los avisos en este dispositivo"); }
+    }
+    if (escribiendo()) S.alSoltar.add(pintarBandeja); else pintarBandeja();
+    avisosCambio();
+  }
+  async function apagarAvisos() {
+    recordarAvisos("no");
+    S.push = false;
+    avisosCambio();
+    if (!PUSH) return;
+    try {
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (!sub) return;
+      await api("/api/push/baja", { metodo: "POST", cuerpo: { endpoint: sub.endpoint } });
+      await sub.unsubscribe();
+    } catch (_) { aviso("No se pudieron apagar los avisos: vuelve a intentarlo"); recordarAvisos("pedido"); S.push = true; avisosCambio(); }
+  }
+  document.addEventListener("click", (ev) => {
+    if (!PUSH || !ev.isTrusted || !S.dentro || !S.pushIniciado || permiso() !== "default" || recuerdoAvisos()) return;
+    if (window.SBBV && SBBV.activa()) return; // en la bienvenida, no: aún no hay nada de lo que avisar
+    if (ev.target.closest && ev.target.closest(".aj-avisos, .b-avisos-caja")) return; // su propio interruptor ya lo pide
+    encenderAvisos();
+  }, true);
   function botonAvisos() {
     if (ES_IOS && !INSTALADA) {
       return h("div", { class: "b-avisos-caja" }, h("span", { class: "hint" }, "Para recibir avisos en este dispositivo: Compartir → Añadir a pantalla de inicio, y abre Scroll Builder desde ahí."));
     }
-    if (!NOTIF || permiso() === "denied" || (permiso() === "granted" && (!PUSH || S.push))) return null;
-    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando llegue una pregunta" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
+    if (!NOTIF || permiso() === "denied" || avisosApagados() || (permiso() === "granted" && (!PUSH || S.push))) return null;
+    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando haya algo en el Feed" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
     const b = h("button", { class: "btn sm b-avisos", type: "button", title: titulo }, PUSH ? "Avisarme en este dispositivo" : "Avisarme en este navegador");
+    b.addEventListener("click", () => { b.disabled = true; encenderAvisos(); });
+    return h("div", { class: "b-avisos-caja" }, b);
+  }
+  // Chrome y Edge ofrecen instalar la app con este evento: se guarda para el botón «Instalar la app» de Ajustes.
+  let instalar = null;
+  const avisosCambio = () => window.dispatchEvent(new Event("sb-avisos"));
+  window.addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); instalar = ev; avisosCambio(); });
+  window.addEventListener("appinstalled", () => { instalar = null; avisosCambio(); });
+  function botonInstalar() {
+    if (!instalar || INSTALADA) return null;
+    const b = h("button", { class: "btn sm", type: "button" }, "Instalar la app");
+    b.addEventListener("click", async () => {
+      const ev = instalar;
+      instalar = null; // el navegador solo deja usarlo una vez
+      try { await ev.prompt(); await ev.userChoice; } catch (_) { /* nada */ }
+      avisosCambio();
+    });
+    return b;
+  }
+  function botonProbar() {
+    const b = h("button", { class: "btn sm", type: "button" }, "Enviar una prueba");
     b.addEventListener("click", async () => {
       b.disabled = true;
-      try { await Notification.requestPermission(); } catch (_) { /* nada */ }
-      if (PUSH && permiso() === "granted") {
-        try { await suscribirPush(true); } catch (_) { aviso("No se pudieron activar los avisos en este dispositivo"); }
-      }
-      pintarBandeja();
-      window.dispatchEvent(new Event("sb-avisos"));
+      try { const r = await api("/api/push/probar", { metodo: "POST" }); aviso(r.enviados ? "Prueba enviada" : "La prueba no ha llegado a ningún dispositivo"); }
+      catch (_) { aviso("No se pudo enviar la prueba"); }
+      b.disabled = false;
     });
-    return h("div", { class: "b-avisos-caja" }, b);
+    return b;
   }
   // En Ajustes: con Feed, la vista Bandeja no existe. En un iPhone sin instalar no hay `Notification`: ahí sale cómo instalarla.
   if (NOTIF || (ES_IOS && !INSTALADA)) registrarSeccion("ajustes", { id: "avisos", orden: 5, montar(donde) {
-    const pintar = () => { const b = botonAvisos(); poner(donde, b ? h("section", { class: "aj-bloque", "aria-label": "Avisos" }, h("header", { class: "aj-cab" }, h("h2", {}, "Avisos")), b) : null); };
+    let ocupado = false;
+    const pintar = () => {
+      const bloqueados = NOTIF && permiso() === "denied";
+      const activos = NOTIF && permiso() === "granted" && !avisosApagados() && (!PUSH || !!S.push);
+      const explica = bloqueados ? "Los avisos están bloqueados aquí. Ábrelos en los permisos de esta página, en el candado junto a la dirección."
+        : NOTIF && permiso() === "default" && !avisosApagados() ? "Falta tu permiso: enciéndelo y acepta."
+        : NOTIF && S.push === false && !avisosApagados() ? "No se han podido activar aquí. Enciéndelo para probar otra vez."
+        : "Cuando hay algo en el Feed, también con la app cerrada.";
+      const sw = NOTIF && !bloqueados ? h("button", {
+        type: "button", role: "switch", class: "au-sw" + (activos ? " on" : ""), "aria-checked": String(activos), "aria-label": "Avisos en este dispositivo",
+        onclick: async () => {
+          if (ocupado) return;
+          ocupado = true;
+          try { await (activos ? apagarAvisos() : encenderAvisos()); } finally { ocupado = false; }
+        },
+      }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {}))) : null;
+      const botones = [activos && PUSH ? botonProbar() : null, NOTIF ? null : botonAvisos(), botonInstalar()].filter(Boolean);
+      poner(donde, h("section", { class: "aj-bloque aj-avisos", "aria-label": "Avisos" },
+        h("header", { class: "aj-cab" }, h("h2", {}, "Avisos")),
+        NOTIF ? h("div", { class: "au-opcion" }, h("span", { class: "au-txt" }, h("b", {}, "Avisos en este dispositivo"), h("small", {}, explica)), sw) : null,
+        botones.length ? h("div", { class: "aj-avisos-b" }, ...botones) : null));
+    };
     pintar();
-    window.addEventListener("sb-avisos", () => { if (donde.isConnected) pintar(); });
+    window.addEventListener("sb-avisos", pintar); // también con Ajustes cerrado: su nodo se guarda y no se vuelve a montar
   } });
 
   // --- Web Push ------------------------------------------------------------------
   const aBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(b64.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
   // Suscribe este dispositivo y se lo cuenta al núcleo (idempotente: se repite en cada arranque).
   // `probar`: la primera vez, una notificación de prueba para que el usuario vea que llega.
+  // Si no se llega al PC (un corte al abrir desde un aviso), queda pendiente y `hayConexion` la repite.
+  let pushSinPc = false;
   async function suscribirPush(probar) {
-    const reg = await navigator.serviceWorker.ready;
+    try { await enlazarPush(probar); } catch (e) {
+      // Solo un fallo de conexión: con otro (un 500), la propia respuesta cuenta como «hay conexión» y no pararía.
+      pushSinPc = !!e && (e.status === 0 || COLA.sinPc(e.status));
+      throw e;
+    }
+  }
+  async function reenlazarPush() {
+    pushSinPc = false;
+    if (!S.dentro || permiso() !== "granted" || avisosApagados()) return;
+    try { await suscribirPush(false); } catch (_) { return; } // sigue sin verse el PC: la próxima vez que conteste
+    pushCambiado();
+  }
+  // Sin pisar a quien ya está escribiendo.
+  function pushCambiado() {
+    avisosCambio();
+    if (escribiendo()) S.alSoltar.add(pintarBandeja);
+    else pintarBandeja();
+  }
+  async function enlazarPush(probar) {
+    // `ready` no falla nunca: si el service worker no se registró, se quedaría esperando para siempre.
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, mal) => setTimeout(mal, 10000))]);
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
       const { clave } = await api("/api/push/clave");
@@ -999,20 +1137,21 @@
     }
     await api("/api/push/suscribir", { metodo: "POST", cuerpo: sub.toJSON() });
     S.push = true;
-    if (probar) await api("/api/push/probar", { metodo: "POST" });
+    if (probar) await api("/api/push/probar", { metodo: "POST" }).catch(() => null); // ya está suscrito: sin la prueba, siguen encendidos
   }
   // `mazo`: la clave de la tarjeta que abre el aviso en la Bandeja alternativa, o "" si eran varias.
   // `vista`: el id de una vista de extensión (su `alAbrir("aviso")` corre antes de abrirla).
   function abrirDeAviso(sesion, tarea, mazo, vista) {
+    if (window.SBCARTAS && window.SBCARTAS.despejar) window.SBCARTAS.despejar();
     if (typeof vista === "string" && EXT.alias.has(vista)) { const vieja = vista; vista = EXT.alias.get(vista); if (EXT.registro.get(vista)?.alAbrir) { try { EXT.registro.get(vista).alAbrir("alias", vieja); } catch (e) { console.error("bandeja: alAbrir", vista, e); } } }
     if (typeof vista === "string" && vista && EXT.registro.has(vista) && window.SBT) {
       const d = EXT.registro.get(vista);
       if (typeof d.alAbrir === "function") { try { d.alAbrir("aviso"); } catch (e) { console.error("bandeja: alAbrir", vista, e); } }
       SBT.setView(vista, { origen: "aviso" });
     } else if (typeof mazo === "string" && !EXT.bandeja && window.SBT && EXT.registro.has("cartas")) {
-      // El aviso de una carta abre el Mazo (la pestaña propia) en esa carta; con varias, solo el Mazo.
+      // El aviso de una carta abre el Feed en su publicación (nunca la carta a pantalla completa); con varias, solo el Feed.
       SBT.setView("cartas", { origen: "aviso" });
-      if (mazo) { const abrir = (n) => { if (!(window.SBCARTAS && window.SBCARTAS.abrir(mazo)) && n < 10) setTimeout(() => abrir(n + 1), 400); }; setTimeout(() => abrir(0), 150); }
+      if (mazo) { const abrir = (n) => { if (!(window.SBCARTAS && window.SBCARTAS.ver(mazo)) && n < 10) setTimeout(() => abrir(n + 1), 400); }; setTimeout(() => abrir(0), 150); }
     } else if (typeof mazo === "string" && EXT.bandeja) {
       S.vistaB = "alterna";
       if (EXT.bandeja.enfocar) { try { EXT.bandeja.enfocar(mazo); } catch (e) { console.error("bandeja: enfocar", e); } }
@@ -1026,8 +1165,9 @@
     try {
       await navigator.serviceWorker.register("/sw.js");
       navigator.serviceWorker.addEventListener("message", (ev) => { if (ev.data && ev.data.tipo === "abrir") abrirDeAviso(ev.data.sesion, ev.data.tarea, ev.data.mazo, ev.data.vista); });
-      if (permiso() === "granted") await suscribirPush(false); // el permiso ya estaba: se vuelve a enlazar sin avisar
-    } catch (_) { /* sin push: queda el aviso con Scroll Builder abierto */ }
+      quitarAviso();
+      if (permiso() === "granted" && !avisosApagados()) await suscribirPush(false); // el permiso ya estaba: se vuelve a enlazar sin avisar
+    } catch (_) { if (!S.push) { S.push = false; avisosCambio(); } } // sin push: queda el aviso con Scroll Builder abierto
     const abrir = new URLSearchParams(location.search).get("abrir"); // la PWA estaba cerrada: viene del aviso
     if (abrir) {
       const [tipo, ...resto] = abrir.split(":");
@@ -1035,15 +1175,12 @@
       history.replaceState(null, "", location.pathname);
       abrirDeAviso(tipo === "sesion" ? id : null, tipo === "tarea" ? id : null, tipo === "mazo" ? id : undefined, tipo === "vista" ? id : null);
     }
-    // Solo si quedó suscrito (sale el botón «Avisarme»); y sin pisar a quien ya está escribiendo.
-    if (!S.push) return;
-    if (escribiendo()) S.alSoltar.add(pintarBandeja);
-    else pintarBandeja();
+    if (S.push) pushCambiado(); // solo si quedó suscrito (sale el botón «Avisarme»)
   }
-  // Con la pestaña oculta, tablero.js no sondea: si hay permiso, la bandeja se mira cada 30 s
+  // Con la pestaña oculta, tablero.js no sondea: la bandeja se mira cada 30 s para el «(2)» del título y los avisos
   // (el navegador puede espaciarlo hasta 1 min en segundo plano).
   RELOJ.cada("fondo", 30000, () => {
-    if (!S.dentro || permiso() !== "granted") return;
+    if (!S.dentro) return;
     cargarBandeja().then((c) => { if (c) repintarTablero(); }).catch(() => null);
   }, { oculta: true });
   const delFiltro = (lista) => lista.filter((it) => !S.filtro || it.scope === S.filtro);
@@ -1123,10 +1260,10 @@
     for (const [id, e] of Object.entries(S.enviadas)) {
       if (Date.now() - e.at > 15 * 60000) { delete S.enviadas[id]; continue; }
       hijos.push(h("div", { class: "infobox enviada" },
-        h("span", { class: "tt" }, /*tr*/`${e.titulo || id} enviada. `, e.fallo ? `No se pudo lanzar: ${e.fallo}` : "El equipo ya está con ella."),
+        h("span", { class: "tt" }, e.cancelada ? /*tr*/`${e.titulo || id} cancelada` : /*tr*/`${e.titulo || id} enviada. `, e.cancelada ? "" : e.fallo ? `No se pudo lanzar: ${e.fallo}` : "El equipo ya está con ella."),
         e.session ? h("button", { class: "btn sm", type: "button", onclick: () => abrirSesion(e.session) }, "Ver en el chat") : null,
         // El veredicto de una imagen no es una pregunta que escalar: sin control. El mismo nodo, para que un repintado no borre lo escrito.
-        e.sinRegla ? null : (e.npq ||= controlPregunta(e.chat ? { id, chat: e.chat } : { id })).caja,
+        e.sinRegla || e.cancelada ? null : (e.npq ||= controlPregunta(e.chat ? { id, chat: e.chat } : { id })).caja,
         h("button", { class: "btn sm", type: "button", "aria-label": "Quitar aviso", onclick: () => { delete S.enviadas[id]; pintarBandeja(); } }, "×")));
     }
     const avisos = botonAvisos();
@@ -1167,7 +1304,7 @@
   function ctxBandeja() {
     const post = (ruta, cuerpo, seguir) => enviarAccion({ ruta, cuerpo, etiqueta: "Respuesta", texto: cuerpo && cuerpo.texto, seguir });
     return {
-      get b() { return S.bandeja; }, get filtro() { return S.filtro; }, h, poner, hace, punto, colorCss, nombreScope, colorScope, dictado, vozPosible, api,
+      get b() { return S.bandeja; }, get filtro() { return S.filtro; }, h, poner, hace, punto, colorCss, nombreScope, colorScope, logoScope, dictado, vozPosible, api,
       aviso: avisoBreve, escribiendo, abrirSesion, pendientes,
       iconoVoz, soltar: soltarPendientes, botonAvisos,
       // Con la lista de siempre, la Bandeja se repinta al volver a ella: lo decidido en otra vista (el Mazo) ya no sale.
@@ -1224,9 +1361,11 @@
     return { caja: null, pendiente: () => false, guardar: async () => true, it, ...(c || {}) };
   }
 
-  function tarjeta(it) {
+  // `ficha`: dentro de la ficha de la tarea (que ya enseña proyecto, título y pregunta): solo lo
+  // que hace falta para contestar. `alEnviar` avisa de que la respuesta ya salió.
+  function tarjeta(it, { ficha = false, alEnviar } = {}) {
     const clave = claveBorrador(it);
-    const nombre = `op-${it.id}`;
+    const nombre = `${ficha ? "opf" : "op"}-${it.id}`;
     const estado = h("p", { class: "dc-estado", role: "status" });
     const otra = h("textarea", { class: "dc-otra", "data-borrador": "", placeholder: "Escribe o dicta tu respuesta", "aria-label": "Tu respuesta", rows: "3" });
     const voz = dictado(otra, it.session);
@@ -1278,7 +1417,7 @@
     mostrarOtra();
     pintarAdjT();
 
-    const npq = (S.npqs[clave] ||= controlPregunta(it)); // el mismo nodo entre repintados: no se pierde lo elegido
+    const npq = (S.npqs[ficha ? `ficha|${clave}` : clave] ||= controlPregunta(it)); // el mismo nodo entre repintados: no se pierde lo elegido
     const enviar = h("button", { class: "btn pri", type: "button", onclick: async () => {
       if (voz.activo()) {
         enviar.disabled = true;
@@ -1313,13 +1452,15 @@
         liberarPrevias(adjT); // enviada: las vistas previas locales ya no hacen falta
         delete S.adjTarjetas[clave];
         const run = (r && r.run && r.run.data) || {};
-        S.enviadas[it.id] = { at: Date.now(), session: run.session || null, fallo: run.status === "failed" ? run.error || "error" : null };
+        // Contestada sin conversación (`run: null`): la respuesta era cancelarla y ya lo está.
+        S.enviadas[it.id] = { at: Date.now(), session: run.session || null, fallo: run.status === "failed" ? run.error || "error" : null, cancelada: !!r && r.run === null };
+        if (alEnviar) alEnviar(!!r); // false: guardada en la cola, sin conexión
         await cargarBandeja();
         repintarTablero();
       } catch (e) {
         enviar.disabled = false;
         estado.className = "dc-estado mal";
-        if (e.status === 409) { estado.textContent = "La tarea cambió mientras la mirabas. Recargo Scroll Builder; tu respuesta sigue ahí."; setTimeout(() => cargarBandeja().catch(() => null), 1500); }
+        if (e.status === 409) { estado.textContent = "La tarea cambió mientras la mirabas. Recargo Scroll Builder; tu respuesta sigue ahí."; setTimeout(() => { cargarBandeja().catch(() => null); if (ficha && window.SBT) SBT.recargar(); }, 1500); }
         else estado.textContent = e.message || "No se pudo enviar.";
       }
     } }, "Enviar");
@@ -1352,6 +1493,11 @@
     const visuales = lista.length ? h("div", { class: "dc-vis" },
       h("p", { class: "dc-vis-cab" }, pista),
       carrusel ? carrusel.el : h("div", { class: "dc-visuales", role: "group", "aria-label": "Lo que Claude te enseña" }, ...miniaturas)) : null;
+    const acciones = [fs, voz.caja, cajaAdj,
+      h("div", { class: "dc-acts" }, enviar, ficha ? null : botonesAplazar(it, false)),
+      npq.caja,
+      estado];
+    if (ficha) return h("article", { class: "dcard dc-ficha" }, visuales, ...acciones);
     return h("article", { class: "dcard", id: `card-${it.id}`, "data-id": it.id, style: `--sc:${colorCss(colorScope(it.scope), "var(--accent)")}` },
       h("div", { class: "dc-meta" }, punto(colorScope(it.scope)), nombreScope(it.scope), " · ",
         h("button", { class: "tlink", type: "button", "data-open": it.id, title: "Abrir la tarea" }, it.id),
@@ -1359,10 +1505,41 @@
       h("h3", { class: `dc-q${(it.text || it.title).length > 180 ? " larga" : ""}` }, it.text || it.title),
       it.text ? h("p", { class: "dc-t" }, it.title) : null,
       visuales,
-      fs, voz.caja, cajaAdj,
-      h("div", { class: "dc-acts" }, enviar, botonesAplazar(it, false)),
-      npq.caja,
-      estado);
+      ...acciones);
+  }
+
+  // La respuesta dentro de la ficha de una tarea. El mismo nodo entre repintados (no se pierde lo
+  // elegido ni lo escrito); `firma` es la pregunta: si cambia, se rehace.
+  const FICHAS = new Map();
+  function preguntaFicha(id, version, pregunta) {
+    const firma = JSON.stringify(pregunta);
+    let f = FICHAS.get(id);
+    if (!f || f.firma !== firma) {
+      f = { firma, version, it: null, enviada: false, caja: h("div", { class: "preg-ficha" }) };
+      FICHAS.set(id, f);
+      cargarFicha(id, f);
+    } else if (f.version !== version) {
+      f.version = version;
+      if (f.enviada) { f.enviada = false; f.it = null; } // cambió y sigue sin respuesta: se vuelve a ofrecer
+      cargarFicha(id, f);
+    }
+    return f.caja;
+  }
+  async function cargarFicha(id, f) {
+    try {
+      const it = await api(`/api/tareas/${encodeURIComponent(id)}/pregunta`);
+      if (f.it) { f.it.version = it.version; return; } // la misma pregunta: solo la versión con la que se envía
+      f.it = it;
+      poner(f.caja, [tarjeta(it, { ficha: true, alEnviar: (llego) => {
+        f.enviada = true;
+        poner(f.caja, [h("p", { class: "infobox", role: "status" }, llego ? /*tr*/"Respuesta enviada." : /*tr*/"Respuesta guardada: se enviará al volver la conexión.")]);
+        if (window.SBT) SBT.recargar();
+      } })]);
+    } catch (e) {
+      if (f.it) return;
+      poner(f.caja, [h("p", { class: "dc-estado mal", role: "alert" }, /*tr*/"No se pudo cargar la pregunta."),
+        h("button", { class: "btn sm", type: "button", onclick: () => cargarFicha(id, f) }, /*tr*/"Reintentar")]);
+    }
   }
 
   // Estilo: contestar una pregunta o validar algo es la acción principal de su
@@ -1755,10 +1932,12 @@
   }
 
   async function cargarSesiones() {
+    const trabajaba = hayEnMarcha();
     S.chat.sesiones = await api("/api/sesiones");
     S.chat.cargadas = true;
     subirVistosDeAntes();
     pintarBarra();
+    if (S.bandeja && hayEnMarcha() !== trabajaba) avisarVistas();
     if (S.listo && terminadas() !== S.chat.enMenu) repintarTablero(); // el contador del menú
   }
   const sesion = (id) => S.chat.sesiones.find((s) => s.id === id) || null;
@@ -1838,7 +2017,7 @@
         requestAnimationFrame(poner);
         setTimeout(() => { if (turnosC.isConnected && turnosC.scrollTop === 0 && (S.chat.alFondo || S.chat.scroll > 200)) poner(); }, 300); // las imágenes aún cargan
       }
-    } else pintarNueva();
+    } else pintarNueva(enSitio === true);
     refrescarBajar();
   }
 
@@ -1962,7 +2141,7 @@
     return huboRespuesta && !(guia && guia.getClientRects().length);
   };
   // Después de pintar: hasta entonces no se sabe si la guía está en pantalla.
-  function revisarTarjeta() { setTimeout(() => { if (window.SBTEL) SBTEL.revisar(); }, 0); }
+  function revisarTarjeta() { setTimeout(() => { if (window.SBTEL) SBTEL.revisar(); if (window.SBACT) SBACT.revisar(); }, 0); }
 
   function pedirCandidatos() {
     if (proy.pidiendo) return proy.pidiendo;
@@ -2106,6 +2285,23 @@
     S.chat.nueva.scope = scope;
     pintarNueva();
     if (window.SBT) SBT.setView("chat", { reemplazar: true });
+  }
+
+  // Las entradas «Modelos» y «Permisos» de «Más»: Ajustes, ya en ese sitio. Los dos van en la sección de modelos y lo de
+  // encima llega del PC a ratos, así que se vuelve a colocar hasta que la persona toque algo.
+  function irAAjustes(sitio, como) {
+    if (window.SBAJ) SBAJ.ir("modelos");
+    if (window.SBT) SBT.setView("ajustes", como);
+    let suyo = false;
+    for (const ev of ["pointerdown", "wheel", "keydown"]) window.addEventListener(ev, () => { suyo = true; }, { once: true, capture: true, passive: true });
+    const hasta = Date.now() + 4000;
+    const colocar = () => {
+      if (suyo || Date.now() > hasta) return;
+      const n = sitio === "permisos" ? document.getElementById("aj-permisos") : window.SBAJ && SBAJ.nodo;
+      if (n && n.getClientRects().length) n.scrollIntoView({ block: "start" });
+      setTimeout(colocar, 100);
+    };
+    colocar();
   }
 
   // Ajustes, en su sección de acceso. Lo de encima carga después: se vuelve a colocar un par de veces.
@@ -2514,7 +2710,7 @@
   const LIMITES_CODEX = "Puede leer y cambiar ficheros; no puede hacer commits, usar internet ni preguntarte con botones.";
   // Un chat nuevo con el mensaje ya escrito, sin enviarlo: lo envía la persona. Va en su propio borrador («propuesta»):
   // lo que hubiera a medias en «Nueva conversación» no se toca.
-  function proponerBorrador(texto) {
+  function proponerBorrador(texto, scope) {
     if (typeof texto !== "string" || !texto.trim()) return;
     S.chat.borradores.propuesta = texto;
     delete S.chat.adjuntos.propuesta;
@@ -2523,6 +2719,7 @@
     if (anterior) { anterior.retirado = true; compositores.delete("propuesta"); }
     nuevaConversacion(null, true, true);
     S.chat.nueva.clave = "propuesta";
+    if (typeof scope === "string" && scope) S.chat.nueva.scope = scope;
     pintarNueva();
     if (window.SBT) SBT.setView("chat");
   }
@@ -2553,16 +2750,17 @@
   }
   ANCHO.addEventListener("change", () => { if (nodoC.isConnected) pintarListaSesiones(); });
   const textoNueva = (scope, modelo) => (scope && (motorDe(modelo) === "codex" || (!modelo && S.codexPorDefecto))
-    ? `Codex trabajará en el repo de ${nombreScope(scope)}. ${LIMITES_CODEX}`
+    ? `Codex trabajará en ${nombreScope(scope)}. ${LIMITES_CODEX}`
     : !scope && (motorDe(modelo) === "codex" || (!modelo && S.codexPorDefecto))
     ? "Codex contestará sin cargar ningún proyecto: solo lee lo que adjuntes; no cambia ficheros ni usa internet."
     : scope && motorDe(modelo) === "opencode"
-    ? /*tr*/`${modeloYProveedor(modelo)} trabajará en el repo de ${nombreScope(scope)}, con su contexto y sus reglas.`
+    ? /*tr*/`${modeloYProveedor(modelo)} trabajará en ${nombreScope(scope)}, con su contexto y sus reglas.`
     : scope
-    ? `Claude trabajará en el repo de ${nombreScope(scope)}, con su contexto y sus reglas.`
+    ? `Claude trabajará en ${nombreScope(scope)}, con su contexto y sus reglas.`
     : "Para preguntar algo suelto. Claude no carga ningún proyecto ni reglas: busca en la web y lee lo que adjuntes, y gasta mucho menos.");
-  function pintarNueva() {
+  function pintarNueva(enSitio) { // `enSitio`: el chat no ha salido de la página
     const n = S.chat.nueva;
+    if (n && enSitio && mantenerRecien(n)) return;
     turnosC.replaceChildren();
     if (!n) {
       cabecera("Chat");
@@ -2605,16 +2803,67 @@
     enviar.fijar = () => ({ ...n });
     componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", enviar, null, undefined, () => ({ scope: n.scope }));
     pintarBarra();
+    pintarRecien(n);
   }
 
-  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los de uso más reciente, «Ver más» y «+».
-  const RECIENTES = 3;
-  // Por la última conversación de la persona; uno sin ninguna cuenta desde que se creó, así que el nuevo sale el primero.
-  function proyectosPorUso() {
+  // La app se repinta sola cada poco: con la tarjeta ya puesta se deja donde está (su página no se recarga, el foco no se
+  // pierde y un envío en marcha sigue siendo uno) y solo se pone al día lo de alrededor. Al volver de otra vista se pide otra vez.
+  const conConversacion = (scope) => misSesiones().some((s) => s.data.scope === scope);
+  let recien = null; // {n, scope, nodo}
+  const empezados = new Set(); // proyectos cuyo primer mensaje ya llegó y aún no está en la lista
+  // ¿Ya hay un primer mensaje de `scope` saliendo, guardado en el móvil o confirmado? «Empezar por aquí» no lo repite.
+  const primerMensajeEnCamino = (scope) => empezados.has(scope) || conConversacion(scope) || saliendo("nueva", scope)
+    || (!!cola && cola.lista().some((i) => i.tipo === "mensaje" && i.ruta === "/api/sesiones" && i.estado !== "fallido" && i.cuerpo.scope === scope));
+  function ajustarRecien() {
+    const b = recien && recien.nodo.querySelector(".pn-crear");
+    if (b) b.disabled = primerMensajeEnCamino(recien.scope);
+  }
+  window.addEventListener("sb-cola", ajustarRecien); // lo guardado salió, falló o se descartó
+  function mantenerRecien(n) {
+    if (!recien || recien.n !== n || recien.scope !== n.scope || !turnosC.contains(recien.nodo) || zonaComponer.dataset.clave !== "nueva" || conConversacion(n.scope)) return false;
+    const op = zonaComponer.querySelector(".c-opciones");
+    if (op && !op.open && !op.contains(document.activeElement)) op.replaceWith(opcionesChat());
+    pintarAyuda();
+    pintarBarra();
+    return true;
+  }
+
+  // Cambia el modelo en el mismo proyecto: cambia el texto; la tarjeta, si está, se queda.
+  function retocarTexto(n, vacio) {
+    if (!vacio || vacio.querySelector(".pn-tarjeta")) return;
+    vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+    pintarRecien(n);
+  }
+
+  // Un proyecto creado hablando y aún sin conversaciones: su tarjeta (proyecto-nuevo.js) en el sitio del texto.
+  async function pintarRecien(n) {
+    const vacio = turnosC.querySelector(":scope>.empty"), scope = n.scope;
+    if (!vacio || n.tarea || n.clave || !scope || !window.SBPN || conConversacion(scope)) return;
+    vacio.textContent = ""; // que el texto no asome antes que la tarjeta
+    const tarjeta = await window.SBPN.tarjeta(scope, {
+      async alEmpezar(mensaje) {
+        const clave = zonaComponer.dataset.clave, c = compositores.get(clave);
+        if (c.btn.disabled || primerMensajeEnCamino(scope)) return ajustarRecien();
+        const fijado = c.alEnviar.fijar(), fin = apuntarEnvio(clave, fijado.scope, mensaje);
+        c.btn.disabled = true;
+        try { await c.alEnviar(mensaje, [], fijado); }
+        catch (e) { avisoBreve(e.message || "No se pudo enviar."); }
+        finally { c.btn.disabled = false; fin(); }
+      },
+      alContar() { const ta = zonaComponer.querySelector("textarea"); if (ta) ta.focus(); },
+    }).catch(() => null);
+    if (S.chat.nueva !== n || n.scope !== scope || !vacio.isConnected || vacio.textContent) return;
+    if (tarjeta) { vacio.replaceChildren(tarjeta); recien = { n, scope, nodo: tarjeta }; ajustarRecien(); } else vacio.textContent = textoNueva(scope, n.model || deNivel(n));
+  }
+
+  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los que más tokens tienen asignados, «Ver más» y «+».
+  const A_LA_VISTA = 3;
+  // A igual asignación (o sin ninguna), por la última conversación de la persona; uno sin ninguna cuenta desde que se creó.
+  function proyectosEnOrden() {
     const ultima = new Map();
     for (const s of misSesiones()) if (s.data.scope && actividadDe(s) > (ultima.get(s.data.scope) || "")) ultima.set(s.data.scope, actividadDe(s));
     const uso = (s) => ultima.get(s.id) || s.creado || "";
-    return [...S.scopes].sort((a, b) => uso(b).localeCompare(uso(a)));
+    return [...S.scopes].sort((a, b) => (b.asignado || 0) - (a.asignado || 0) || uso(b).localeCompare(uso(a)));
   }
   // El proyecto que marca la barra; `null`: aquí no va. No va en lo ligado a una tarea, a un informe o a algo de una
   // extensión (`hablarDe`), ni en el espacio de un plugin.
@@ -2658,10 +2907,10 @@
   }
 
   function barraProyectos(elegido) {
-    const orden = proyectosPorUso();
-    const aLaVista = orden.slice(0, RECIENTES);
+    const orden = proyectosEnOrden();
+    const aLaVista = orden.slice(0, A_LA_VISTA);
     // El elegido siempre se ve: si no está entre ellos, ocupa el sitio del último.
-    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(RECIENTES - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
+    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(A_LA_VISTA - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
     const resto = [...orden, { id: "", name: SIN_PROYECTO }].filter((s) => !aLaVista.some((v) => v.id === s.id));
     const caja = h("div", { class: "c-empresas", role: "group", "aria-label": "Proyecto" });
     caja.dataset.firma = JSON.stringify([!!S.chat.sesion, S.puedeAnadir, elegido, ...[aLaVista, resto].map((l) => l.map((s) => [s.id, s.name, colorScope(s.id)]))]);
@@ -2729,7 +2978,7 @@
   function llevarAlBorradorNuevo(id) {
     const cuadro = id && compositores.get(id), destino = compositores.get("nueva");
     if (!cuadro || cuadro.btn.disabled || cuadro.voz.vivo() || (destino && (destino.btn.disabled || destino.voz.vivo()))) return;
-    if (enVuelo.get(id) || enVuelo.get("nueva")) return; // al acabar, el envío borra su borrador y se llevaría lo juntado
+    if (saliendo(id) || saliendo("nueva")) return; // al acabar, el envío borra su borrador y se llevaría lo juntado
     if (window.SBLLEVAR && window.SBLLEVAR.texto(id, (sesion(id) || {}).data) !== null) return;
     const texto = S.chat.borradores[id] || "";
     if (texto.trim()) {
@@ -2747,6 +2996,7 @@
     pintarBarra();
     const vacio = turnosC.querySelector(".empty");
     if (vacio) vacio.textContent = textoNueva(id, n.model || deNivel(n));
+    pintarRecien(n);
     pintarAyuda();
     const op = zonaComponer.querySelector(".c-opciones"); // los modelos que valen dependen del proyecto
     if (op) op.replaceWith(opcionesChat());
@@ -3150,6 +3400,17 @@
   // Con un dictado aún esperando al PC, el cuadro de esa conversación es el mismo al volver: su texto se escribirá ahí.
   const compositores = new Map(); // clave -> el último cuadro que se montó
   const enVuelo = new Map(); // clave -> envíos sin respuesta (el cuadro puede haberse vuelto a montar entre tanto)
+  // ¿Hay uno de `clave` en marcha? Con `scope` o `texto`, solo si va al mismo proyecto o dice lo mismo.
+  const saliendo = (clave, scope, texto) => (enVuelo.get(clave) || []).some((e) => (scope === undefined && texto === undefined) || e.scope === scope || (!!texto && e.texto === texto));
+  // Apunta un envío y devuelve cómo darlo por acabado.
+  function apuntarEnvio(clave, scope, texto) {
+    const envio = { scope, texto };
+    enVuelo.set(clave, [...(enVuelo.get(clave) || []), envio]);
+    return () => {
+      enVuelo.set(clave, enVuelo.get(clave).filter((e) => e !== envio));
+      pintarPend(); // avisa (`sb-cola`) a quien espera a que acabe
+    };
+  }
   function componer(clave, alEnviar, encima, ayuda, skills) {
     zonaComponer.dataset.clave = clave;
     const pie = h("div", { class: "c-ayuda" }, [TACTIL ? "" : "Enter para enviar · Mayús + Enter, nueva línea", ayuda, TACTIL ? "" : "pega o arrastra archivos e imágenes"].filter(Boolean).join(" · "));
@@ -3223,6 +3484,11 @@
       if (cerrandoVoz || btn.disabled) return;
       // A quién va se decide al pulsar Enviar: lo que se toque mientras acaba el dictado o sale el envío no lo cambia.
       const alEnviar = este.alEnviar, fijado = alEnviar.fijar && alEnviar.fijar();
+      const scope = fijado ? fijado.scope : undefined;
+      // Salir del chat y volver monta otro cuadro con el botón libre: manda lo que aún está en marcha.
+      const repetido = () => saliendo(clave, scope, ta.value.trim());
+      const avisarRepetido = () => { aviso("Lo anterior aún se está enviando."); setTimeout(() => aviso(""), 4000); };
+      if (repetido()) { avisarRepetido(); return; }
       if (!leido && !mirarFin()) { aviso("El mensaje sigue más abajo: léelo hasta el final antes de enviarlo."); setTimeout(() => aviso(""), 6000); return; }
       if (voz.activo()) { // enviar dictando: para, fija lo que falte y envía
         cerrandoVoz = true; btn.disabled = true;
@@ -3237,10 +3503,15 @@
       if (!texto && !listos.length) return;
       pulso(form, btn);
       btn.disabled = true;
-      enVuelo.set(clave, (enVuelo.get(clave) || 0) + 1);
+      const fin = apuntarEnvio(clave, scope, texto);
       try {
         await alEnviar(texto, listos.map((a) => ({ id: a.id, nombre: a.nombre, tipo: a.tipo, tamano: a.tamano })), fijado);
-        delete S.chat.borradores[clave]; ta.value = ""; crecer();
+        // Si mientras tanto se montó otro cuadro, se vacía también el suyo, salvo que ya diga otra cosa.
+        const ahora = compositores.get(clave);
+        if (ahora === este || (S.chat.borradores[clave] || "").trim() === texto) {
+          delete S.chat.borradores[clave]; ta.value = ""; crecer();
+          if (ahora && ahora !== este) { ahora.ta.value = ""; ahora.crecer(); }
+        }
         // Lo enviado y lo que ya había fallado: lo añadido mientras se enviaba se queda para el siguiente mensaje.
         const fuera = adj.filter((x) => listos.includes(x) || fallidos.includes(x));
         for (const a of fuera) adj.splice(adj.indexOf(a), 1);
@@ -3248,7 +3519,7 @@
         pintarAdj();
       }
       catch (e) { aviso(e.message || "No se pudo enviar."); setTimeout(() => aviso(""), 5000); }
-      finally { btn.disabled = false; enVuelo.set(clave, enVuelo.get(clave) - 1); }
+      finally { btn.disabled = false; fin(); }
     } }, chips, clip, entrada, galeria, menu, voz.caja, btn);
     // El cuadro crece con el texto hasta su max-height (CSS) y, una vez en varias líneas, se queda
     // así hasta vaciarlo, como ChatGPT: si volviera a una línea al ganar ancho, parpadearía.
@@ -3286,7 +3557,7 @@
     });
     btn.before(opcionesChat());
     const { ondragover, ondragleave, ondrop } = zonaComponer;
-    const este = { voz, form, btn, crecer, alEnviar, skills, retirado: false, arrastre: { ondragover, ondragleave, ondrop } };
+    const este = { voz, form, ta, btn, crecer, alEnviar, skills, retirado: false, arrastre: { ondragover, ondragleave, ondrop } };
     compositores.set(clave, este);
     poner(zonaComponer, encima, form, pie);
     pintarAdj();
@@ -3534,7 +3805,7 @@
   function repintarNueva() {
     const n = S.chat.nueva, vacio = turnosC.querySelector(".empty");
     if (!n || S.chat.sesion || n.tarea || n.ext || !nivelGuardado()) return;
-    if (vacio) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+    retocarTexto(n, vacio);
     pintarAyuda();
   }
   // Con un nivel recordado, las cuotas no pueden ser de hace horas ni faltar al enviar.
@@ -3628,7 +3899,7 @@
         n.model = m;
         n.esfuerzo = esfuerzo;
         const vacio = turnosC.querySelector(".empty");
-        if (vacio && !n.tarea) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+        if (!n.tarea) retocarTexto(n, vacio);
         pintarAyuda();
       }
       pintar();
@@ -3780,7 +4051,16 @@
     return sinConfirmar();
   }
   const olvidarPendiente = (ids) => Promise.all(ids.map((id) => cola.descartar(id)));
+  // Textos que el PC rechazó y no caben en ningún borrador (la hoja del micrófono): se guardan con lo pendiente, así
+  // sobreviven a recargar y «Cerrar sesión» avisa de ellos antes de borrarlos.
+  const apartados = {
+    poner: (x) => listoCola.then(() => cola && cola.apartar({ ...x, id: idUnico(), tipo: "mensaje", creado: Date.now() })),
+    lista: () => (cola ? cola.lista().filter((i) => i.apartado) : []),
+    quitar: (id) => (cola ? cola.descartar(id) : Promise.resolve()),
+  };
   const enCola = () => (cola ? cola.lista().filter((i) => i.estado !== "fallido").map((i) => i.id) : []);
+  // ¿Hay algo que ya se intentó enviar y el PC no tiene? (sin red, o el PC no contesta).
+  const sinSalir = () => !!cola && cola.lista().some((i) => i.estado !== "fallido" && i.intentos > 0);
 
   // El navegador rechaza con `keepalive` un cuerpo de más de 64 KB: solo va en el primer intento, el que puede pillar la página cerrándose.
   const keepalive = (it) => !!it.seguir && !it.intentos;
@@ -3809,7 +4089,9 @@
       return;
     }
     avisoBreve("Mensaje enviado", true);
-    await cargarSesiones().catch(() => null);
+    const empezado = it.ruta === "/api/sesiones" && it.cuerpo.scope;
+    if (empezado) { empezados.add(empezado); ajustarRecien(); } // antes de esperar: la cola ya no lo tiene
+    await cargarSesiones().then(() => empezados.delete(empezado), () => null);
     pintarListaSesiones();
     const sid = (r && r.session && r.session.id) || it.sesion;
     if (sid && S.chat.sesion === sid) cargarHilo(sid).catch(() => null);
@@ -3865,12 +4147,12 @@
   // reintenta como un mensaje. Devuelve la respuesta del PC, o null si quedó guardada esperando la conexión (quien llama
   // ya puede dar la acción por hecha). `etiqueta` y `texto` salen en la tira «Pendiente de enviar».
   // `serie`: cambios sucesivos de una misma cosa; salen en orden (ver `cola-envio.js`).
-  async function enviarAccion({ ruta, metodo = "POST", cuerpo = {}, etiqueta, texto, seguir, serie }) {
+  async function enviarAccion({ ruta, metodo = "POST", cuerpo = {}, etiqueta, texto, seguir, serie, alGuardar }) {
     await listoCola;
     const cid = idUnico();
     if (!cola) return api(ruta, { metodo, cuerpo, cid, seguir });
     try {
-      return await COLA.enviarConVentana(cola, { id: cid, tipo: "accion", ruta, metodo, cuerpo, etiqueta: etiqueta || "Acción", texto: texto || "", seguir: !!seguir, serie: serie || null, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
+      return await COLA.enviarConVentana(cola, { id: cid, tipo: "accion", ruta, metodo, cuerpo, etiqueta: etiqueta || "Acción", texto: texto || "", seguir: !!seguir, serie: serie || null, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: (it) => { alGuardarEnvio(); if (alGuardar) alGuardar(it.id); } });
     } catch (e) {
       if (e && e.noGuardado) return api(ruta, { metodo, cuerpo, cid, seguir });
       throw e;
@@ -3921,7 +4203,10 @@
       const dur = it.tipo === "audio" ? fmtDur(it.dur || 0) : "";
       const curso = cola.enCurso(it.id);
       const titulo = it.tipo === "audio" ? `Dictado de ${dur}` : `${it.tipo === "accion" ? it.etiqueta || "Acción" : "Mensaje"}${it.texto ? ` «${recorte(it.texto)}»` : ""}`;
-      if (it.estado === "fallido") {
+      if (it.apartado) {
+        // Con el micrófono a la vista los cuenta él, con «Recuperar».
+        if (!document.documentElement.classList.contains("hay-mic")) filas.push(filaPend(`${titulo}: no se pudo enviar.`, [btn("Copiar", () => { navigator.clipboard.writeText(it.texto).then(() => cola.descartar(it.id), () => avisoBreve("No se pudo copiar.")); }), btn("Descartar", () => cola.descartar(it.id))]));
+      } else if (it.estado === "fallido") {
         const motivo = String(it.error === "version" ? "La tarea cambió desde que la miraste." : it.error || "error").replace(/\.+$/, "");
         filas.push(filaPend(it.tipo === "audio" ? `${titulo}: no se pudo transcribir (${motivo}).` : `${titulo}: no se pudo enviar (${motivo}).`,
           [btn("Reenviar", () => reenviarFallido(it)), btn("Descartar", () => cola.descartar(it.id))]));
@@ -3932,7 +4217,7 @@
           [btn(it.tipo === "audio" ? "Transcribir" : "Reenviar", () => { it.fuera = true; cola.reenviar(it.id); }), btn("Descartar", () => cola.descartar(it.id))]));
       }
     }
-    for (const [id, f] of fondoVoz) filas.push(filaPend(`Dictado de ${fmtDur(f.dur)}: guardado, ${f.espera()}.`, [btn("Descartar", () => f.descartar(id))]));
+    for (const [id, f] of fondoVoz) if (!f.oculto()) filas.push(filaPend(`Dictado de ${fmtDur(f.dur)}: guardado, ${f.espera()}.`, [btn("Descartar", () => f.descartar(id))]));
     for (const r of resultadosVoz) {
       filas.push(filaPend(r.texto ? `Dictado recuperado: «${recorte(r.texto, 90)}»` : "El dictado recuperado no tenía palabras.", [
         r.texto ? btn("Añadir al mensaje", () => { if (usarDictado(r.texto)) quitarResultado(r.id); }) : null,
@@ -4082,6 +4367,7 @@
   // `sesion`: la conversación de la que salen los nombres que el dictado tiene que escribir bien (o una función que la da al empezar).
   // `o.suelto`: quien lo pide guarda el borrador solo y reutiliza este mismo cuadro al volver (el chat y el de un plugin);
   // así, el dictado que ya paró y espera al PC no frena el repintado y se puede cambiar de vista.
+  let cortarElOtro = null; // el `cortar` del último cuadro que abrió micro: nunca graban dos a la vez
   function dictado(ta, sesion, o) {
     const suelto = !!(o && o.suelto);
     const btn = h("button", { type: "button", class: "voz-btn", "aria-label": "Dictar", title: "Dictar" }, iconoVoz("mic"));
@@ -4090,14 +4376,17 @@
     // ya lo dice el aria-label del botón.
     const reloj = h("span", { class: "voz-reloj", "aria-hidden": "true", hidden: true });
     const caja = h("div", { class: "voz-caja", "data-voz": "reposo" }, h("div", { class: "voz-texto" }, ta), vozPosible() ? h("div", { class: "voz-ctl" }, reloj, cancelar, btn) : null);
-    const nada = { caja, activo: () => false, vivo: () => false, acabar: () => Promise.resolve(true) };
-    if (!vozPosible()) return { ...nada, empezar: () => avisoBreve("Este navegador no deja grabar audio.") };
+    const nada = { caja, activo: () => false, vivo: () => false, soltar: () => {}, acabar: () => Promise.resolve(true), terminado: () => Promise.resolve() };
+    if (!vozPosible()) return { ...nada, cortar: () => {}, empezar: () => avisoBreve("Este navegador no deja grabar audio.") };
     caja.classList.add("con-voz");
 
     // `g`: la grabación en curso, con todo lo suyo (micro, recorder, trozos, relojes). Cada una
     // es un objeto aparte: una que acaba tarde no pisa a la siguiente. `x.r` es el trozo [ini, fin)
     // del cuadro que aún puede cambiar (lo último que se oyó); lo de antes ya es texto normal.
     let estado = "reposo", g = null;
+    // La petición de micro en curso (`cortar` la anula): si la pista llega tarde, se suelta sin grabar.
+    let pedido = 0, abriendo = null;
+    const soltarPedido = (f, pre) => { if (f) for (const t of f.getTracks()) t.stop(); if (pre) pre.ctx.close().catch(() => null); };
     // Los dictados que ya pararon pero esperan al PC (sin conexión): siguen escribiendo en este cuadro cuando llegue
     // su texto, así que también siguen lo que el usuario teclea.
     const enFondo = new Set();
@@ -4415,6 +4704,8 @@
     // empieza a media palabra, Whisper se inventa o repite palabras. Así la pasada siguiente es
     // corta y empieza en silencio.
     function aplicar(x, r, desde, final) {
+      // Un dictado ya terminado no vuelve a escribir: una respuesta que llega tarde pisaría lo que la persona puso después.
+      if (x.cerrada) return;
       const v = x.vivo;
       x.repasos.push(...(r.repaso || []));
       const antes = ta.value.slice(Math.max(0, x.r.ini - 200), x.r.ini);
@@ -4524,7 +4815,10 @@
           }
           // Sin proveedor elegido (428) o con uno que falla (clave caducada, sin red del servicio…): la
           // tarjeta pregunta con el audio esperando; un error nunca lo borra.
-          if (window.SBVOZ && elegir) {
+          // Un cuadro `sinPregunta` (la hoja del micrófono) no enseña proveedores ni modelos, y su fallo lo cuenta él
+          // (`alAcabar`): aquí ni tarjeta ni aviso flotante, que lo taparía.
+          const callado = !!(o && o.sinPregunta);
+          if (window.SBVOZ && elegir && !callado) {
             reloj.textContent = "Esperando tu elección…";
             btn.replaceChildren(iconoVoz("mic")); // sin el círculo de espera: la onda de la tarjeta ya cuenta la espera
             const dur = Math.max(1, Math.round(((x.pararEn || Date.now()) - x.t0) / 1000));
@@ -4535,9 +4829,9 @@
           }
           // Un fallo que no se arregla reintentando: lo dictado queda guardado en el móvil y se ofrece al volver a abrir.
           x.fallo = true;
-          x.motivo = e.status === 524 ? "el PC tardó demasiado en contestar" : porque || e.message;
+          x.motivo = e.status === 524 ? "el PC tardó demasiado en contestar" : callado ? (e.status === 428 ? "falta activar la voz" : "la voz ha fallado") : porque || e.message;
           if (e.status === 524) avisoBreve("El PC tardó demasiado en transcribir: dicta en trozos más cortos.");
-          else if (e.status !== 401) avisoBreve(porque || "No se pudo transcribir.");
+          else if (e.status !== 401 && !callado) avisoBreve(porque || "No se pudo transcribir.");
           await sinIme();
           if (!x.descartar) volcar(x, x.prov, "");
           return;
@@ -4567,9 +4861,14 @@
         paso();
       } catch (_) { /* sin AudioContext: graba igual, sin aro */ }
     }
+    // `o.soloVisible`: este cuadro no abre el micro con la app oculta, llegue por donde llegue la petición.
+    const oculta = () => !!(o && o.soloVisible) && document.visibilityState === "hidden";
     async function empezar() {
-      if (estado !== "reposo") return;
+      if (estado !== "reposo" || oculta()) return;
       ponerEstado("pidiendo"); // antes del await: un doble toque no abre dos micros
+      if (cortarElOtro && cortarElOtro !== cortar) cortarElOtro(); // lo dictado allí se queda escrito
+      cortarElOtro = cortar;
+      const yo = ++pedido;
       despertarNotas(); // con el toque: después, el navegador ya no deja abrir el sonido
       const cursor = tocado ? [ta.selectionStart, ta.selectionEnd] : [ta.value.length, ta.value.length];
       let flujo;
@@ -4579,25 +4878,32 @@
         flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       } catch (e) {
         if (pre) pre.ctx.close().catch(() => null);
+        if (yo !== pedido) return; // anulado mientras se pedía: sin aviso
         ponerEstado("reposo");
         dormirLasNotas();
         avisoBreve(e && e.name === "NotAllowedError" ? "Sin permiso para el micro: actívalo en los ajustes del navegador para esta web." : "No encuentro ningún micro.");
         return;
       }
+      const noGrabar = () => { ponerEstado("reposo"); dormirLasNotas(); };
+      if (yo !== pedido || oculta()) { soltarPedido(flujo, pre); if (yo === pedido) noGrabar(); return; }
+      abriendo = flujo;
       const tipo = tipoAudio();
       let rec;
       try { rec = new MediaRecorder(flujo, tipo ? { mimeType: tipo } : undefined); }
       catch (_) { for (const t of flujo.getTracks()) t.stop(); if (pre) pre.ctx.close().catch(() => null); ponerEstado("reposo"); dormirLasNotas(); avisoBreve("Este navegador no deja grabar audio."); return; }
       const id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9-]/g, "");
-      let listo;
+      let listo, acabado;
       const x = { rec, flujo, id, trozos: [], t0: Date.now(), tic: 0, anim: 0, ctx: pre ? pre.ctx : null, descartar: false, acabada: false, cerrada: false,
         niveles: [], ultimoNivel: 0, original: ta.value, r: { ini: cursor[0], fin: cursor[1] }, ini0: cursor[0], tocado: false, prov: "", fijas: [], repasos: [], letras: 0, editado: false, componiendo: false,
         listo: new Promise((res) => { listo = res; }), soltar: () => listo(),
+        fin: new Promise((res) => { acabado = res; }), acabado: () => acabado(),
         vivo: { enVuelo: null, roto: false, fallos: 0, hastaOtra: 0, resync: 0, ultimo: 0, enviados: 0, parte: 0, desde: 0, cubierto: 0, gen: 0, idioma: null, hipotesis: [], ultima: null, finalHecha: false, finVisto: -1, metrica: null, ws: null, estEnviado: "", pcm: false, refinar: [], oidoHasta: 0, finVoz: 0 },
         tRec: performance.now(), marcas: [] };
       // El PC carga Whisper mientras hablas. Sin proveedor elegido (428) o con uno de nube no hay texto en vivo:
       // se graba y, al parar, se pregunta o se transcribe de una vez.
       await iniciarPcm(x, pre);
+      if (yo !== pedido || oculta()) { soltarMicro(x); if (pre) pre.ctx.close().catch(() => null); if (yo === pedido) { abriendo = null; noGrabar(); } return; }
+      abriendo = null;
       abrirContinua(x);
       const deSesion = typeof sesion === "function" ? sesion() : sesion;
       const deCual = deSesion ? `?sesion=${encodeURIComponent(deSesion)}` : "";
@@ -4631,6 +4937,15 @@
       medirNivel(x);
       ponerPantalla(x);
     }
+    // Suelta el micro ya, en cualquier estado: pidiéndolo (no llega a grabar) o grabando (se para y queda el texto).
+    function cortar() {
+      if (estado !== "pidiendo") { parar(false); return; }
+      pedido++;
+      soltarPedido(abriendo);
+      abriendo = null;
+      ponerEstado("reposo");
+      dormirLasNotas();
+    }
     function parar(cancelado) {
       const x = g;
       if (estado !== "grabando" || !x) return;
@@ -4646,6 +4961,7 @@
     async function esperarFase(x, fase) {
       const t0 = Date.now();
       for (;;) {
+        if (x.soltado) return true;
         const fin = await Promise.race([fase.then(() => true, () => true), dormir(500).then(() => false)]);
         if (fin) return false;
         if (x.fallando && (bajando(x) || Date.now() - t0 >= VENTANA_UI_MS)) return true;
@@ -4654,6 +4970,7 @@
     // El dictado sigue esperando al PC fuera de la pantalla: el micro vuelve a estar libre y su texto se escribirá
     // en el cuadro cuando llegue. Mientras, la tira de abajo lo cuenta.
     function dejarEnFondo(x) {
+      if (x.enFondo) return;
       x.enFondo = true;
       enFondo.add(x);
       if (suelto) S.dictando = Math.max(0, S.dictando - 1);
@@ -4661,10 +4978,11 @@
         dur: Math.max(1, Math.round(((x.pararEn || Date.now()) - x.t0) / 1000)),
         espera: () => (bajando(x) ? `se escribirá solo al acabar de descargar la voz (${x.bajando} %)` : "se transcribirá al volver la conexión"),
         descartar: () => { x.descartar = true; olvidarAudio(x); fondoVoz.delete(x.id); pintarPend(); },
+        oculto: () => x.soltado && !x.fallando, // se cerró su cuadro y el PC contesta: no hay nada que contar
       });
       if (g === x) g = null;
       ponerEstado("reposo");
-      if (!bajando(x)) avisoBreve("Guardado, se enviará al volver la conexión", true); // lo de la descarga ya lo dice la tira
+      if (!bajando(x) && !x.soltado) avisoBreve("Guardado, se enviará al volver la conexión", true); // lo de la descarga ya lo dice la tira
       pintarPend();
       x.soltar(); // el «enviar mientras dictas» no se queda esperando
       if (suelto) soltarPendientes(); // la vista que se pidió mientras terminaba
@@ -4677,7 +4995,7 @@
           if (x.editado) volcar(x, "", "");
           else if (ta.value !== x.original) { ta.value = x.original; ta.dispatchEvent(new Event("input", { bubbles: true })); }
         }
-      } else if (!x.letras && !x.prov && !x.editado) { if (!x.fallo) avisoBreve("No he oído nada. Prueba otra vez, más cerca del micro."); } // un fallo ya dijo el suyo
+      } else if (!x.letras && !x.prov && !x.editado) { if (!x.fallo && !x.soltado) avisoBreve("No he oído nada. Prueba otra vez, más cerca del micro."); } // un fallo ya dijo el suyo
       else if (!tarde && !tactil() && ta.isConnected && document.activeElement !== ta && !(document.activeElement instanceof HTMLIFrameElement)) { // si ya está en un plugin, no se le quita el foco
         ta.focus(); ta.setSelectionRange(x.r.fin, x.r.fin); } // en el móvil, sin teclado encima
       x.cerrada = true;
@@ -4687,6 +5005,8 @@
       if (!tarde) ponerEstado("reposo");
       if (!(x.enFondo && suelto)) S.dictando = Math.max(0, S.dictando - 1); // el suelto ya se descontó
       soltarPendientes();
+      if (o && o.alAcabar) o.alAcabar({ fallo: !!x.fallo, descartado: !!x.descartar });
+      x.acabado();
       x.soltar();
       // Aunque el texto quede igual, se avisa de que acabó. `detail`: lo dictado (vacío si se descartó o quedó guardado).
       ta.dispatchEvent(new CustomEvent("sb-dictado-fin", { detail: x.descartar || x.fallo ? "" : ta.value.slice(x.ini0, x.r.fin).trim() }));
@@ -4701,8 +5021,7 @@
       sonarNotas("acaba"); // sea cual sea el motivo: el botón, el silencio o el navegador
       soltarMicro(x);
       if (!x.descartar && x.trozos.length) {
-        ponerEstado("transcribiendo");
-        reloj.textContent = "Terminando…";
+        if (!x.enFondo) { ponerEstado("transcribiendo"); reloj.textContent = "Terminando…"; }
         guardarAudio(x, "pendiente");
         const fase = (async () => {
           while (x.vivo.enVuelo) await x.vivo.enVuelo;
@@ -4715,7 +5034,7 @@
         })();
         if (await esperarFase(x, fase)) { dejarEnFondo(x); fase.then(() => rematar(x, true), () => rematar(x, true)); return; }
       } else olvidarAudio(x); // descartado, o sin nada grabado
-      rematar(x, false);
+      rematar(x, !!x.enFondo);
     }
 
     btn.addEventListener("click", (ev) => { ev.preventDefault(); if (estado === "grabando") parar(false); else empezar(); });
@@ -4723,9 +5042,14 @@
     // Esc para y se queda con el texto, como el botón: con el foco en el cuadro, un Esc por reflejo
     // no debe borrar minutos de dictado. Descartar es solo el ×.
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && estado === "grabando") { ev.preventDefault(); parar(false); } });
+    // Su cuadro se ha cerrado: el dictado deja ya de ocupar la app (se puede navegar y repintar). Lo que falte
+    // por transcribir sigue por detrás y se escribe en el cuadro cuando llegue.
+    function soltar() { const x = g; if (!x) return; x.soltado = true; dejarEnFondo(x); }
     return {
-      caja, empezar,
+      caja, empezar, cortar, soltar,
       activo: () => !!g,
+      // Cuando todo lo dictado esté escrito (o haya fallado). `todo`: también lo que espera a que vuelva el PC.
+      terminado: (todo) => Promise.all(vivas().filter((x) => todo || !x.fallando).map((x) => x.fin)),
       vivo: () => estado !== "reposo" || vivas().length > 0, // también el que ya paró y espera al PC: aún va a escribir en este cuadro
       // Enviar mientras se dicta: para, fija lo que falte y deja el texto listo.
       // Resuelve con false si el texto aún no está en el cuadro (se está esperando al PC): quien envía no debe mandar a medias.
@@ -4837,7 +5161,7 @@
       this.reiniciar();
       for (const p of m.steps || []) {
         if (p.type === "text") this.texto(p.text, true);
-        else if (p.type === "tool") { this.herramienta(p, true); if (p.output !== undefined) this.resultado({ id: p.id, output: p.output, isError: p.isError, agent: p.agent, visual: p.visual, visuales: p.visuales, pregunta: p.pregunta, proyecto: p.proyecto }); }
+        else if (p.type === "tool") { this.herramienta(p, true); if (p.output !== undefined) this.resultado({ id: p.id, output: p.output, isError: p.isError, agent: p.agent, visual: p.visual, visuales: p.visuales, pregunta: p.pregunta, proyecto: p.proyecto, carta: p.carta }); }
         else if (p.type === "fondo") this.fondo(p);
       }
       this.fin(m);
@@ -4912,6 +5236,16 @@
       if (crea && ev.summary && !guardado) this.trabajando(`Creando «${ev.summary}»…`); // clonar un repo tarda
       abajo(false);
     }
+    // `mcp__bandeja__ensenar`: la carta del Feed (o la tarea) que se pidió ver, debajo de su fila.
+    carta(c, t) {
+      if (t.conCarta) return;
+      t.conCarta = true;
+      const abrir = () => (c.key ? abrirDeAviso(null, null, c.key) : window.SBT && SBT.openTaskSheet(c.tarea));
+      const opciones = { ...opcionesVisual(true), compacta: false };
+      this.pasos.append(window.SBP.cartaEnsenada(c, abrir),
+        ...(window.SBV && c.visuales.length ? [h("div", { class: `vis-grupo${c.visuales.length > 1 ? " varias" : ""}` }, ...c.visuales.map((v) => window.SBV.tarjeta(v, opciones).el))] : []));
+      abajo(false);
+    }
     // `crear_proyecto` y `quitar_proyecto`: su fila deja el sitio al proyecto creado o a la pregunta que lo confirma.
     proyecto(ev, t) {
       t.fila.remove();
@@ -4932,7 +5266,7 @@
       // Las tareas que esperan la respuesta las calcula el servidor para la Bandeja; el hilo
       // las reutiliza mientras la pregunta sigue pendiente (una ya contestada no las necesita).
       const viva = S.bandeja ? delChat(S.bandeja).find((p) => p.id === ev.id) : null;
-      const scope = (sesion(sid) || {}).scope || "";
+      const scope = ((sesion(sid) || {}).data || {}).scope || "";
       const c = window.SBP.tarjeta({
         post: { scope, nombre: nombreScope(scope), hace: this.m.createdAt ? hace(this.m.createdAt) : "" }, // en el hilo, el mismo post que en el Feed
         id: ev.id, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando, objetivos: viva && viva.objetivos,
@@ -5053,6 +5387,7 @@
     resultado(ev) {
       const t = this.herramientas.get(ev.id);
       if (!t) return;
+      if (ev.carta && window.SBP) this.carta(ev.carta, t);
       if (t.deProyecto && !this.acabado) this.trabajando();
       if (t.deProyecto && (ev.proyecto || ev.pregunta) && window.SBP) { this.proyecto({ ...ev, name: t.deProyecto }, t); return; }
       if (t.visual) {
@@ -5578,7 +5913,7 @@
     abrirPrimero: (id, hecho) => { pasoAbierto = id; abiertoHecho = !!hecho; }, seguirPrimeros, repintarPrimeros: () => { if (S.listo) pintarListaSesiones(); },
     // `fn(id, quitar, origen)` -> nodo | null: en la cabecera de un chat abierto en un espacio, de qué plugin lleva instrucciones.
     etiquetaEspacio(fn) { EXT.etiquetaEspacio = typeof fn === "function" ? fn : null; },
-    borrador: proponerBorrador, // (texto): abre un chat nuevo con ese borrador, sin enviarlo
+    borrador: proponerBorrador, // (texto, proyecto?): abre un chat nuevo con ese borrador, sin enviarlo
     borradorPlugin, // (texto): como `borrador`, para crear un plugin: sin proyectos, añade antes el de los plugins
     esperar(promesa) { if (promesa && typeof promesa.then === "function") EXT.esperas.push(promesa); }, // la Bandeja no se marca lista hasta que se resuelva (con tope de 8 s)
     recargarTareas: () => (window.SBT && window.SBT.recargar ? window.SBT.recargar() : Promise.resolve()), // tras cambiar una tarea por su cuenta
@@ -5643,15 +5978,16 @@
     // busca en `session.data[campo]` para reabrir la que ya existe).
     hablarDe: (o) => hablarDeExt(o),
     // Lo de la web que las vistas de extensión necesitan.
-    // `apiSeguro(ruta, {metodo?, cuerpo, etiqueta?, texto?, seguir?})`: como `api` pero por la cola de reintento del móvil (lleva X-Cid;
+    // `apiSeguro(ruta, {metodo?, cuerpo, etiqueta?, texto?, seguir?, alGuardar?(cid)})`: como `api` pero por la cola de reintento del móvil (lleva X-Cid;
     // el PC no la repite si ya la aplicó). Devuelve la respuesta, o null si quedó guardada esperando la conexión: quien llama ya la da por hecha.
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), h, poner, hace, colorCss, aviso, punto, avisoBreve,
     // `enCola()` → los `cid` guardados que aún esperan al PC; `esperarEnvios(ids)` → Promise<{ok, resp}> cuando lo confirma o lo rechaza.
     // Sirven para no dar por hecha (ni devolver al montón) una carta cuya respuesta sigue en la cola.
-    enCola, esperarEnvios,
-    nombreScope, colorScope,
+    enCola, esperarEnvios, sinSalir,
+    nombreScope, colorScope, logoScope,
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,
+    ponerNumero: () => ponerTitulo(), // cambió lo que enseña el Feed: el «(2)» del título y el del icono
     abrirSesion, hablarDeTarea, escribiendo, pendientes, enfocarTarjeta,
     // (id): lleva a una conversación recién creada, con la lista ya al día.
     abrirConversacion: async (id) => { await cargarSesiones().catch(() => null); abrirSesion(id); },
@@ -5675,14 +6011,25 @@
   }
 
   window.SBN = {
-    campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
+    preguntaFicha, campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
+    // Los proyectos que solo están en el tablero y «Ponerle carpeta» fuera del chat (En directo y Ajustes).
+    sinCarpeta: () => (S.puedeAnadir ? S.scopes.filter((s) => s.sinCarpeta) : []),
+    async ponerCarpeta(id, alAcabar) {
+      if (!sinCarpeta(id)) await cargarScopes().catch(() => null); // acaba de llegar al tablero
+      const para = sinCarpeta(id);
+      if (para) dialogoProyecto({ para, alConversar: () => { avisoBreve(/*tr*/`«${para.name}» ya tiene carpeta.`); if (alAcabar) alAcabar(); } });
+      else if (alAcabar) alAcabar(); // ya se la pusieron en otro sitio
+    },
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
-    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
+    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), apartados, pintarPend, enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
     valorador: (opts) => (EXT.valorador ? EXT.valorador(opts) : null), // Lo da la extensión (`BandejaExt.valorador`)
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
+    hayEnMarcha, // () -> bool: una tarea o una conversación en marcha
+    irAAjustes, // ("modelos" | "permisos", opciones de setView)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
+    asignadoDe: (id) => (S.scopes.find((s) => s.id === id) || {}).asignado || 0, // tablero.js: el orden de los proyectos
     esProyecto: (id) => S.scopes.some((s) => s.id === id),
     // Se quitó o se recuperó uno en Ajustes: la barra, el filtro y las listas se ponen al día sin recargar.
     proyectosCambiados: () => cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null),

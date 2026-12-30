@@ -13,7 +13,7 @@ uvx --from git+https://github.com/sergimassabates1/scrollbuilder scrollbuilder t
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh -s -- --try
 ```
 
-- It uses your Claude Code session (you need `claude` installed and signed in) and spends your subscription.
+- It uses your Claude Code session (you need `claude` installed and signed in) and spends your plan or your API credit.
 - Its config and data go to a temporary folder. **Ctrl+C** (or closing the terminal) stops whatever its
   conversations left running and deletes it. It does not install a service or touch
   `~/.config/bandeja` or an installation you already have, and its conversations are not allowed to read
@@ -75,9 +75,10 @@ missing: Claude Code, which asks you to sign in from your browser, uv and Scroll
   use. On an Apple chip Mac it installed, but the test did not finish. [Tell us what breaks](https://github.com/sergimassabates1/scrollbuilder/issues).
 
 ## Installing it
-Requirements: Linux, macOS or Windows with WSL2; [uv](https://docs.astral.sh/uv/) (it downloads Python 3.13 or
-newer if you do not have it), git and [Claude Code](https://code.claude.com/docs/en/overview) signed in
-(`claude auth login`).
+Requirements: Linux, macOS or Windows with WSL2, curl and your own Claude account (a paid plan or API).
+[uv](https://docs.astral.sh/uv/) (it downloads Python 3.13 or newer if you do not have it), git and
+[Claude Code](https://code.claude.com/docs/en/overview) are needed too: if they are missing, the installer
+offers to install them (with a terminal).
 
 **With one command** (checks everything, installs and configures):
 
@@ -85,11 +86,16 @@ newer if you do not have it), git and [Claude Code](https://code.claude.com/docs
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
 ```
 
-What `install.sh` does, in order: checks the system (Linux, macOS or WSL2) and git; if uv is missing,
+What `install.sh` does, in order: checks the system (Linux, macOS or WSL2) and git; if git is missing, it
+explains it, asks and installs it (on Linux with `sudo`, which asks for your computer password; on macOS it
+opens Apple's window and waits); if uv is missing,
 it asks and uses Astral's official installer (without a terminal, it stops and gives the command); installs with
 `uv tool install` the latest published `vX.Y.Z` tag, or `main` if there is none; and runs
-`scrollbuilder init`. It does not use sudo and does not install Claude Code. Without a terminal (or without Claude signed in) it installs
-the program and says what is left. Running it again updates: it keeps the extras (`voz`, `reunion`), does not touch
+`scrollbuilder init`. If Claude Code is missing,
+it asks and runs Anthropic's official installer (`claude.ai/install.sh`, unmodified); then it asks you
+to sign in yourself on Anthropic's page and carries on by itself (with your own account: paid plan or API). Scroll
+Builder never sees or stores your credentials. `sudo` is only used for git. Without a terminal (or with
+`--no-interactive`) it asks nothing and installs none of that: it installs the program and says what is left. Running it again updates: it keeps the extras (`voz`, `reunion`), does not touch
 config, user or service, and only restarts. If you installed with `--with`, `--editable` or from
 a folder, it runs `uv tool upgrade` and, if you are still on an old tag, says so and gives the command. If it cannot
 read the tags, it warns that it is installing `main`.
@@ -198,6 +204,31 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
 it. Without autostart, restart `scrollbuilder serve` by hand.
 
 If you work from a clone, follow [ACTUALIZAR.md](../ACTUALIZAR.md).
+
+### Updating on its own (Linux and WSL)
+
+With the systemd automatic start, Scroll Builder can update itself. It asks once (a card in the chat, and
+**Settings › Updates**); GitHub and PyPI see your computer's IP address. Nothing happens without a yes.
+
+- Each new version is installed next to the current one, with the exact dependencies of `uv.lock`, and
+  started against a copy of your data with no scheduler, no runs and no notifications (no subscription use). The trial checks
+  that the new and the current version both start with that data; it does not read your tasks and conversations one
+  by one.
+- Then it switches and restarts. If the new one does not answer with its version, or tasks or chats are
+  missing, it goes back on its own, says so and does not try that version again. Your data is never restored.
+- It waits while a terminal, a call or dictation is open. Conversations in progress keep running.
+- Only releases signed with a key listed in `src/bandeja/firmantes` are installed. Until there is one, the
+  card does not appear.
+- Developers of the app can follow `main` instead, chosen on their computer only:
+  `scrollbuilder actualizar canal main`, then `scrollbuilder actualizar activar`. A commit is installed only
+  if GitHub's CI passed on it or, when GitHub did not run it, `ci-local.sh --publicar` passed on that same code
+  (the “Fusionado con CI local” note the repository owner leaves on that merge's PR counts too).
+  If you have `gh` signed in, the checks are read with your account (GitHub sees it); without it, with no
+  account, and GitHub only allows 60 requests an hour.
+- **Turning it off** stops looking for versions and stays on the one that is running; it does not go back.
+- It is not a sandbox: whoever runs as your user can change these files.
+
+On a Mac, without systemd, or with your own packages in the install, update by running the installer.
 
 ## Uninstall
 

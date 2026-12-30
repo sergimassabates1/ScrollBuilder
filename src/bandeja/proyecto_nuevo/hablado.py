@@ -4,7 +4,8 @@ El borrador es un solo documento (una instancia, una persona), así que sobreviv
 reiniciar. Lo contado se guarda **antes** de preguntar al modelo y no se pierde si falla. Claude lo
 lee por el mismo camino que la bienvenida (`Runner.resumir`, **sin herramientas**): lo dictado es
 dato, no órdenes. Su respuesta se valida y solo rellena el borrador: ni carpeta, ni proyecto, ni
-objetivos existen hasta que la persona pulsa «Crear proyecto» (`crear`).
+objetivos existen hasta que la persona pulsa «Crear proyecto» (`crear`). La marca («Crear logo y
+marca») está en `marca.py`.
 """
 
 from __future__ import annotations
@@ -17,17 +18,22 @@ import logging
 import re
 import secrets
 import threading
+import time
 import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from pydantic import BaseModel, Field, field_validator
 
 from bandeja import analisis, bienvenida, errores, i18n, objetivos, proyecto_nuevo, proyectos, uso
 from bandeja.config import Config
 from bandeja.extensiones import GASTOS_SUELTOS, ErrorHttp
+from bandeja.proyecto_nuevo import web_marca
+from bandeja.proyecto_nuevo.iguales import clave
+from bandeja.proyecto_nuevo.marca import Marca, a_deber, huella, sin_salir, texto_identidad
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.proyecto_nuevo.hablado")
@@ -158,6 +164,8 @@ def _nuevo() -> dict[str, Any]:
         "carpeta": None,
         "madre": None,
         "gastos": [],
+        "marca": None,
+        "propuestos": [],
     }
 
 
@@ -180,11 +188,16 @@ def _sumar(ahora: list[str], enviados: list[str], lectura: Lectura) -> list[str]
     """Los objetivos de la ficha con lo nuevo. Ninguno se pierde porque el modelo no lo repita:
     solo sale el que la persona dice que ya no quiere (`quitar`), y el que quitó tocando no
     vuelve."""
-    vistos = {t.casefold() for t in enviados}
-    fuera = {t.casefold() for t in _titulos(lectura.quitar)} & vistos
+    fuera = {t.casefold() for t in _titulos(lectura.quitar)} & {t.casefold() for t in enviados}
     quedan = [t for t in ahora if t.casefold() not in fuera]
-    vistos |= {t.casefold() for t in ahora}
-    nuevos = [t for t in lectura.objetivos if t.strip().casefold() not in vistos]
+    vistos = {clave(t) for t in [*enviados, *ahora]}
+    # El que se cambia por otro igual salvo en la forma de escribirlo entra con la nueva.
+    cambiados = {clave(t) for t in fuera}
+    nuevos = [
+        t
+        for t in lectura.objetivos
+        if t.strip().casefold() not in fuera and (clave(t) not in vistos or clave(t) in cambiados)
+    ]
     return _titulos([*quedan, *nuevos])
 
 
@@ -206,7 +219,7 @@ def _preguntar_siguiente(d: dict[str, Any], contestada: bool) -> None:
             return
 
 
-class Borrador:
+class Borrador(Marca):
     def __init__(
         self, store: Store, cfg: Config, runner: Any, config_ruta: Path | None = None
     ) -> None:
@@ -218,6 +231,7 @@ class Borrador:
         self._tarea: asyncio.Task[None] | None = None
         self._de = ""  # el borrador que está leyendo
         self._candado = threading.Lock()  # dos «Crear proyecto» a la vez
+        self._iniciar_marca()
 
     # --- el documento ---------------------------------------------------------------------------
 
@@ -253,6 +267,7 @@ class Borrador:
             return None
         if d["estado"] == "pensando" and (self._tarea is None or self._tarea.done()):
             d = self._mutar(lambda x: x.update(estado="fallo", motivo="interrumpido"), de=d["id"])
+        d = self._cortadas(d) if d else None
         return self._publico(d) if d else None
 
     def _publico(self, d: dict[str, Any]) -> dict[str, Any]:
@@ -289,6 +304,8 @@ class Borrador:
             "carpetaCorta": _corta(d["carpeta"]),
             "madreCorta": _corta(d["madre"]) or "~",
             "falta": falta,
+            "marca": self._marca_publica(d),
+            "propuestos": d.get("propuestos", []),
         }
 
     # --- contar y entender ----------------------------------------------------------------------
@@ -480,8 +497,12 @@ class Borrador:
         gid = str(uuid.uuid4())
         ahora = datetime.now(UTC).isoformat()
         gasto = {"scope": "", "createdAt": ahora, "tokens": tokens, "tipo": "proyecto_nuevo"}
-        self.store.set(GASTOS_SUELTOS, gid, gasto, None)
-        self._mutar(lambda d: d["gastos"].append(gid), de=bid)
+        with self._guardando:
+            apuntado = self._mutar(lambda d: d["gastos"].append(gid), de=bid)
+            # Ya no hay borrador: si se creó su proyecto, es consumo suyo.
+            if apuntado is None and (hecho := self._hecho_de(bid)):
+                gasto["scope"] = hecho["data"]["respuesta"]["id"]
+            self.store.set(GASTOS_SUELTOS, gid, gasto, None)
 
     # --- tocar y descartar ----------------------------------------------------------------------
 
@@ -492,6 +513,7 @@ class Borrador:
         self._libre()
         ficha: dict[str, Any] = {}
         otros: dict[str, Any] = {}
+        propuesto: tuple[str, bool | None] | None = None
         for campo, valor in cambios.items():
             if campo in ("nombre", "idea") and isinstance(valor, str):
                 if campo == "nombre":
@@ -516,6 +538,16 @@ class Borrador:
             ):
                 resto = (self._doc() or {}).get("colores", [])[len(valor) :]
                 otros["colores"] = [c.lower() for c in valor] + resto
+                otros["coloresMios"] = True
+            elif (
+                campo == "propuesto"
+                and isinstance(valor, dict)
+                and isinstance(valor.get("id"), str)
+                # `true` o `false`; `null`, descartarlo. Un 1 o un 0 no valen.
+                and "aceptado" in valor
+                and (valor["aceptado"] is None or isinstance(valor["aceptado"], bool))
+            ):
+                propuesto = (valor["id"], valor["aceptado"])
             elif campo == "carpeta" and isinstance(valor, str):
                 otros["carpeta"] = str(proyectos.validar_ruta(self.cfg, valor, self.config_ruta))
             elif campo == "madre" and isinstance(valor, str):
@@ -528,6 +560,8 @@ class Borrador:
             d["tocado"] = sorted({*d.get("tocado", []), *ficha, *otros})
             d["ficha"].update(ficha)
             d.update(otros)
+            if propuesto:
+                self._tocar_propuesto(d, *propuesto)
             _preguntar_siguiente(d, contestada=False)
 
         d = self._mutar(poner)
@@ -535,6 +569,12 @@ class Borrador:
         return self._publico(d)
 
     def descartar(self) -> None:
+        with self._guardando:
+            if d := self._doc():
+                self._borrar_logos(d["id"])
+            self._cerrar()
+
+    def _cerrar(self) -> None:
         for _ in range(5):
             doc = self.store.get(COLECCION, DOC)
             if doc is None:
@@ -558,10 +598,11 @@ class Borrador:
         Con algo contado sin leer no se crea, salvo que la persona diga «Crear sin esto».
         `borrador`: el que se ve en pantalla; si ya se creó, se devuelve su proyecto (la
         respuesta de la primera vez pudo perderse)."""
-        with self._candado:
+        with self._candado, self._guardando:
             d = self._doc()
             if borrador is not None and (d is None or d["id"] != borrador):
                 if ya := self._hecho_de(borrador):
+                    self._sigue_ahi(ya)
                     return {**ya["data"]["respuesta"], "creado": False}
                 d = None  # el de la pantalla ya no está: no se crea otro por él
             if d is None:
@@ -593,9 +634,18 @@ class Borrador:
             hecho = proyecto_nuevo.crear(self.store, self.cfg, self.config_ruta, cuerpo)
             sid = hecho["id"]
             # Con el proyecto ya creado, un fallo en lo de después no lo deshace ni se calla.
-            faltan, sin_guardar = self._despues(
-                sid, ["objetivos", "colores"], f["objetivos"], publico["colores"]
-            )
+            aceptados = [p["texto"] for p in d.get("propuestos", []) if p["aceptado"]]
+            datos = {
+                "objetivos": _titulos([*f["objetivos"], *aceptados]),
+                "colores": publico["colores"],
+                "marca": self._marca_para_crear(d),
+            }
+            partes = ["objetivos", "colores", *(["marca"] if datos["marca"] else [])]
+            if datos["marca"] and datos["marca"]["web"]:
+                partes.append("web")
+            faltan, sin_guardar = self._despues(sid, hecho["name"], partes, datos)
+            if datos["marca"]:  # que `pendientes` la retome aunque no se pulse «Reintentar»
+                datos["marca"]["webSinGuardar"] = "web" in faltan
             try:
                 self._gastos_de(sid, d["gastos"])
             except Exception:  # solo cambia a qué proyecto se apunta: no hay nada que rehacer
@@ -608,41 +658,94 @@ class Borrador:
                 "sinGuardar": sin_guardar,
             }
             # Antes de cerrar el borrador: para repetir «Crear» y para reintentar lo que faltó.
-            self._apuntar_hecho(d["id"], respuesta, f["objetivos"], publico["colores"])
-            # SB-623 y SB-627: «Crear logo y marca» entra antes de este paso, con el borrador
-            # entero, y lo que dibuje se guarda aquí en el proyecto recién creado.
-            self.descartar()
+            self._apuntar_hecho(d["id"], {**datos, "respuesta": respuesta})
+            self._soltar_ficheros(d["id"], {**datos, "respuesta": respuesta})
+            self._cerrar()
         return respuesta
 
     def completar(self, borrador: object) -> dict[str, Any]:
         """Vuelve a intentar lo que faltó al crear."""
-        with self._candado:
+        with self._candado, self._guardando:
             doc = self._hecho_de(borrador)
             if doc is None:
                 raise ErrorHttp(409, {"error": "nada", "detalle": i18n.t("No hay nada pendiente.")})
+            self._sigue_ahi(doc)
             datos = doc["data"]
+            # Lo que llegó tarde se guarda por su camino, que respeta lo que la persona ha puesto.
+            if (datos.get("marca") or {}).get("sinGuardar"):
+                self._guardar_tarde(str(borrador))
+                doc = self._hecho_de(borrador)
+                assert doc
+                datos = doc["data"]
             respuesta = dict(datos["respuesta"])
+            partes = respuesta["faltan"]
+            # Lo que se guardó sin los colores o sin el logo se rehace con ellos.
+            if {"colores", "marca"} & set(partes) and (datos.get("marca") or {}).get("web"):
+                partes = [*(p for p in partes if p != "web"), "web"]
             respuesta["faltan"], respuesta["sinGuardar"] = self._despues(
-                respuesta["id"], respuesta["faltan"], datos["objetivos"], datos["colores"]
+                respuesta["id"], respuesta["name"], partes, datos
             )
-            self._apuntar_hecho(borrador, respuesta, datos["objetivos"], datos["colores"])
+            if datos.get("marca"):
+                ya = {"webSinGuardar": "web" in respuesta["faltan"]}
+                if "marca" not in respuesta["faltan"]:
+                    ya["sinGuardar"] = False
+                datos = {**datos, "marca": {**datos["marca"], **ya}}
+            self._apuntar_hecho(str(borrador), {**datos, "respuesta": respuesta})
+            self._soltar_ficheros(str(borrador), {**datos, "respuesta": respuesta})
         return {**respuesta, "creado": False}
 
+    def tarjeta(self, sid: str) -> dict[str, Any] | None:
+        """Lo que se enseña al empezar en un proyecto creado aquí: su logo, su página, su primer
+        objetivo y si aún se espera algo de la marca. None si no se creó hablando."""
+        hechos = (d["data"] for d in self.store.list(COLECCION) if d["id"].startswith("creado-"))
+        hecho = next((x for x in hechos if x["respuesta"]["id"] == sid), None)
+        nombre = proyecto_nuevo.nombre_de(self.store, self.cfg, sid)
+        doc, sc = self.store.get("scopes", sid), self.cfg.scopes.get(sid)
+        if hecho is None or nombre is None or doc is None or sc is None:
+            return None
+        identidad = doc["data"].get("identidad")
+        guardada = identidad.get("web") if isinstance(identidad, dict) else None
+        ruta = guardada.get("ruta") if isinstance(guardada, dict) else None
+        crudo = web_marca.leer(sc.repo, ruta) if ruta else None
+        metas = [d["data"] for d in self.store.list(objetivos.COLECCION)]
+        suyas = [g for g in metas if g.get("scope") == sid and g.get("status") == "activo"]
+        primera = min(suyas, key=lambda g: g.get("order") or 0, default=None)
+        web = f"/api/proyecto-nuevo/web/{quote(sid)}?v={huella(crudo)}" if crudo else None
+        return {
+            "name": nombre,
+            "logo": bienvenida.url_logo_aceptado(self.store, self.cfg, sid),
+            "web": web,
+            "objetivo": primera["title"] if primera else None,
+            "esperando": a_deber(hecho.get("marca")) and not sin_salir(self.store, sid),
+        }
+
+    def _sigue_ahi(self, hecho: Doc) -> None:
+        """Lo creado que ya se ha quitado ni se da por bueno ni se toca."""
+        if proyecto_nuevo.nombre_de(self.store, self.cfg, hecho["data"]["respuesta"]["id"]) is None:
+            detalle = i18n.t("Ese proyecto ya se ha quitado. Puedes recuperarlo en Ajustes.")
+            raise ErrorHttp(409, {"error": "quitado", "detalle": detalle})
+
     def _despues(
-        self, sid: str, partes: list[str], titulos: list[str], colores: list[str]
+        self, sid: str, nombre: str, partes: list[str], datos: Mapping[str, Any]
     ) -> tuple[list[str], list[str]]:
-        """Los objetivos y los colores del proyecto recién creado. Devuelve qué faltó y qué
-        objetivos siguen sin guardar. Se puede repetir: no duplica."""
+        """Los objetivos, los colores, la marca y la página del proyecto recién creado. Devuelve qué
+        faltó y qué objetivos siguen sin guardar. Se puede repetir: no duplica."""
+        titulos, colores, marca = datos["objetivos"], datos["colores"], datos.get("marca")
         pasos = {
             "objetivos": functools.partial(self._objetivos, sid, titulos),
-            "colores": functools.partial(self._identidad, sid, colores),
+            "colores": functools.partial(
+                self._identidad, sid, colores, (marca or {}).get("fuente")
+            ),
         }
+        if marca:
+            pasos["marca"] = functools.partial(self._publicar_marca, sid, nombre, colores, marca)
+            pasos["web"] = functools.partial(self._publicar_web, sid, datos)
         faltan: list[str] = []
         for que in partes:
             try:
                 pasos[que]()
             except Exception:
-                log.exception("el proyecto %s se creó, pero faltan sus %s", sid, que)
+                log.exception("el proyecto %s se creó, pero falta: %s", sid, que)
                 faltan.append(que)
         return faltan, [t for t in titulos if t not in self._titulos_de(sid)]
 
@@ -651,11 +754,9 @@ class Borrador:
             return None
         return self.store.get(COLECCION, f"creado-{borrador}")
 
-    def _apuntar_hecho(
-        self, borrador: object, respuesta: dict[str, Any], titulos: list[str], colores: list[str]
-    ) -> None:
+    def _apuntar_hecho(self, borrador: str, datos: dict[str, Any]) -> None:
         doc = self._hecho_de(borrador)
-        datos = {"respuesta": respuesta, "objetivos": titulos, "colores": colores}
+        datos.setdefault("at", time.time())  # cuándo se creó, para borrarlo cuando ya no sirva
         self.store.set(COLECCION, f"creado-{borrador}", datos, doc["version"] if doc else None)
 
     def _titulos_de(self, sid: str) -> set[str]:
@@ -668,7 +769,7 @@ class Borrador:
             if titulo not in ya:
                 objetivos.crear(self.store, sid, titulo, "mes")
 
-    def _identidad(self, sid: str, colores: list[str]) -> None:
+    def _identidad(self, sid: str, colores: list[str], fuente: str | None = None) -> None:
         if not colores:
             return
         for _ in range(5):
@@ -679,12 +780,7 @@ class Borrador:
             identidad = dict(actual) if isinstance(actual, dict) else {}
             identidad["colores"] = colores
             if not identidad.get("texto"):
-                texto = (
-                    i18n.t("Colores de la marca: principal {0}; además, {1} y {2}.")
-                    if len(colores) == 3
-                    else i18n.t("Color de la marca: {0}.")
-                )
-                identidad["texto"] = texto.format(*colores)
+                identidad["texto"] = texto_identidad(colores, fuente)
             with contextlib.suppress(VersionConflict):
                 self.store.update("scopes", sid, {"identidad": identidad}, doc["version"])
                 return
@@ -711,4 +807,8 @@ def _colores(d: Mapping[str, Any]) -> list[str]:
 
 def _titulos(valores: list[str]) -> list[str]:
     limpios = (_una_linea(v, objetivos.TITULO_MAX) for v in valores)
-    return list(dict.fromkeys(t for t in limpios if t))
+    unos: dict[str, str] = {}  # el mismo dicho de otra manera, una vez: gana el primero
+    for t in limpios:
+        if t:
+            unos.setdefault(clave(t), t)
+    return list(unos.values())

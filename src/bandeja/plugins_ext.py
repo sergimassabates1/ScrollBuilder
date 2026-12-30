@@ -686,7 +686,6 @@ def _avisos_push(cfg: Config, ahora: datetime) -> list[tuple[str, dict[str, Any]
             {
                 "title": a["nombre"],
                 "body": a["texto"],
-                "tag": f"sb-pl-{a['plugin']}",
                 "vista": f"p-{a['plugin']}",
             },
         )

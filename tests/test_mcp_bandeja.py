@@ -370,11 +370,13 @@ def test_tools_list_ofrece_mostrar() -> None:
     assert set(tool["inputSchema"]["properties"]) == {
         "ruta",
         "url",
+        "recorrido",
         "titulo",
         "origen",
         "nota",
         "pedir_nota",
         "para",
+        "opcion_de",
     }
     assert tool["inputSchema"]["required"] == ["titulo", "para"]
     for texto in ("captura", "HTML", "subagente", "ruta", "url"):
@@ -583,6 +585,24 @@ def test_preguntar_con_imagen_copia_y_devuelve_los_ids(almacen: Path) -> None:
     assert [(q, o) for q, o, _ in pares] == [("1", "1"), ("1", "2")]
     for _, _, vid in pares:
         assert (almacen / "vis" / f"{vid}.png").read_bytes() == PNG
+
+
+@pytest.mark.parametrize(("origen", "la_misma"), [("dibujo", True), ("captura", False)])
+def test_una_imagen_ya_ensenada_conserva_su_id_como_opcion(
+    almacen: Path, origen: str, la_misma: bool
+) -> None:
+    ruta = almacen / "trabajo" / "a.png"
+    ruta.write_bytes(PNG)
+    vis = visuales.desde_entorno()
+    antes = vis.guardar_fichero(vis.fichero(str(ruta)), "Logo", "", origen="dibujo")
+    opcion = {"label": "A", "image": str(ruta), "image_origen": origen}
+    r = mcp_bandeja.responder(
+        _llamada({"questions": [_pregunta(options=[opcion, {"label": "B"}])]})
+    )
+    assert r is not None and r["result"]["isError"] is False
+    ((_, _, vid),) = preguntas.IMAGEN_EN_RESPUESTA.findall(_texto(r))
+    assert (vid == antes["id"]) is la_misma
+    assert len(list((almacen / "vis").glob("*.png"))) == (1 if la_misma else 2)
 
 
 def test_preguntar_con_imagen_fuera_de_las_carpetas_es_un_error(almacen: Path) -> None:

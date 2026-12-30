@@ -108,7 +108,7 @@
 /* ---- la carta abierta, a pantalla completa ---------------------------------------------------------------------- */
 .cj-juego{position:fixed;inset:0;z-index:72;display:flex;flex-direction:column;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top);background:var(--bg);overflow:hidden}
 body.ll-con-pastilla .cj-juego{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
-body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /* la llamada a pantalla completa tapa la carta: su «Deshacer» es el único a la vista */
+body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /* la llamada a pantalla completa tapa la carta: lo suyo es lo único a la vista */
 .cj-barra{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px 0 16px}
 .cj-pos{font-size:var(--letra-1);color:var(--muted);white-space:nowrap}
 .cj-barra .spacer{flex:1}
@@ -277,14 +277,13 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-horas .cj-r{flex-direction:row;flex-wrap:nowrap;justify-content:space-between;padding:0 14px}
 .cj-horas .cj-r small{flex-basis:auto;white-space:nowrap}
 
-/* el aviso con «Deshacer»: 8 s, con la cuenta atrás a la vista*/
+/* el aviso del suelo: solo texto (se deshace con el ↶ de arriba); la línea es la cuenta atrás de lo que retiene la voz */
 /* El aviso va en el flujo, debajo de la carta (no flota encima): la carta cede su alto y ni la pista del gesto ni «Comentar» ni la
    barra «Más tarde · Mal planteada · Descartar» quedan tapadas. Con la pastilla de la llamada, el padding del juego ya deja su sitio. */
 .cj-aviso,.cj-feed-aviso{position:relative;flex:none;margin:0 12px calc(12px + env(safe-area-inset-bottom,0px));z-index:9;display:flex;align-items:center;gap:8px;padding:4px 12px;min-height:34px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);box-shadow:var(--shadow);font-size:var(--letra-2);overflow:hidden}
 body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-aviso[hidden],.cj-feed-aviso[hidden]{display:none}
 .cj-aviso .cj-aviso-t,.cj-feed-aviso .cj-aviso-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cj-deshacer{flex:none;min-height:28px;padding:0 6px;border:0;background:none;font-size:var(--letra-2);font-weight:600;color:var(--accent)}
 .cj-cuenta{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent);transform-origin:left;animation:cj-cuenta var(--ms,8000ms) linear forwards}
 @keyframes cj-cuenta{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 .cj-fin{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center}
@@ -371,12 +370,12 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj.modo-feed .cj-cab{position:sticky;top:0;z-index:8;flex-wrap:nowrap;align-items:center;gap:0 8px;height:48px;margin-bottom:0;background:var(--panel)}
 .cj.modo-feed .cj-t{flex:none;font-size:var(--letra-4);letter-spacing:-.01em}
 .cj-num-feed{display:none}
-.cj.modo-feed .cj-num-feed{flex:none;font-size:var(--letra-2);color:var(--muted);font-variant-numeric:tabular-nums}
+.cj.modo-feed .cj-num-feed{display:inline;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--letra-2);color:var(--muted);font-variant-numeric:tabular-nums}
 .cj.modo-feed .cj-sub{min-width:0;font-size:var(--letra-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cj.modo-feed .cj-redactando{flex:0 1 auto;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cj.modo-feed .cj-cab>.ll-franja{padding:0;min-height:0}
 .cj.modo-feed .cj-cab>.ll-franja .ll-llamar{min-height:36px;border-radius:var(--radio-pildora)}
-@media (max-width:480px){.cj.modo-feed .cj-sub{display:none}.cj.modo-feed .cj-num-feed{display:inline}}
+.cj.modo-feed .cj-sub{display:none}
 
 /* «⋯»: el menú de la barra (se abre hacia abajo) y el de cada post (hacia arriba: el post no pinta fuera de su caja) */
 .cj-menu{position:relative;flex:none}
@@ -421,6 +420,8 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post-texto{margin:0;font-size:var(--letra-2);line-height:1.42;color:var(--text);overflow-wrap:anywhere;white-space:pre-line}
 .cj-post:not(.abierto,.entero) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cj-post-vista{flex-shrink:0;margin:0;font-size:var(--letra-2);line-height:1.4;overflow-wrap:anywhere}
+/* La pregunta que tiene parado su proyecto: el mismo color que «Parado» en Proyectos */
+.cj-post-para{flex-shrink:0;margin:0;font-size:var(--letra-1);font-weight:600;line-height:1.4;color:var(--peligro-texto)}
 .cj-post-ficha{font-size:var(--letra-1);color:var(--muted)}
 .cj-post-ficha ul{margin:4px 0 0;padding-left:18px}
 /* «Ver más» y «Abrir en vivo»: los enlaces del post, en azul */
@@ -477,6 +478,9 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post[data-tipo="demostracion"]>.cj-portadas,.cj-post[data-tipo="resultado"]>.cj-portadas{flex-basis:clamp(190px,42vh,380px)}
 .cj-post.abierto>.cj-portadas{flex-shrink:0}
 .cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 76px) / var(--ar))} /* 76 px: los márgenes y la columna del logo */
+.cj-post>.rec-caja{margin-block:var(--e1)}
+.cj-medio-c[data-clase="recorrido"]{display:block;aspect-ratio:auto;max-height:none;padding:var(--e2);touch-action:auto;cursor:auto}
+.cj-post-rec{padding:2px var(--e2);border-radius:var(--radio-control);background:var(--hover)}
 .cj-portadas{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .cj-portadas::-webkit-scrollbar{display:none}
 .cj-portada{position:relative;flex:0 0 100%;min-width:0;margin:0;height:100%;border-radius:var(--radio-control);overflow:hidden;background:var(--hover);scroll-snap-align:start}
@@ -488,6 +492,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 @media (hover:none){.cj-portadas.varias .carr-flecha{display:none}} /* con el dedo se desliza: nada encima de la imagen */
 .cj-post>.cj-portadas.opciones{flex-basis:clamp(190px,42vh,380px)} /* se elige mirando */
 .cj-portada[data-clase="video"],.cj-portada[data-clase="html"]{box-sizing:border-box;background:var(--panel);border:1px solid var(--line)}
+.cj-portada[data-clase="html"]{border-color:color-mix(in srgb,var(--text) 28%,transparent)} /* en oscuro, --line no se ve */
 .cj-portada video{display:block;width:100%;height:100%;object-fit:contain;background:black}
 .cj-portada .vis-en-linea,.cj-portada iframe{display:block;width:100%;height:100%;border:0;background:Canvas}
 .cj-portada-abrir{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
@@ -496,6 +501,13 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-portada-origen{position:absolute;bottom:var(--e2);right:var(--e2);pointer-events:none}
 .cj-portada-origen .vis-sello{display:inline-block;padding:3px 10px;border-radius:var(--radio-pildora);border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:var(--letra-1);white-space:nowrap}
 .cj-portada-origen .vis-det{display:none}
+/* el icono de ampliar: arriba a la derecha (abajo van el sello y los controles del vídeo), con 44 px de toque */
+.cj-portada>.cj-ampliar{position:absolute;top:var(--e2);right:var(--e2);z-index:1;padding:0;cursor:pointer}
+.cj-portada>button.cj-ampliar::after{content:"";position:absolute;inset:-5px}
+.cj-portada>span.cj-ampliar{pointer-events:none}
+@media (pointer:fine){.cj-portada[data-clase="html"]>.cj-ampliar{right:24px}} /* deja libre la barra de desplazamiento del HTML */
+.cj-post:not(.abierto) .cj-post-fila .cj-ampliar{top:4px;right:4px;width:24px;height:24px}
+.cj-post:not(.abierto) .cj-post-fila .cj-ampliar svg{width:14px;height:14px}
 
 /* las acciones del post, en una fila y sin cajas: lo que pesa son las respuestas */
 .cj-post-pie{display:flex;align-items:center;justify-content:space-between;gap:var(--e1);padding-right:var(--e1)} /* el toque del «⋯» no se sale del post */
@@ -507,7 +519,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 /* las hojas («Comentar», «Más tarde», «Cambiar»…) se abren pegadas al borde de abajo de la pantalla, no dentro del post */
 .cj-post .cj-hoja{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;max-height:80vh;max-height:80dvh;z-index:75;border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0}
 body.ll-con-pastilla .cj-post .cj-hoja{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
-/* el aviso con «Deshacer» del feed flota abajo, como el de la carta abierta */
+/* los avisos breves del feed flotan abajo, como los de la carta abierta */
 .cj .cj-feed-aviso{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:74;max-width:600px;margin:0 auto}
 body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
 /* en el ordenador, las dos se centran con la columna del Feed y no con la pantalla (`centrarConLaColumna` la mide) */
@@ -554,6 +566,11 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-post .cj-op:last-child{border-bottom:1px solid var(--line)}
 .cj-post .cj-op.on{border-color:var(--accent)}
 .cj-post .cj-letra{display:none}
+.cj-post .cj-resp.con-letra .cj-letra{display:grid} /* la misma letra que lleva su imagen */
+.cj-post .cj-resp.letras{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px} /* A B C D en una fila */
+.cj-post .cj-resp.letras .cj-op{justify-content:center;padding:0}
+.cj-post .cj-resp.letras .cj-op-t{display:none}
+.cj-post .cj-resp.letras .cj-letra{display:grid;width:auto;height:auto;border:0;background:none;font-size:var(--letra-2)}
 body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige diciendo la letra */
 .cj-post .cj-op-t b{font-weight:500}
 .cj-post .cj-op.rec,.cj-post .cj-resp.dos .cj-op.rec{padding-right:var(--e5)}
@@ -565,6 +582,10 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 /* sin sitio ni para eso: queda solo el enlace */
 .cj-post.muy-apretado:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:var(--e2) var(--e3)}
 .cj-post.muy-apretado:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
+/* un resultado enseña lo que pediste, la imagen y sus botones: lo demás, solo tras «Ver más» */
+.cj-post.tras-boton:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:0;border:0;background:none}
+.cj-post.tras-boton:not(.abierto) .cj-lamina::after{content:none}
+.cj-post.tras-boton:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
 /* los símbolos, en una sola fila */
 .cj-post-pie{flex-wrap:wrap;justify-content:flex-start;gap:var(--e1);margin-left:-11px;padding-right:0} /* el dibujo, a ras del texto: el toque de 44 px sobresale */
 .cj-post-pie>.cj-resp:not(.simbolos){flex:1 0 100%;padding-left:11px}
@@ -578,6 +599,7 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-post .cj-post-pie>.cj-comentar>span,.cj-post .cj-post-pie>.cj-comentar>small{display:none}
 .cj-post .cj-post-pie>.cj-vivo{margin-left:auto}
 .cj-post .cj-post-pie>.cj-vivo::after{content:none}
+.cj-post .cj-post-pie>.cj-vivo.con-nombre{display:flex;align-items:center;gap:var(--e1);width:auto;padding:0 var(--e2);border-radius:var(--radio-pildora);color:var(--accent)}
 @media (hover:hover){.cj-post .cj-r.sim:hover,.cj-post .simbolos .val-feed:hover,.cj-post .cj-post-pie>.cj-comentar:hover,.cj-post .cj-post-pie>.cj-vivo:hover{background:var(--hover);filter:none}}
 @media (min-width:761px){article.cj-post .cj-resp.simbolos:not(.dos) .cj-r{flex:none;min-width:44px}}
 .cj-op-t>.pz-rec{margin-left:auto}
@@ -617,3 +639,27 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
   .cj-post .cj-portada-abrir img{object-fit:contain;object-position:50% 50%} /* en el ordenador, toda imagen entera: nada recortado por los lados */
 }
 .cj .bv-post{margin:0 -16px;padding-left:16px;padding-right:16px} /* los de la bienvenida, con la misma línea de lado a lado */
+
+/* «Te espera» (esperan-carta.js): una tarea ya preparada. El correo va en una caja con una fila por dato y su icono de copiar */
+.cj-post .cj-resp.t-espera,.cj-resp.t-espera{display:flex;flex-direction:column;gap:var(--e2);border:0;border-radius:0;overflow:visible}
+.esp-falta{margin:0;font-size:var(--letra-2);line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.esp-falta b{color:var(--text);font-weight:600}
+.esp-ops{display:flex;flex-direction:column;gap:var(--e2)}
+.esp-ops .cj-op{border:1px solid var(--line);border-radius:var(--radio-control)}
+.esp-acts{display:flex;flex-wrap:wrap;gap:var(--e2)}
+.esp-acts a.cj-r{text-decoration:none}
+.esp-correo{border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel)}
+.esp-fila{display:flex;align-items:center;gap:var(--e2);padding:0 4px 0 12px;border-bottom:1px solid var(--line)}
+.esp-fila:last-child{border-bottom:0}
+.esp-fila.alto{align-items:flex-start}
+.esp-fila.alto .pasos-pc-b{margin-top:6px}
+.esp-k{flex:none;width:52px;font-size:var(--letra-1);color:var(--muted)}
+.esp-campo{flex:1;min-width:0;min-height:44px;box-sizing:border-box;padding:10px 0;border:0;border-radius:0;background:none;color:var(--text);font:var(--letra-2)/1.45 var(--font);resize:none;user-select:text;-webkit-user-select:text}
+.esp-campo:focus{outline:0}
+.esp-fila:focus-within{box-shadow:inset 0 0 0 1px var(--accent)}
+.esp-campo::placeholder{color:var(--faint)}
+textarea.esp-campo{display:block;max-height:46vh;overflow-y:auto}
+@media (pointer:coarse){.esp-campo{font-size:var(--letra-3)}} /* menos, y iOS amplía la página al tocarlo */
+.esp-pie{display:flex;flex-wrap:wrap;gap:0 var(--e4)}
+.cj-post .esp-pie .cj-link,.esp-pie .cj-link{min-height:44px;padding:0;color:var(--muted);font-size:var(--letra-2)}
+.cj-resp.t-espera .pasos-pc ol{max-height:none}

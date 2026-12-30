@@ -8,6 +8,8 @@ la carta «Nuevo objetivo» y «Aún no toca».
   abandonado.
 - `GET  /api/proyectos-estado`: objetivo, pasos y estado de cada proyecto y `hayParados`
   (`objetivos_vista.py`), para la vista «Proyectos», «Tus proyectos» y la barra.
+- `GET  /api/proyectos-estado/{id}`: marca, trabajo, finanzas y contenido de un proyecto
+  (`proyecto_puertas.py`).
 - `PUT  /api/arbol-tarea/{id}` `{goal}`: cuelga la tarea (`null`: la suelta).
 - `/api/mazo/aun-no`, `/aun-no/deshacer` y `/ya` (`objetivos_momento.py`).
 
@@ -35,7 +37,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import i18n, objetivos, objetivos_foto, objetivos_momento, objetivos_vista
+from bandeja import (
+    bienvenida,
+    i18n,
+    objetivos,
+    objetivos_foto,
+    objetivos_momento,
+    objetivos_vista,
+    proyecto_puertas,
+)
 from bandeja.bandeja import MAZO
 from bandeja.extensiones import Extension, Nucleo, Vista
 from bandeja.store import Store
@@ -120,11 +130,23 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         def calcular() -> Response:  # en otro hilo: mientras, el servidor sigue contestando
             foto = n.store.foto()
             datos = objetivos_vista.como_van(foto, nombres, ahora(), aparta=aun_no_activo(n.cfg))
+            for p in datos["proyectos"]:
+                p["logo"] = bienvenida.url_logo_aceptado(n.store, n.cfg, p["id"])
             return JSONResponse({**datos, "editable": propia})
 
         return await asyncio.to_thread(calcular)
 
-    vista = [*vista, Route("/api/proyectos-estado", estado_proyectos)]
+    @protegido(False)
+    async def puertas_de(request: Request) -> Response:
+        sid = request.path_params["id"]
+        n.cfg.scope(sid)  # KeyError → 404
+        return JSONResponse(await asyncio.to_thread(proyecto_puertas.puertas, n, sid, ahora()))
+
+    vista = [
+        *vista,
+        Route("/api/proyectos-estado", estado_proyectos),
+        Route("/api/proyectos-estado/{id}", puertas_de),
+    ]
     if not propia:
         return vista
 

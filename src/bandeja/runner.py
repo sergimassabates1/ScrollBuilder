@@ -62,12 +62,14 @@ from bandeja import (
     modelos,
     opencode,
     opencode_adapter,
+    plataforma_mcp,
     proyecto_nuevo,
     proyectos,
     renovacion,
     solo_carpeta,
     telemetria,
     titulos,
+    versiones,
 )
 from bandeja.acumulado import contiene, restaurado
 from bandeja.acumulado import restar as _restar
@@ -186,6 +188,18 @@ REGLA_RAMA = (
     "cambies de rama ni dejes cambios en la carpeta principal, que comparten todas las sesiones. "
     "Los plugins de Scroll Builder aparte: `bandeja plugin nuevo`, sin git."
 )
+# Sin remoto no hay `origin/main` del que partir; y sin git, ni ramas.
+REGLA_SIN_REMOTO = (
+    "Este proyecto no tiene remoto: antes de editar, `git worktree add ../_worktrees/<rama> "
+    "-b <rama> HEAD` desde la raíz del repo y trabaja dentro; al acabar, di que el cambio está "
+    "en esa rama. No intentes `fetch`, subir ni abrir un PR. No cambies de rama ni dejes cambios "
+    "en la carpeta principal, que comparten todas las sesiones."
+)
+REGLA_SIN_GIT = (
+    "Esta carpeta no usa git y quien la usa quizá no programa: trabaja directamente en ella, sin "
+    "`git init`, ramas ni worktrees. La app guarda sola una versión antes y después de cada turno; "
+    "si piden volver atrás, `bandeja versiones volver ayer` (o `hoy`; `bandeja versiones lista`)."
+)
 # En su lugar, en la carpeta de los plugins propios (`proyectos.carpeta_plugins`): no es un repo
 # y quien la usa quizá no programa.
 REGLA_CARPETA_PLUGINS = (
@@ -193,6 +207,21 @@ REGLA_CARPETA_PLUGINS = (
     "Crea cada uno con `bandeja plugin nuevo <id>` (queda en `~/scrollbuilder-plugins/<id>`), "
     "sin git, ramas ni worktrees. Al terminar di solo qué hace y dónde abrirlo, sin rutas ni "
     "jerga técnica."
+)
+# Con cualquier motor: sin esto, un modelo que no fuera Claude editaba, pasaba los tests y paraba.
+REGLA_ENTREGA = (
+    "Un cambio de código no está terminado porque funcione en tu carpeta. Sigue, sin que te lo "
+    "pidan, el proceso de entrega que digan las instrucciones del proyecto (`CLAUDE.md`, "
+    "`AGENTS.md`, `CONTRIBUTING.md`) hasta su último paso, también revisión, fusión y despliegue "
+    "si los pide y tus permisos lo dejan, salvo que el usuario diga otra cosa. Si el proyecto no "
+    "dice cómo se entrega, déjalo en un commit de tu rama. Si te quedas antes del final, la "
+    "primera línea de tu respuesta dice que aún no está en producción y qué falta."
+)
+# La sandbox de Codex no deja escribir en `.git` ni salir a la red (`codex_adapter`).
+REGLA_CODEX_SIN_GIT = (
+    "Aquí no puedes escribir en git ni usar la red: deja los cambios en la carpeta, sin commit. Si "
+    "has cambiado código, la primera línea de tu respuesta dice que aún no está en producción y "
+    "que falta subirlo (rama, PR, revisión, fusión y despliegue, lo que pida el proyecto)."
 )
 # En `claude -p` nadie contesta `AskUserQuestion`; la bandeja ofrece su propia herramienta.
 REGLA_PREGUNTAS = (
@@ -225,7 +254,7 @@ REGLA_VISUALES = (
     "Lo que el usuario deba ver (demo, captura, imagen, HTML, PDF o vídeo) enséñaselo con "
     f"{MOSTRAR}, no con la ruta: de una web o una demo, una captura; un HTML autocontenido, tal "
     "cual. Un subagente también puede usarla; si no la tiene, pone la ruta en su informe."
-)
+) + " Un proceso de varias pantallas se entrega como `recorrido`, con sus capturas."
 # Solo si hay un proveedor de imágenes (`Extension.proveedores`, capacidad `imagen`).
 REGLA_IMAGINAR = (
     "Antes de construir algo visual, nunca después, enseña una imagen concepto con "
@@ -274,12 +303,48 @@ REGLA_INGLES = (
     "not « (Recomendada)». If the user writes to you in another language, or asks for one, use "
     "that one instead."
 )
+# Para los otros motores: con la de arriba, DeepSeek contestaba en inglés a quien escribe español.
+REGLA_IDIOMA_DEL_USUARIO = (
+    "LANGUAGE: write everything the user reads, above all your final answer, in the language of "
+    "the user's own message, whatever the language of these instructions, the code or the "
+    "documents."
+)
 
 
 def regla_idioma() -> str:
     """La regla de idioma del system prompt; vacía con la app en español. Se lee en cada run: el
     idioma se cambia en Ajustes sin reiniciar."""
     return REGLA_INGLES if i18n.idioma() == "en" else ""
+
+
+def reglas_codigo(repo: Path) -> tuple[str, ...]:
+    """Cómo se trabaja y se entrega el código en esa carpeta, con cualquier motor que use git."""
+    if proyectos.es_carpeta_plugins(repo):
+        return (REGLA_CARPETA_PLUGINS,)
+    # Sin git o sin remoto, su regla ya dice cómo se acaba: no hay nada que subir ni desplegar
+    sin = {"sin-git": REGLA_SIN_GIT, "sin-remoto": REGLA_SIN_REMOTO}
+    regla = sin.get(versiones.sin_remoto(repo) or "")
+    return (regla,) if regla else (REGLA_RAMA, REGLA_ENTREGA)
+
+
+def reglas_otros_motores(repo: Path | None, comunes: Sequence[str]) -> dict[str, str]:
+    """Las reglas de un run que no es de Claude, por motor. `repo` es None sin proyecto.
+
+    `comunes` son las de la persona y sus extensiones. Las líneas que nombran una herramienta MCP de
+    la bandeja no van: estos motores no la tienen."""
+    lineas = (
+        "\n".join(x for x in r.splitlines() if "mcp__" not in x).strip() for r in comunes if r
+    )
+    suyas = [r for r in lineas if r]
+    codigo: dict[str, tuple[str, ...]] = {"opencode": (), "codex": ()}
+    if repo is not None:
+        plugins = proyectos.es_carpeta_plugins(repo)
+        codigo = {
+            "opencode": reglas_codigo(repo),
+            "codex": (REGLA_CARPETA_PLUGINS,) if plugins else (REGLA_CODEX_SIN_GIT,),
+        }
+    textos = {motor: [*de, *suyas] for motor, de in codigo.items()}
+    return {m: "\n\n".join([*x, REGLA_IDIOMA_DEL_USUARIO]) for m, x in textos.items() if x}
 
 
 _SIN_LOGIN = ("not logged in", "please run /login", "invalid api key", "please run claude login")
@@ -441,7 +506,7 @@ def argv_claude(
         "\n\n".join(
             x
             for x in (
-                REGLA_CARPETA_PLUGINS if proyectos.es_carpeta_plugins(repo) else REGLA_RAMA,
+                *reglas_codigo(repo),
                 REGLA_PREGUNTAS,
                 REGLA_PERMISOS,
                 REGLA_BLOQUEO_PC,
@@ -454,6 +519,7 @@ def argv_claude(
                 REGLA_EN_VIVO,
                 desde_chat.REGLA,
                 quitar_chat.REGLA,
+                plataforma_mcp.REGLA,
                 regla_modelos,
                 regla_brevedad,  # respuestas más cortas (interruptor en Ajustes)
                 *reglas_extra,  # las de las extensiones (`Extension.reglas`)
@@ -515,7 +581,7 @@ def argv_ligera(
     web = [h for h in herramientas if h.startswith("Web")]
     oidas = list(dict.fromkeys(h for e in escuchas for h in e.herramientas))
     if crea_proyectos:
-        oidas[:0] = [desde_chat.HERRAMIENTA, quitar_chat.HERRAMIENTA]
+        oidas[:0] = [desde_chat.HERRAMIENTA, quitar_chat.HERRAMIENTA, *plataforma_mcp.HERRAMIENTAS]
     libres = [*web, *(f"mcp__{SERVIDOR_MCP}__{h}" for h in oidas)]
     libres += [f"Skill({orden})" for p in skills for orden in p.ordenes]
     if skills:
@@ -551,12 +617,24 @@ def argv_ligera(
         "--tools",
         ",".join(herramientas),
         *(["--allowedTools", ",".join(libres)] if libres else []),
+        *(
+            [
+                "--settings",
+                json.dumps({"hooks": plataforma_mcp.guarda_web(cfg.data_dir, session_id)}),
+            ]
+            if crea_proyectos and session_id and web
+            else []
+        ),
         "--system-prompt",
         "\n\n".join(
             x
             for x in (
                 sistema,
-                *((desde_chat.REGLA, quitar_chat.REGLA) if crea_proyectos else ()),
+                *(
+                    (desde_chat.REGLA, quitar_chat.REGLA, plataforma_mcp.REGLA)
+                    if crea_proyectos
+                    else ()
+                ),
                 *(e.regla for e in escuchas),
                 *reglas_sesion,
                 regla_brevedad,
@@ -1764,6 +1842,19 @@ class Runner:
 
     # --- runs ------------------------------------------------------------------
 
+    def _ultimo_turno(self, session_id: str, sesion: dict[str, Any]) -> str:
+        """El turno detrás del que va uno nuevo: el último que espera o está en marcha y, si no hay
+        ninguno, `lastRun`. Este no cambia hasta que un run arranca: dos mensajes encolados antes
+        se saltarían el primero."""
+        pendientes = self.store.query(
+            "runs",
+            [("session", "==", session_id), ("status", "in", ["queued", "running"])],
+            sin=("steps",),
+        )
+        if pendientes:
+            return max(pendientes, key=lambda d: str(d["data"].get("createdAt") or ""))["id"]
+        return str((sesion.get("lastRun") or {}).get("id") or "")
+
     async def start(
         self,
         session_id: str,
@@ -1803,7 +1894,7 @@ class Runner:
         vivo = self._en_vivo(session_id, prompt, origen)
         # Contestar una carta no deja atrás lo que enseñó el turno anterior: sigue por juzgar
         sigue = responde_a or deja_pendientes or origen in ORIGENES_SOLA
-        tras = str((sesion_doc["data"].get("lastRun") or {}).get("id") or "") if sigue else ""
+        tras = self._ultimo_turno(session_id, sesion_doc["data"]) if sigue else ""
         self.store.set(
             "runs",
             rid,
@@ -1914,13 +2005,6 @@ class Runner:
     def busy(self, session_id: str) -> bool:
         worker = self._workers.get(session_id)
         return worker is not None and not worker.done()
-
-    def tokens_en_vivo(self, session_id: str) -> dict[str, dict[str, int]] | None:
-        """Tokens por modelo que lleva el proceso de `claude` de la sesión mientras corre
-        (para el tope de gasto por run del lanzador); `None` si no hay proceso vivo. La cifra del
-        mensaje en curso se queda corta hasta que acaba (ver `Uso`)."""
-        vivo = self._vivos.get(session_id)
-        return None if vivo is None or vivo.uso is None else vivo.uso.tokens()
 
     async def stop(self, session_id: str) -> int:
         """Para la sesión como Esc en Claude Code: corta el run en marcha y descarta la cola.
@@ -2090,6 +2174,7 @@ class Runner:
         # Un run readoptado ya está vivo (lo lanzó antes del reinicio): no espera plaza.
         if rid in self._readopcion:
             await self._ejecutar(session_id, rid, prompt)
+            await self._foto(session_id, "turno")
             return
         await self._esperar_motor(session_id, rid)  # antes de la plaza: quien espera no la ocupa
         # Sin plaza libre, el run sigue en `queued` (y lo dice) hasta que salga
@@ -2100,11 +2185,21 @@ class Runner:
                 doc = self._actualizar("runs", rid, {"status": "stopped", "endedAt": ahora_iso()})
                 self._publicar(session_id, {"type": "done", "run": doc})
             else:
+                # Antes, para tener a dónde volver; después, lo que haya cambiado el turno.
+                await self._foto(session_id, "antes")
                 await self._ejecutar(session_id, rid, prompt)
+                await self._foto(session_id, "turno")
         finally:
             if tiene_plaza:
                 self._plazas_en_uso -= 1
                 self._plazas.release()
+
+    async def _foto(self, session_id: str, tipo: str) -> None:
+        """La versión automática del proyecto de la conversación (`versiones`)."""
+        sesion = self.store.get("sessions", session_id)
+        scope = str(sesion["data"].get("scope") or "") if sesion else ""
+        if scope:
+            await asyncio.to_thread(versiones.foto_de_turno, self.cfg, scope, tipo)
 
     def _fallo_del_run(self, session_id: str, rid: str, exc: Exception) -> None:
         """El run falló por un error del núcleo: pasa a `failed` con el motivo visible en el chat,
@@ -2253,7 +2348,8 @@ class Runner:
         escuchas = [] if sin_usuario else self.registro.escuchas(sin_proyecto=scope is None)
         skills = self._skills_del_run(s, prompt, sin_usuario)
         reglas_sesion = [] if sin_usuario else self.registro.reglas_sesion(s)
-        reglas_sesion += self.registro.reglas_siempre(self.store, s)  # también en lo automático
+        reglas_siempre = self.registro.reglas_siempre(self.store, s)  # también en lo automático
+        reglas_sesion += reglas_siempre
         if scope is None:
             self.cfg.dir_sin_proyecto.mkdir(parents=True, exist_ok=True, mode=0o700)
         cerrado = scope is not None and solo_carpeta.activo(self.cfg)
@@ -2274,6 +2370,14 @@ class Runner:
                 session_id, cadena, s["cwd"], limpiar["temporal"], solo_lectura=scope is None,
                 esfuerzo={r: str(n) for r, n in (niveles or {}).items() if n and r in cadena},
                 scope=scope,
+                reglas=reglas_otros_motores(
+                    Path(s["cwd"]) if scope is not None else None,
+                    [
+                        regla_brevedad,
+                        *(self.registro.reglas() if scope is not None else []),
+                        *reglas_siempre,  # las de los plugins no: se aceptaron para Claude
+                    ],
+                ),
             )  # fmt: skip
         elif es_asesor:
             if self._consumo_asesor is None:
@@ -2707,6 +2811,7 @@ class Runner:
         solo_lectura: bool = False,
         esfuerzo: Mapping[str, str] | None = None,
         scope: str | None = None,
+        reglas: Mapping[str, str] | None = None,
     ) -> list[str]:
         git = git_proyectos.efectivo(self.cfg, self.store, scope)
         return [
@@ -2730,6 +2835,11 @@ class Runner:
             *(x for r, n in (esfuerzo or {}).items() for x in ("--esfuerzo", f"{r}={n}")),
             *(x for c in self._carpetas_opencode() for x in ("--carpeta", c) if not solo_lectura),
             *(x for o in ordenes_git_denegadas(git) for x in ("--negar-orden", o)),
+            *(
+                x
+                for motor, texto in (reglas or {}).items()
+                for x in ("--reglas", f"{motor}={texto}")
+            ),
         ]
 
     def _carpetas_opencode(self) -> list[str]:

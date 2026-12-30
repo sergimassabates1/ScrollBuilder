@@ -94,13 +94,14 @@
     if (root.ResizeObserver) new ResizeObserver(mira).observe(lista);
   }
 
+  // `texto`: lo que se copia, o una función que lo da al tocar (un campo que se puede editar).
   function boton(clase, etiqueta, nombre, texto) {
     const b = nodo("button", clase); b.type = "button"; b.setAttribute("aria-label", nombre);
     const t = nodo("span", "", etiqueta); t.setAttribute("aria-live", "polite");
     b.append(iconoCopiar(), t);
     let reloj = 0;
     b.addEventListener("click", async () => {
-      const ok = await copiar(texto);
+      const ok = await copiar(typeof texto === "function" ? texto() : texto);
       t.textContent = ok ? "Copiado" : "Cópialo a mano";
       b.classList.toggle("ok", ok); b.classList.toggle("no", !ok);
       clearTimeout(reloj);
@@ -120,7 +121,7 @@
       if (p.texto) { const t = nodo("p"); t.append(enlazar(p.texto)); dentro.append(t); }
       const pega = p.comando || p.valor; // `valor`: lo que se pega en un campo, no en la terminal
       if (pega) {
-        const bloque = nodo("div", "pasos-pc-cmd");
+        const bloque = nodo("div", /\n/.test(pega.trim()) ? "pasos-pc-cmd varias" : "pasos-pc-cmd"); // un encargo de varias líneas no cabe en una
         const code = nodo("code"); code.append(p.valor && !p.comando ? enlazar(pega) : pega); code.translate = false;
         bloque.append(code, boton("pasos-pc-b", "Copiar", `Copiar: ${pega}`, pega));
         dentro.append(bloque);
@@ -135,7 +136,7 @@
     return caja;
   }
 
-  const API = { partir, todo, dom, enlazar, iconoPc };
+  const API = { partir, todo, dom, enlazar, iconoPc, copiar: (nombre, texto) => boton("pasos-pc-b", "Copiar", nombre, texto) };
   root.SBPASOS = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -443,11 +443,14 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         extra = {c.clave: c for c in aporte().consultas}
 
         def leer() -> str:
+            # La foto del Feed: el mazo lee las mismas colecciones varias veces y decodificarlas
+            # cada vez dejaba la voz callada en la llamada.
+            foto = store.foto()
             lecturas = {
                 clave: (lambda _s, _a, _n, c=c: c.leer(n, body)) for clave, c in extra.items()
             }
             texto = llamada_live.consultar(
-                store,
+                foto,
                 cfg.scopes,
                 body.get("que"),
                 body.get("proyecto"),

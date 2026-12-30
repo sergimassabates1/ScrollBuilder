@@ -34,8 +34,9 @@ Lee `README.md` para instalarla y usarla.
    un fallo del núcleo, y entonces con test.
 
 ## Cómo se trabaja en el repo
-- Python 3.13, `uv`. Antes de dar nada por hecho: `uv sync && uv run pytest -q && uv run ruff check . && uv run ruff format --check . && uv run mypy`.
-- Cambios en rama y PR; el CI (`.github/workflows/`) debe estar en verde. Commits pequeños y descriptivos.
+- Python 3.13, `uv`: `uv sync`, `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`.
+  Qué se pasa y cuándo, en «Terminado es en producción».
+- Commits pequeños y descriptivos. Un cambio se entrega como dice «Terminado es en producción».
 - Este repo es público y aquí se desarrolla: lo que subes (ficheros, ramas, mensajes, texto de PR, capturas)
   se ve al momento. Datos inventados siempre, commits con un correo `noreply` y nada del equipo de nadie.
 - Un PR de fuera se revisa leyendo el diff y el CI: no se baja ni se ejecuta en tu equipo sin entenderlo antes.
@@ -47,3 +48,27 @@ Lee `README.md` para instalarla y usarla.
 - Estructura: `src/bandeja/` (núcleo: `app.py` web y API, `runner.py` lanza `claude`, `store.py`,
   `extensiones.py` punto de extensión, `web/` front sin build), `tests/`.
 - Una extensión nueva con su test va en la carpeta de la persona, no aquí (ver la skill).
+
+## Terminado es en producción
+Vale para cualquier modelo (Claude, OpenCode, Codex). Si te piden cambiar algo del código, hazlo entero
+sin que te lo pidan aparte; «funciona en mi carpeta» no es el final. Quien mantiene
+este repo (no una copia) entrega directo a `main`, sin PR ni revisión de otro:
+1. **Worktree** desde `origin/main` recién traído (`git fetch origin`), nunca en la carpeta principal:
+   su `main` puede llevar muchos commits de retraso.
+2. **El cambio con su test** y, si el usuario lo va a notar, una línea en «Sin publicar» de `CHANGELOG.md`.
+3. **Commit y pruebas en local**, con el `origin/main` recién traído ya unido
+   (`git fetch origin && git merge origin/main`): ruff, format, mypy y los tests que tocan los ficheros
+   cambiados. Si tocas `web/` o una carpeta `*_web/`, también sus `tests/test_web_*_navegador.py`, con
+   `PLAYWRIGHT_NODE`.
+4. **Subir:** `git push origin HEAD:main`, nunca forzado. Si lo rechaza por atrasado, vuelve al paso 3.
+5. **Batería completa** antes de instalar: `./ci-local.sh --publicar --ref origin/main` (es `./ci-local.sh`
+   dejando su estado en el commit; puede tardar más de 10 minutos: plazo de 60). Una vale para todos los
+   cambios que haya. Si sale roja, se arregla o se revierte (`git revert`) enseguida y no se instala.
+6. **Despliegue:** instala ese commit en verde y `./entrega.py --esperar` hasta que diga `EN PRODUCCIÓN`.
+
+**PR de fuera** (o una que ya esté abierta): como siempre. CI en verde, el `APROBADO` de arriba de quien
+no la escribió y `gh pr merge <n> --merge` cuando `./entrega.py` diga que toca fusionar.
+
+`./entrega.py` dice en cualquier momento por dónde vas y el siguiente paso: córrelo antes de dar algo por
+hecho. Si no puedes seguir (sin red, sin permiso), la primera línea de tu respuesta dice que no está en
+producción y qué falta. Desde una copia del repo (fork), tu parte acaba en el PR.

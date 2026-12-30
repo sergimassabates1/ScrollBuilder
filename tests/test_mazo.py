@@ -477,3 +477,348 @@ def test_un_enlace_se_puede_juzgar_aunque_la_conversacion_haya_seguido(store: St
     store.set("runs", "r1", {"session": "s1", "status": "done", "steps": [paso]}, None)
     assert bandeja.enlace_de(store, "s1", vid) is not None
     assert bandeja.enlace_de(store, "s2", vid) is None
+
+
+def _tanda(titulo: str, *letras: str) -> dict[str, Any]:
+    """Una llamada a `imaginar`: varias alternativas de lo mismo."""
+    n = len(letras)
+    return {
+        "visuales": [
+            {
+                "clase": "imagen",
+                "id": letra * 32,
+                "titulo": f"{titulo} ({i}/{n})",
+                "origen": "generada",
+            }
+            for i, letra in enumerate(letras, 1)
+        ]
+    }
+
+
+def test_las_alternativas_de_una_decision_son_una_carta_y_los_temas_distintos_otra(
+    store: Store,
+) -> None:
+    """Elegir una entre cuatro no puede costar cuatro cartas con su pulgar."""
+    portadas = [_img(x, "dibujo") for x in "ef"]
+    for p in portadas:
+        p["visual"]["opcion_de"] = "¿Qué portada usamos?"
+    pasos = [_tanda("Logo", *"abcd"), *portadas, _img("9", "captura")]
+    pasos = [*pasos[1:], pasos[0]]  # la captura no deja viejos a los conceptos de después
+    _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
+    b = bandeja.items(store, None, AHORA)
+    assert [v["titulo"] for v in b["visuales_por_juzgar"]] == ["9"]
+    vistas = {
+        c["questions"][0]["question"]: [
+            (o["label"], o["imagen"][0]) for o in c["questions"][0]["options"]
+        ]
+        for c in b["preguntas_chat"]
+    }
+    logos = [(f"Opción {x.upper()}", x) for x in "abcd"]
+    assert vistas == {
+        "Logo: ¿cuál eliges?": logos,
+        "¿Qué portada usamos?": [("e", "e"), ("f", "f")],
+    }
+
+
+@pytest.mark.parametrize("tipo", ["esta", "ajustar"])
+def test_elegir_una_en_el_chat_quita_la_eleccion_entera(store: Store, tipo: str) -> None:
+    _enseno(store, "s1", [_tanda("Logo", *"abc")], "2026-11-30T11:00:00Z")
+    store.set("veredictos", "b" * 32, {"tipo": tipo}, None)
+    b = bandeja.items(store, None, AHORA)
+    assert b["preguntas_chat"] == [] and b["visuales_por_juzgar"] == []
+
+
+def test_descartar_una_en_el_chat_no_cambia_las_letras(store: Store) -> None:
+    _enseno(store, "s1", [_tanda("Logo", *"abc")], "2026-11-30T11:00:00Z")
+    store.set("veredictos", "a" * 32, {"tipo": "descartar"}, None)
+    (c,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
+    assert [o["imagen"][0] for o in c["questions"][0]["options"]] == ["a", "b", "c"]
+    store.set("veredictos", "b" * 32, {"tipo": "descartar"}, None)
+    b = bandeja.items(store, None, AHORA)  # con una sola no hay nada que elegir
+    assert b["preguntas_chat"] == [] and [v["id"][0] for v in b["visuales_por_juzgar"]] == ["c"]
+
+
+def test_contestar_con_palabras_cierra_la_eleccion_y_deja_lo_demas(store: Store) -> None:
+    pasos = [_img("9", "captura"), _tanda("Logo", *"ab")]
+    _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
+    (c,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
+    fin = {"status": "done", "endedAt": "2026-11-30T11:30:00Z", "steps": []}
+    run = {**fin, "session": "s1", "tras": "r-s1", "respondeA": c["id"]}
+    store.set("runs", "r2", run, None)
+    s = store.get("sessions", "s1")
+    assert s is not None
+    store.update("sessions", "s1", {"lastRun": {"id": "r2"}}, s["version"])
+    b = bandeja.items(store, None, AHORA)
+    assert b["preguntas_chat"] == [] and [v["id"][0] for v in b["visuales_por_juzgar"]] == ["9"]
+
+
+def test_las_opciones_de_mostrar_esperan_a_estar_todas(store: Store) -> None:
+    """Llegan de una en una: con el turno en marcha se elegiría sin ver las que faltan."""
+    pasos = [_img(x, "dibujo") for x in "ab"]
+    for p in pasos:
+        p["visual"]["opcion_de"] = "¿Qué portada usamos?"
+    ensenado = {"at": "2026-11-30T11:59:00Z", "pasos": pasos}
+    store.set("runs", "r1", {"status": "running", "ensenado": ensenado}, None)
+    ultimo = {"id": "r1", "status": "running"}
+    store.set("sessions", "s1", {"scope": "proy-a", "title": "Charla", "lastRun": ultimo}, None)
+    b = bandeja.items(store, None, AHORA)
+    assert b["preguntas_chat"] == [] and b["visuales_por_juzgar"] == []
+
+
+@pytest.mark.parametrize("en_opciones", ["ab", "ef", ""])
+def test_un_turno_que_pregunta_no_pierde_ni_repite_las_alternativas(
+    store: Store, en_opciones: str
+) -> None:
+    """Si son las opciones de la pregunta, van en ella; si son de otra decisión, en su carta."""
+    q = _q()
+    if en_opciones:
+        q[0]["options"] = [{"label": x, "imagen": x * 32} for x in en_opciones]
+    at = "2026-11-30T09:00:00Z"
+    _chat(store, "s1", "t1", q, at)
+    run, s = store.get("runs", "run-s1"), store.get("sessions", "s1")
+    assert run is not None and s is not None
+    pasos = [_img("9", "captura"), _tanda("Logo", *"ab"), *run["data"]["steps"]]
+    store.update("runs", run["id"], {"steps": pasos, "endedAt": at}, run["version"])
+    store.update("sessions", "s1", {"lastRun": {"id": "run-s1", "endedAt": at}}, s["version"])
+    b = bandeja.items(store, None, AHORA)
+    cartas = {c["id"]: c for c in b["preguntas_chat"]}
+    assert [v["id"][0] for v in cartas["t1"]["visuales"]] == ["9"]
+    otras = set() if en_opciones == "ab" else {"elige-" + "a" * 32}
+    assert set(cartas) == {"t1", *otras} and b["visuales_por_juzgar"] == []
+
+
+@pytest.mark.parametrize("contestada", [False, True])
+@pytest.mark.parametrize("turnos", [1, 2])
+@pytest.mark.parametrize("copias", ["ab", "ef"])  # con el mismo id, o de antes: copias con otro
+def test_las_opciones_de_una_pregunta_no_vuelven_como_eleccion(
+    store: Store, copias: str, turnos: int, contestada: bool
+) -> None:
+    at = "2026-11-30T09:00:00Z"
+    q = _q()
+    q[0]["options"] = [{"label": x, "imagen": x * 32} for x in copias]
+    pregunta = {"id": "t1", "pregunta": q}
+    fin = {"session": "s1", "status": "done", "endedAt": at}
+    pasos = [[_tanda("Logo", *"ab"), pregunta]]
+    if turnos == 2:  # la conversación siguió sola y preguntó por lo que ya había enseñado
+        pasos = [[_tanda("Logo", *"ab")], [pregunta]]
+    if contestada:
+        pasos.append([])
+    for n, p in enumerate(pasos):
+        extra: dict[str, Any] = {"tras": f"r{n - 1}"} if n else {}
+        if not p:
+            extra["respondeA"] = "t1"
+        store.set("runs", f"r{n}", {**fin, "steps": p, **extra}, None)
+    sesion: dict[str, Any] = {"scope": "proy-a", "title": "Charla"}
+    sesion["lastRun"] = {"id": f"r{len(pasos) - 1}", "status": "done", "endedAt": at}
+    if not contestada:
+        sesion["preguntaPendiente"] = {"run": f"r{turnos - 1}", "tool": "t1", "at": at}
+    store.set("sessions", "s1", sesion, None)
+    tamanos = {"a": 101, "b": 102, "e": 101, "f": 102}
+
+    def ficha_de(vid: str) -> dict[str, Any]:
+        return {"id": vid, "origen": "generada", "tamano": tamanos[vid[0]]}
+
+    b = bandeja.items(store, None, AHORA, ficha_de)
+    assert [c["id"] for c in b["preguntas_chat"]] == ([] if contestada else ["t1"])
+    assert b["visuales_por_juzgar"] == []
+
+
+def test_la_de_antes_junto_a_una_nueva_es_otra_eleccion(store: Store) -> None:
+    at = "2026-11-30T09:00:00Z"
+    q = _q()
+    q[0]["options"] = [{"label": x, "imagen": x * 32} for x in "ab"]
+    fin = {"session": "s1", "status": "done", "endedAt": at}
+    store.set("runs", "r1", {**fin, "steps": [{"id": "t1", "pregunta": q}]}, None)
+    pasos = [_img("e", "generada"), _img("f", "generada")]
+    for p, nombre in zip(pasos, ("La de antes", "En verde"), strict=True):
+        p["visual"].update(opcion_de="¿Cuál se queda?", titulo=nombre)
+    store.set("runs", "r2", {**fin, "steps": pasos, "tras": "r1", "respondeA": "t1"}, None)
+    ultimo = {"id": "r2", "status": "done", "endedAt": at}
+    store.set("sessions", "s1", {"scope": "proy-a", "title": "Charla", "lastRun": ultimo}, None)
+    tamanos = {"a": 101, "b": 102, "e": 101, "f": 103}  # «e» es otra copia de «a»
+
+    def ficha_de(vid: str) -> dict[str, Any]:
+        return {"id": vid, "origen": "generada", "tamano": tamanos[vid[0]]}
+
+    (c,) = bandeja.items(store, None, AHORA, ficha_de)["preguntas_chat"]
+    assert [o["label"] for o in c["questions"][0]["options"]] == ["La de antes", "En verde"]
+
+
+def test_contestada_con_el_turno_en_marcha_no_vuelve_a_salir(store: Store) -> None:
+    """La respuesta está en cola y el último turno de la conversación sigue siendo el que enseñó."""
+    ensenado = {"at": "2026-11-30T11:59:00Z", "pasos": [_tanda("Logo", *"abcd")]}
+    store.set("runs", "r1", {"session": "s1", "status": "running", "ensenado": ensenado}, None)
+    ultimo = {"id": "r1", "status": "running"}
+    store.set("sessions", "s1", {"scope": "proy-a", "title": "Charla", "lastRun": ultimo}, None)
+    (c,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
+    run = {"session": "s1", "status": "queued", "tras": "r1", "respondeA": c["id"]}
+    store.set("runs", "r2", run, None)
+    b = bandeja.items(store, None, AHORA)
+    assert b["preguntas_chat"] == [] and b["visuales_por_juzgar"] == []
+
+
+def test_si_falla_una_direccion_las_letras_van_seguidas(store: Store) -> None:
+    """La letra del botón, la de la imagen y la que lee Claude tienen que ser la misma."""
+    tanda = _tanda("Logo", *"abcd")
+    del tanda["visuales"][1]
+    _enseno(store, "s1", [tanda], "2026-11-30T11:00:00Z")
+    (c,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
+    assert [o["label"] for o in c["questions"][0]["options"]] == [
+        "Opción A",
+        "Opción B",
+        "Opción C",
+    ]
+
+
+def test_a_claude_le_llega_la_letra_y_el_nombre_sin_la_marca(store: Store) -> None:
+    pasos = [_img("a", "dibujo"), _img("b", "dibujo")]
+    for p, nombre in zip(pasos, ("Azul", "Teja (Recomendada)"), strict=True):
+        p["visual"].update(opcion_de="¿Qué portada usamos?", titulo=nombre)
+    _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
+    run = store.get("runs", "r-s1")
+    assert run is not None
+    store.update("runs", "r-s1", {"session": "s1"}, run["version"])
+    opciones = bandeja.opciones_de(store, "s1", "elige-" + "a" * 32)
+    assert [f["opcion"] for f in opciones] == ["Azul", "Teja"]
+    texto = bandeja.texto_eleccion(opciones, None, "la B, más clara")
+    assert f"A: Azul (visual {'a' * 32}); B: Teja (visual {'b' * 32})" in texto
+
+
+def _turnos(
+    store: Store, sid: str, turnos: list[tuple[str, list[dict[str, Any]]]], scope: str = "proy-a"
+) -> None:
+    """Una cadena de turnos (cada uno sigue al anterior), con su hora y sus pasos."""
+    for n, (at, pasos) in enumerate(turnos):
+        run = {"session": sid, "status": "done", "endedAt": at, "steps": pasos}
+        if n:
+            run["tras"] = f"{sid}-{n - 1}"
+        store.set("runs", f"{sid}-{n}", run, None)
+    ultimo = {"id": f"{sid}-{len(turnos) - 1}", "status": "done", "endedAt": turnos[-1][0]}
+    store.set("sessions", sid, {"scope": scope, "title": sid, "lastRun": ultimo}, None)
+
+
+def _variantes(store: Store, scope: str = "proy-a") -> None:
+    """16 imágenes en 4 turnos de un chat, y una de otro chat más nueva que los primeros."""
+    turnos = [
+        (f"2026-11-{26 + t}T10:00:00Z", [_img(x, "dibujo") for x in letras])
+        for t, letras in enumerate(("0123", "4567", "89ab", "cdef"))
+    ]
+    _turnos(store, "s1", turnos, scope)
+    _enseno(store, "s2", [_img("z", "dibujo")], "2026-11-28T12:00:00Z")
+
+
+def test_las_variantes_viejas_no_tapan_la_imagen_de_otro_chat(store: Store) -> None:
+    _variantes(store)
+    salen = [v["titulo"] for v in bandeja.items(store, None, AHORA)["visuales_por_juzgar"]]
+    assert len(salen) == bandeja.POR_JUZGAR_MAX and "z" in salen
+
+
+@pytest.mark.parametrize("motivo", ["quitado", "descartadas"])
+def test_lo_que_no_se_ve_no_ocupa_sitio_en_la_lista(store: Store, motivo: str) -> None:
+    _variantes(store, "proy-b")
+    _enseno(store, "s3", [_img("y", "dibujo")], "2026-11-25T10:00:00Z")  # la más vieja
+    if motivo == "quitado":
+        store.set("scopes", "proy-b", {"fuera": True, "quitado": "2026-11-30T00:00:00Z"}, None)
+    else:
+        for x in "0123456789abcdef":
+            store.set("mazo", f"v:{x * 32}", {"estado": "descartada"}, None)
+    salen = [v["titulo"] for v in bandeja.items(store, None, AHORA)["visuales_por_juzgar"]]
+    assert salen == ["z", "y"]
+
+
+@pytest.mark.parametrize("donde", ["imagen", "adjunto", "adjunto_y_mostrada", "otro_chat"])
+def test_ninguna_imagen_sale_en_dos_cartas(store: Store, donde: str) -> None:
+    vid = "a" * 32
+    q = _q()
+    if donde == "imagen" or donde == "otro_chat":
+        q[0]["options"] = [{"label": "Esta", "imagen": vid}, {"label": "Otra"}]
+    else:
+        q[0]["visual"] = {"id": vid, "clase": "imagen"}
+    pregunta: list[dict[str, Any]] = [{"id": "t1", "pregunta": q}]
+    if donde == "adjunto_y_mostrada":
+        pregunta.insert(0, _img("a", "dibujo"))
+    antes = ("2026-11-30T09:00:00Z", [_img("a", "dibujo")])
+    despues = ("2026-11-30T10:00:00Z", pregunta)
+    if donde == "otro_chat":  # `preguntar` reutiliza el id de la misma imagen
+        _turnos(store, "s2", [antes])
+        _turnos(store, "s1", [despues])
+    else:
+        _turnos(store, "s1", [antes, despues])
+    s = store.get("sessions", "s1")
+    assert s is not None
+    pend = {"run": s["data"]["lastRun"]["id"], "tool": "t1", "at": despues[0]}
+    store.update("sessions", "s1", {"preguntaPendiente": pend}, s["version"])
+    b = bandeja.items(store, None, AHORA)
+    assert [c["id"] for c in b["preguntas_chat"]] == ["t1"]
+    assert b["visuales_por_juzgar"] == []
+
+
+@pytest.mark.parametrize("captura", ["mostrada", "opcion", "adjunto"])
+def test_un_concepto_con_la_captura_en_una_pregunta_ya_no_sale(store: Store, captura: str) -> None:
+    q = _q()
+    pasos: list[dict[str, Any]] = [{"id": "t1", "pregunta": q}]
+    if captura == "mostrada":
+        pasos.insert(0, _img("b", "captura"))
+    elif captura == "opcion":
+        q[0]["options"] = [{"label": "Así", "imagen": "b" * 32, "origen": "captura"}]
+    else:
+        q[0]["visual"] = {"id": "b" * 32, "clase": "imagen", "origen": "captura"}
+    _turnos(
+        store,
+        "s1",
+        [("2026-11-30T09:00:00Z", [_img("a", "generada")]), ("2026-11-30T10:00:00Z", pasos)],
+    )
+    salen = bandeja.visuales_por_juzgar(store, None, AHORA)
+    assert "a" not in [v["titulo"] for v in salen]
+
+
+def test_la_captura_de_una_pregunta_no_quita_la_eleccion_de_su_mismo_turno(store: Store) -> None:
+    q = _q()
+    q[0]["visual"] = {"id": "9" * 32, "clase": "imagen", "origen": "captura"}
+    _turnos(
+        store,
+        "s1",
+        [("2026-11-30T10:00:00Z", [_tanda("Logo", *"ab"), {"id": "t1", "pregunta": q}])],
+    )
+    s = store.get("sessions", "s1")
+    assert s is not None
+    pend = {"run": "s1-0", "tool": "t1", "at": "2026-11-30T10:00:00Z"}
+    store.update("sessions", "s1", {"preguntaPendiente": pend}, s["version"])
+    b = bandeja.items(store, None, AHORA)
+    assert {c["id"] for c in b["preguntas_chat"]} == {"t1", "elige-" + "a" * 32}
+
+
+def test_lo_que_fue_opcion_y_se_vuelve_a_ensenar_sale(store: Store) -> None:
+    q = _q()
+    q[0]["options"] = [{"label": "Esta", "imagen": "a" * 32}]
+    _turnos(
+        store,
+        "s1",
+        [
+            ("2026-11-30T09:00:00Z", [{"id": "t1", "pregunta": q}]),
+            ("2026-11-30T10:00:00Z", [_img("a", "dibujo")]),
+        ],
+    )
+    assert [v["titulo"] for v in bandeja.visuales_por_juzgar(store, None, AHORA)] == ["a"]
+
+
+def test_volver_a_ensenar_lo_mismo_deja_solo_lo_ultimo(store: Store) -> None:
+    def con(letra: str, titulo: str, **extra: Any) -> dict[str, Any]:
+        v = {"clase": "imagen", "id": letra * 32, "titulo": titulo, "origen": "captura", **extra}
+        return {"visual": v}
+
+    pasos = [
+        con("a", "El panel nuevo"),
+        con("b", "El panel, en el móvil"),
+        con("c", "El  panel NUEVO"),
+        con("d", "El panel, en el móvil", para="prueba"),  # no sale en el Feed: no quita nada
+    ]
+    _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
+    _enseno(store, "s2", [con("e", "El panel nuevo")], "2026-11-30T10:00:00Z")  # otra conversación
+
+    def salen() -> list[str]:
+        return [v["id"][0] for v in bandeja.items(store, None, AHORA)["visuales_por_juzgar"]]
+
+    assert salen() == ["b", "c", "e"]
+    store.set("veredictos", "c" * 32, {"tipo": "esta"}, None)
+    assert salen() == ["b", "e"]  # contestada la última, la de antes no vuelve

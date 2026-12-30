@@ -1,7 +1,7 @@
 """Cuántas tareas a la vez y con qué topes, cambiable en caliente: `config/concurrencia`.
 
-El documento es `{min, media, max, ramMaxGb, gpuMaxGb, techo, at, by}`: cuántas a la vez (`max`;
-`min` y `media` son objetivos para un lanzador que los use), los topes de RAM y de memoria de GPU en
+El documento es `{min, media, max, ramMaxGb, techo, at, by}`: cuántas a la vez (`max`;
+`min` y `media` son objetivos para un lanzador que los use), el tope de RAM en
 GB y el `techo`, la fracción de la semana de la suscripción que se deja gastar (0,3 a 1,0). Lo que
 no
 esté (o esté ilegible) lo pone quien llama con su `base`. `efectivos` es lo que vale ahora;
@@ -19,12 +19,12 @@ from typing import Any
 from bandeja import i18n
 from bandeja.linea import iso
 from bandeja.recursos import Lectura
-from bandeja.store import DELETE, Doc, Store
+from bandeja.store import DELETE, Doc, Store, Write
 
 COLECCION = "config"
 DOC = "concurrencia"
 TOPE = 40  # ni un equipo ni una suscripción dan para más tareas a la vez que esto
-CAMPOS = ("min", "media", "max", "ramMaxGb", "gpuMaxGb", "techo")
+CAMPOS = ("min", "media", "max", "ramMaxGb", "techo")
 ENTEROS = ("min", "media", "max")
 TECHO_MIN = 0.3  # por debajo de un 30 % de la semana no hay trabajo que valga la pena
 TECHO_MAX = 1.0
@@ -36,14 +36,13 @@ MARGEN_CHATS = 2  # sitio para hablar mientras las tareas automáticas ocupan lo
 
 @dataclass(frozen=True)
 class Ajustes:
-    """Lo que vale ahora. `ram_max_gb` None es «lo que quede libre tras la reserva» y `gpu_max_gb`
-    None, «sin límite». `fuente` dice, campo a campo, si viene del `store` o de la base (`json`)."""
+    """Lo que vale ahora. `ram_max_gb` None es «lo que quede libre tras la reserva». `fuente` dice,
+    campo a campo, si viene del `store` o de la base (`json`)."""
 
     min: int
     media: int
     max: int
     ram_max_gb: float | None
-    gpu_max_gb: float | None
     fuente: dict[str, str] = field(default_factory=dict)
     techo: float = 0.9
 
@@ -53,7 +52,6 @@ class Ajustes:
             "media": self.media,
             "max": self.max,
             "ramMaxGb": self.ram_max_gb,
-            "gpuMaxGb": self.gpu_max_gb,
             "techo": self.techo,
         }
 
@@ -93,7 +91,6 @@ class Propios:
 
     max: int | None = None
     ram_max_gb: float | None = None
-    gpu_max_gb: float | None = None
     techo: float | None = None
 
 
@@ -103,7 +100,6 @@ def propios(store: Store) -> Propios:
     return Propios(
         _entero(datos.get("max")),
         _gb(datos.get("ramMaxGb")),
-        _gb(datos.get("gpuMaxGb")),
         _techo(datos.get("techo")),
     )
 
@@ -131,7 +127,6 @@ def _mezcla(datos: dict[str, Any], base: Ajustes) -> tuple[dict[str, Any], dict[
         "media": base.media,
         "max": base.max,
         "ramMaxGb": base.ram_max_gb,
-        "gpuMaxGb": base.gpu_max_gb,
         "techo": base.techo,
     }
     for campo in CAMPOS:
@@ -159,7 +154,6 @@ def efectivos(store: Store, base: Ajustes) -> Ajustes:
         media,
         max(valores["max"], media),
         valores["ramMaxGb"],
-        valores["gpuMaxGb"],
         fuente,
         valores["techo"],
     )
@@ -208,9 +202,8 @@ def validar(
         else:
             g = _gb(v)
             if g is None:
-                nombre = i18n.t("RAM" if campo == "ramMaxGb" else "memoria de GPU")
                 plantilla = i18n.t("La {0} máxima tiene que ser un número de GB mayor que 0: {1}")
-                raise ValueError(plantilla.format(nombre, repr(v)))
+                raise ValueError(plantilla.format(i18n.t("RAM"), repr(v)))
             nuevos[campo] = g
     previo = store.get(COLECCION, DOC)
     # Lo que valdría tras escribir: lo guardado y los cambios, encima de la base.
@@ -221,31 +214,22 @@ def validar(
         else:
             datos[campo] = nuevos[campo]
     v, _ = _mezcla(datos, base)
+    if v["min"] > v["max"]:
+        plantilla = i18n.t("El mínimo ({0}) no puede pasar del máximo ({1})")
+        raise ValueError(plantilla.format(v["min"], v["max"]))
     if v["min"] > v["media"]:
         plantilla = i18n.t("El mínimo ({0}) no puede pasar de la media ({1})")
         raise ValueError(plantilla.format(v["min"], v["media"]))
     if v["media"] > v["max"]:
         plantilla = i18n.t("La media ({0}) no puede pasar del máximo ({1})")
         raise ValueError(plantilla.format(v["media"], v["max"]))
-    if lectura is not None:
-        if (
-            "ramMaxGb" in nuevos
-            and lectura.mem_total_gb is not None
-            and nuevos["ramMaxGb"] > lectura.mem_total_gb
-        ):
-            plantilla = i18n.t(
-                "La RAM máxima ({0} GB) no puede pasar de la memoria del PC ({1} GB)"
-            )
-            raise ValueError(plantilla.format(_num(nuevos["ramMaxGb"]), _num(lectura.mem_total_gb)))
-        if (
-            "gpuMaxGb" in nuevos
-            and lectura.gpu_total_gb is not None
-            and nuevos["gpuMaxGb"] > lectura.gpu_total_gb
-        ):
-            plantilla = i18n.t(
-                "La memoria de GPU máxima ({0} GB) no puede pasar de la de la GPU ({1} GB)"
-            )
-            raise ValueError(plantilla.format(_num(nuevos["gpuMaxGb"]), _num(lectura.gpu_total_gb)))
+    if lectura is not None and (
+        "ramMaxGb" in nuevos
+        and lectura.mem_total_gb is not None
+        and nuevos["ramMaxGb"] > lectura.mem_total_gb
+    ):
+        plantilla = i18n.t("La RAM máxima ({0} GB) no puede pasar de la memoria del PC ({1} GB)")
+        raise ValueError(plantilla.format(_num(nuevos["ramMaxGb"]), _num(lectura.mem_total_gb)))
     return nuevos, previo
 
 
@@ -257,14 +241,27 @@ def guardar(
     by: str,
     lectura: Lectura | None = None,
 ) -> Doc:
+    """Escribe lo que prepara `escritura`."""
+    return store.batch([escritura(store, base, cambios, ahora, by, lectura)])[0]
+
+
+def escritura(
+    store: Store,
+    base: Ajustes,
+    cambios: dict[str, Any],
+    ahora: datetime,
+    by: str,
+    lectura: Lectura | None = None,
+) -> Write:
     """Valida `cambios` (un subconjunto de `CAMPOS`; `None` borra el campo y vuelve a la base) junto
-    a lo que ya vale y escribe `config/concurrencia` con `if_version`. Lanza `ValueError` con el
-    motivo si no cuadra y `VersionConflict` si otro escribió entre medias."""
+    a lo que ya vale y devuelve la escritura de `config/concurrencia` con su `if_version`. Lanza
+    `ValueError` con el motivo si no cuadra; al aplicarla, `VersionConflict` si otro escribió."""
     nuevos, previo = validar(store, base, cambios, lectura)
-    escritura: dict[str, Any] = {c: nuevos[c] for c, v in cambios.items() if v is not None}
-    escritura["at"] = iso(ahora)
-    escritura["by"] = by
-    if previo is None:
-        return store.set(COLECCION, DOC, escritura, None)
-    borrar = {c: {DELETE: True} for c, v in cambios.items() if v is None}
-    return store.update(COLECCION, DOC, {**escritura, **borrar}, previo["version"])
+    datos: dict[str, Any] = {c: nuevos[c] for c, v in cambios.items() if v is not None}
+    datos["at"] = iso(ahora)
+    datos["by"] = by
+    op = "set" if previo is None else "update"
+    if previo is not None:
+        datos |= {c: {DELETE: True} for c, v in cambios.items() if v is None}
+    version = previo["version"] if previo else None
+    return {"op": op, "collection": COLECCION, "doc_id": DOC, "data": datos, "if_version": version}

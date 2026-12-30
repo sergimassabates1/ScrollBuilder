@@ -506,7 +506,7 @@ def test_si_la_persona_pausa_mientras_el_codigo_corta_manda_ella(
     async def a_la_vez() -> None:
         suya = automaticas.pausar(m.nucleo, "T-1", m.ahora)
         corte = pausas.pausar(
-            m.store, m.runner, "T-1", m.ahora, motivo=automaticas.CORTE_LIMITE, reglas=sola
+            m.store, m.runner, "T-1", m.ahora, motivo=automaticas.CORTES_ANTIGUOS[0], reglas=sola
         )
         await asyncio.gather(*([suya, corte] if persona_primero else [corte, suya]))
 

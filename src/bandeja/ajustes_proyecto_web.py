@@ -29,15 +29,17 @@ import subprocess
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import git_proyectos, i18n, proyecto_nuevo
+from bandeja import bienvenida, git_proyectos, i18n, proyecto_nuevo
 from bandeja.adjuntos import IMAGENES, Adjuntos
 from bandeja.config import Config
 from bandeja.extensiones import AjustesProyecto, Nucleo
+from bandeja.proyecto_nuevo import marca, web_marca
 from bandeja.store import Doc
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -152,7 +154,7 @@ def _design_md(cfg: Config, sid: str) -> tuple[str | None, bool]:
     return None, False
 
 
-def _identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
+def identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
     almacen = Adjuntos(nucleo.cfg.adjuntos)
     x = doc["data"].get("identidad")
     x = x if isinstance(x, dict) else {}
@@ -166,8 +168,15 @@ def _identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
             {"id": im["id"], "pie": im.get("pie", ""), "nombre": nombre, "falta": falta}
         )
     del_repo, recortado = _design_md(nucleo.cfg, sid)
+    sin_salir = marca.sin_salir(nucleo.store, sid)
+    web, sc = x.get("web"), nucleo.cfg.scopes.get(sid)
+    hay_web = sc and isinstance(web, dict) and web_marca.leer(sc.repo, web.get("ruta"))
     return {
         "texto": str(x.get("texto") or ""),
+        "logo": bienvenida.url_logo_aceptado(nucleo.store, nucleo.cfg, sid),
+        "web": f"/api/proyecto-nuevo/web/{quote(sid)}" if hay_web else None,
+        "sinSalir": sin_salir[0] if sin_salir else None,
+        "sinSalirMotivo": sin_salir[1] if sin_salir else None,
         "imagenes": imagenes,
         "delRepo": del_repo,
         "delRepoRecortado": recortado,
@@ -191,7 +200,7 @@ async def detalle(nucleo: Nucleo, sid: str) -> dict[str, Any]:
         "color": d.get("color"),
         "versiones": {"scope": doc["version"]},
         **proyecto_nuevo.leer(nucleo.store, nucleo.cfg, sid, d),
-        "identidad": _identidad(nucleo, sid, doc),
+        "identidad": identidad(nucleo, sid, doc),
         "git": await _git(nucleo, sid),
     }
     if (mas := _propio(nucleo).detalle) is not None:

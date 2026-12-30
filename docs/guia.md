@@ -31,7 +31,9 @@ objetivos. Se puede saltar; para volver a verla, añade `?bienvenida` a la direc
 **Empieza por aquí**):
 
 1. **Pregunta algo sin proyecto.** Claude solo busca en la web y lee lo que adjuntes. También puede
-   [crear un proyecto](#crear-un-proyecto-desde-un-chat) si se lo pides.
+   [crear un proyecto](#crear-un-proyecto-desde-un-chat) si se lo pides. Como cualquier chat, además
+   te dice qué hay en el Feed, te enseña una tarjeta y crea tareas; desde que mira el Feed o una
+   tarea, ese chat ya no busca en la web (abre otro para buscar).
 2. **Añade una carpeta desde la web** (desde la guía, o con **Ver más → Añadir una carpeta** sobre la caja del chat; **+** crea un proyecto contándolo). Propone tus repos git y admite otras
    carpetas. Claude puede leer y cambiar lo que haya dentro. No hace falta reiniciar.
 3. **Conecta el móvil con un QR.** En **Ajustes → Acceso**, activa Tailscale (privado, solo tus
@@ -72,15 +74,17 @@ con Codex u OpenCode ni en los proyectos con «Solo la carpeta del proyecto».
 ## Qué necesitas
 
 - Linux, macOS o Windows con WSL2 (Windows a secas no está soportado).
-- curl, git y [uv](https://docs.astral.sh/uv/) (el instalador ofrece instalar uv). Un Ubuntu de
-  escritorio recién instalado no trae curl ni git: `sudo apt install curl git`.
+- curl. Un Ubuntu de escritorio recién instalado no lo trae: `sudo apt install curl`.
+- git, [uv](https://docs.astral.sh/uv/) y [Claude Code](https://code.claude.com/docs/en/overview). Si faltan,
+  el instalador se ofrece a ponerlos (hace falta terminal).
 - uv descarga Python (3.13 o posterior) si no lo tienes.
-- [Claude Code](https://code.claude.com/docs/en/overview) con la sesión iniciada con tu cuenta.
+- Tu propia cuenta de Claude: un plan de pago o una cuenta de API.
 
 ## Tu cuenta y tu plan de Claude
 
-- Scroll Builder no incluye ni modifica Claude Code: lanza **el que tú instalaste**, con tu sesión, y no lee
-  ni guarda tus credenciales. **Una instalación por persona**; no compartas la cuenta.
+- Scroll Builder no incluye ni modifica Claude Code. Lanza el que hay en tu equipo (puesto por ti, o por el
+  instalador oficial de Anthropic si dices que sí al instalar), con tu sesión, y no lee ni guarda tus
+  credenciales. **Una instalación por persona**; no compartas la cuenta.
 - **Revisa las condiciones de tu plan, sobre todo si es para trabajo**
   ([legal y cumplimiento de Claude Code](https://code.claude.com/docs/en/legal-and-compliance),
   [condiciones de consumo](https://www.anthropic.com/legal/consumer-terms)). Esto no es asesoramiento legal.
@@ -98,15 +102,14 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
 ```
 
 Comprueba tu sistema, pregunta antes de instalar uv, instala Scroll Builder y ejecuta `scrollbuilder init`, que
-pide usuario y contraseña (12 caracteres o más). Sin sudo. No instala Claude Code: si falta o no tiene
-sesión, dice qué ejecutar. Repetirlo actualiza Scroll Builder sin tocar tu configuración. Las opciones van
+pide usuario y contraseña (12 caracteres o más). Si faltan git o Claude Code, se ofrece a instalarlos y pregunta antes (sudo solo para git;
+Claude Code con el instalador oficial de Anthropic, sin modificar); la sesión la inicias tú en la página de
+Anthropic. Sin terminal o con --no-interactive no instala ninguno y dice qué ejecutar. Repetirlo actualiza Scroll Builder sin tocar tu configuración. Las opciones van
 detrás de `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
-**¿Empezaste en el móvil?** En `https://scrollbuilder.dev/start/` (con la versión nueva publicada) eliges usuario,
-idioma y preferencia de IA (Claude, Gemini o Codex), sin proyectos, GitHub ni Tailscale. Al terminar entras directo en la app de tu cuenta,
-con ordenador o sin él. Si prefieres instalar ya en un ordenador, usa su opción de enlace para el ordenador: abre
-`/start/#pc=CÓDIGO` con esta orden con `--setup=CÓDIGO`, que trae el usuario y el idioma y no crea proyectos.
-Nunca lleva una contraseña. Los enlaces antiguos que guardaban proyectos los ofrecen solo si los confirmas.
+**¿Empezaste en el móvil?** Ya tienes la cuenta: instala aquí y vincula este ordenador en
+[Ajustes → Cuenta](cuentas.md#vincular-tu-equipo). Si guardas un enlace antiguo con `--setup=CÓDIGO`, sigue valiendo:
+trae tu usuario y tu idioma, nunca una contraseña, y los proyectos que llevara solo los ofrece si los confirmas.
 
 **¿Prefieres leerlo antes?** Descárgalo, léelo y ejecútalo:
 
@@ -160,9 +163,9 @@ siguen funcionando.
 ## Qué hace y qué no
 
 **Hace:** chats que enseñan en directo el trabajo de `claude -p` y lo reanudan si se corta; preguntas
-con botones; tablero de tareas, con una limpieza que propone qué sobra (tú decides); adjuntos y visuales; dictado por voz (opcional, en tu
-equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones automáticas (CI)» ves, sin poder
-tocar nada, las ejecuciones de GitHub Actions de cada proyecto y sus runners propios (con `gh` y tu
+con botones; tablero de tareas, con una limpieza que propone qué sobra (tú decides); adjuntos y visuales; avisos push; dictado por voz (opcional, en tu
+equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones» pruebas en tu
+ordenador, sin GitHub, que un proyecto sigue funcionando; si está en GitHub, debajo ves, sin poder tocar nada, las ejecuciones de GitHub Actions de cada proyecto y sus runners propios (con `gh` y tu
 sesión de GitHub). Trae el Feed de cartas para lo que
 espera tu decisión, Gmail, imágenes y un plugin de reuniones: transcribir necesita el extra `voz` y
 grabar en el ordenador el audio de una llamada, Linux con PipeWire. Tus propias pestañas y trabajos
@@ -218,7 +221,7 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
     git. Lo que no está permitido se deniega, sin preguntar. No se cargan tus ajustes de Claude Code
     ni los del repo, ni ganchos, ni otros conectores (MCP) o plugins. No puede escribir en `.git`.
   - **Qué pierdes:** pasar tests o arrancar la app, subir a GitHub, mover tareas del tablero,
-    subagentes y skills. Las tareas automáticas no arrancan, se revisan ni se reanudan (Ajustes
+    subagentes y skills. Las tareas automáticas no arrancan, se revisan ni se reanudan («En directo»
     dice por qué). Codex y OpenCode no contestan en ningún chat, tampoco en los chats sin proyecto.
     Si la carpeta del proyecto es tu carpeta personal entera (o la contiene), no se lanza nada.
   - **Qué no cierra:** los chats sin proyecto con Claude siguen como estaban (web, adjuntos y
@@ -228,8 +231,10 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
     tú, corren con tus permisos. Lo que ya está en una conversación sigue en ella. Una respuesta que
     ya está en marcha acaba como empezó. No es una caja del sistema operativo: son los permisos de
     Claude Code.
-  - **Probado** con Claude Code 2.1.358 en Linux (`uv run python tests/real_solo_carpeta.py` lo
-    repite con tu cuenta). **En Mac no está probado.**
+  - **Probado en Linux y en macOS 15 (Mac Intel)**, con Claude Code 2.1.358. En Linux, con una sesión
+    real (`uv run python tests/real_solo_carpeta.py` la repite con tu cuenta); en Mac, con el mismo
+    programa y un guion en lugar del modelo (`uv run python tests/medir_solo_carpeta_sin_sesion.py`,
+    sin cuenta ni gasto).
 - **GitHub está apagado hasta que lo enciendas.** `scrollbuilder init` escribe esta línea en
   `config.toml`:
 
@@ -270,9 +275,7 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   suscripción. Con `ANTHROPIC_API_KEY` no se lanza.
   Se apaga con `leer_cuota = false` en `config.toml` (reinicia después; no hay interruptor en Ajustes). Apagada, el
   dato solo llega cuando Claude trabaja y caduca a los 15 minutos: sin uno reciente los frenos por cuota no pueden
-  comprobarse y las tareas automáticas **no arrancan** (lo dicen en Ajustes y en la ficha). «Parar lo que está en
-  marcha al llegar al límite» tampoco actúa con el dato caducado, y lo que se pausó por el límite no sigue solo
-  hasta que haya un dato nuevo. En la práctica, solo
+  comprobarse y las tareas automáticas **no arrancan** (lo dicen «En directo» y la ficha). En la práctica, solo
   arrancan en los 15 minutos siguientes a que Claude haya trabajado. Lo demás que mira la cuota (limpieza, asesor,
   resúmenes) sigue como si quedara.
 - **En qué se va la suscripción.** La vista «Consumo» (en «Más») reparte la cuota de la semana por modelo, proyecto,
@@ -310,6 +313,12 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
 | Registros de cada ejecución | `~/.local/state/bandeja/` |
 
 Claude Code guarda su historial de sesiones donde siempre.
+
+### Versiones de tus proyectos
+
+Antes y después de cada turno que cambia algo, la app guarda una versión del proyecto en sus datos (`versiones/<proyecto>`), fuera de la carpeta del proyecto: si usa git, no toca sus ramas, índice ni registro, y no sube nada. Para volver, pídeselo a Claude o usa `bandeja versiones volver ayer` (`hoy` lo deshace; `lista` las enseña).
+
+Quedan fuera lo que el proyecto ignora, los ficheros de claves por su nombre (`.env`, `*.pem`…), las dependencias, las bases de datos y lo que pese más de 10 MB. Una clave escrita dentro del código sí se guarda. La copia en otra carpeta está apagada: solo se enciende con tu sí desde la web.
 
 ## Actualizar
 

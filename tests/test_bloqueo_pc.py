@@ -200,10 +200,8 @@ def test_la_bandeja_lo_marca_y_el_push_lo_avisa_con_su_nombre(store: Store) -> N
     _bloqueo_pendiente(store, "s1", "b1")
     (it,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
     assert it["bloqueoPc"] is True and it["conImagen"] is False
-    aviso = webpush.avisos_pendientes(store, AHORA)["c:b1"]
-    assert aviso["title"] == "Acción en tu PC: Despliegue PR 300"
-    assert aviso["body"].startswith("Reiniciar el servicio de la demo con sudo")
-    assert aviso["sesion"] == "s1" and aviso["mazo"] == "c:b1"
+    aviso = webpush.urgentes(store, AHORA)["c:b1"]
+    assert aviso == "Acción en tu PC: Despliegue PR 300"
 
 
 def test_una_pregunta_normal_no_es_un_bloqueo(store: Store) -> None:
@@ -221,7 +219,7 @@ def test_una_pregunta_normal_no_es_un_bloqueo(store: Store) -> None:
     store.update("sessions", "s2", {"preguntaPendiente": pend}, doc["version"])
     (it,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
     assert it["bloqueoPc"] is False
-    assert webpush.avisos_pendientes(store, AHORA)["c:q1"]["title"] == "Pregunta en «Precio»"
+    assert webpush.urgentes(store, AHORA)["c:q1"] == "Pregunta en «Precio»"
 
 
 # --- un paso suyo escrito solo en el texto ------------------------------------------------------
@@ -486,3 +484,63 @@ def test_si_ya_lo_pidio_con_la_herramienta_no_sale_dos_veces() -> None:
     p.texto(_EN_TEXTO)
     assert p.accion_en_texto("r1") is None
     assert p.preguntas() == ["b1"]
+
+
+_PIDE = "Ejecuta esto en tu terminal:\n```\nx\n```"
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        f"Esto borra tus datos locales.\n{_PIDE}",
+        f"Esto borra tus datos locales.\n\n{_PIDE}",
+        f"{_PIDE}\n\nEsto borra tus datos locales.",
+        "Ejecuta `xx` en tu terminal.\n\nOjo: borra tus datos locales.",
+        "Falta un paso tuyo: limpiar.\n\n```\nx\n```\nEsto borra tus datos locales.",
+        f"{_PIDE[:-9]}\nAntes de nada: "
+        + "muy " * 35
+        + "esto borra tus datos locales.\n```\nx\n```",
+    ],
+)
+def test_el_aviso_llega_a_la_tarjeta_entero_este_donde_este(texto: str) -> None:
+    """Si el aviso se queda en el chat, o cortado, el usuario borra algo sin saberlo."""
+    e = bloqueo_pc.desde_texto(texto)
+    assert e is not None and e["pasos"][-1]["comando"] in ("x", "xx")
+    assert "borra tus datos locales" in " ".join(p.get("texto", "") for p in e["pasos"])
+
+
+def test_el_aviso_de_un_por_si_acaso_no_se_mezcla_con_el_paso() -> None:
+    e = bloqueo_pc.desde_texto(f"{_PIDE}\n\nSi algo va mal, esto borra la copia: `y`.")
+    assert e is not None and e["pasos"] == [{"comando": "x"}]
+
+
+@pytest.mark.parametrize(
+    "antes", ["**Si algo va mal:**\n\n1. Cierra la app.\n", "### Para volver atrás\n\nCierra.\n\n"]
+)
+def test_bajo_un_por_si_acaso_el_comando_en_linea_no_se_da(antes: str) -> None:
+    e = bloqueo_pc.desde_texto(f"{antes}2. Ejecuta `git revert HEAD` en tu terminal.")
+    assert e is not None and [list(x) for x in e["pasos"]] == [["texto"]]
+
+
+def test_revertir_algo_pendiente_es_un_paso_de_verdad() -> None:
+    e = bloqueo_pc.desde_texto(f"## Para revertir la migración pendiente\n\n{_PIDE}")
+    assert e is not None and e["pasos"][-1]["comando"] == "x"
+
+
+@pytest.mark.parametrize(
+    "titulo",
+    [
+        "### Para deshacer los cambios pendientes",
+        "### Para volver atrás y dejar la migración pendiente:",
+        "### Cómo volver atrás (con cambios pendientes)",
+        "## Para revertir la migración pendiente si algo va mal:",
+        "## Para revertir la migración pendiente en caso de fallo:",
+    ],
+)
+def test_un_por_si_acaso_que_habla_de_algo_pendiente_no_da_el_comando(titulo: str) -> None:
+    assert bloqueo_pc.desde_texto(f"{titulo}\n\n{_PIDE}") is None
+
+
+def test_un_por_si_falla_detras_del_aviso_no_lo_tapa() -> None:
+    e = bloqueo_pc.desde_texto(f"Vas a perder los datos. Si falla, avísame.\n\n{_PIDE}")
+    assert e is not None and e["pasos"][0]["texto"] == "Vas a perder los datos"

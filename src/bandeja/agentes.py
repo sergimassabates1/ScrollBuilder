@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from bandeja import codex, instalar, opencode
+from bandeja.entorno import API_VARS, scrubbed_env
 
 TTL_S = 60.0
 ESPERA_S = 10.0
@@ -30,6 +31,12 @@ PLANES = {
     "team": "Team",
     "enterprise": "Enterprise",
 }
+
+# Con una de estas, `claude -p` puede cobrar por uso aunque haya sesión con suscripción.
+# Claude Code va por la nube (y cobra ella) solo si la variable está encendida: «0» la apaga.
+NUBES = ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
+APAGADA = ("", "0", "false", "no", "off")
+PAGO_POR_USO = (*API_VARS, *NUBES)
 
 _cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 
@@ -46,7 +53,15 @@ def _claude(programa: str) -> dict[str, Any]:
             sesion = dicho if isinstance(dicho, bool) else None
             tipo = datos.get("subscriptionType")
             plan = PLANES.get(tipo.lower()) if sesion and isinstance(tipo, str) else None
-    return {"instalado": ruta is not None, "sesion": sesion} | ({"plan": plan} if plan else {})
+    entorno = scrubbed_env({})
+    nube = any(entorno.get(v, "").strip().lower() not in APAGADA for v in NUBES)
+    if nube or any(entorno.get(v) for v in API_VARS):
+        plan = None
+    visto: dict[str, Any] = {"instalado": ruta is not None, "sesion": sesion}
+    # Una clave a otra dirección (un proxy) puede no cobrar: eso no se afirma.
+    if nube or (entorno.get("ANTHROPIC_API_KEY") and not entorno.get("ANTHROPIC_BASE_URL")):
+        visto["porUso"] = True
+    return visto | ({"plan": plan} if plan else {})
 
 
 def _codex(refrescar: bool = False) -> dict[str, Any]:
@@ -61,8 +76,8 @@ def _antigravity() -> bool:
 
 
 def detectar(claude_bin: str = "claude", refrescar: bool = False) -> list[dict[str, Any]]:
-    """`[{id, nombre, instalado, sesion}]` (Claude, además `plan` si se sabe), guardado un rato:
-    preguntar lanza programas."""
+    """`[{id, nombre, instalado, sesion}]` (Claude, además `plan` si se sabe y `porUso` si cobra),
+    guardado un rato: preguntar lanza programas."""
     visto = _cache.get(claude_bin)
     if visto and not refrescar and time.monotonic() - visto[0] < TTL_S:
         return visto[1]

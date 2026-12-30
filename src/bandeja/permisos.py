@@ -88,6 +88,7 @@ _SUBCOMANDOS = (
     "consumo",
     "plugin",
     "gpu estado",
+    "versiones",
 )
 _BANDEJA = tuple(f"uv run bandeja {s}{resto}" for s in _SUBCOMANDOS for resto in ("", " *"))
 _BANDEJA += ("uv run bandeja --help", "uv run bandeja --version")
@@ -112,6 +113,11 @@ _BASH_PERMITIDO = (
     "uv run pytest *",
     "uv run ruff *",
     "bandeja tablero *",
+    # Las que dictan las reglas de carpeta del runner, tal cual las dicen (sin `uv run`)
+    "bandeja versiones",
+    "bandeja versiones *",
+    "bandeja plugin nuevo",
+    "bandeja plugin nuevo *",
     "export *",
     "git fetch*",
     "git worktree *",

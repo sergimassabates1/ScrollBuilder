@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Any
 
 from bandeja import consumo as cs
-from bandeja import i18n
+from bandeja import hoja, i18n
 from bandeja.reparto import nombre_tipo
 
 CSS = """
@@ -498,7 +498,7 @@ def renderizar(
             )
         )
         + "</p>",
-        "</main></body></html>",
+        f"</main>{hoja.firma()}</body></html>",
     ]
     return "".join(partes)
 

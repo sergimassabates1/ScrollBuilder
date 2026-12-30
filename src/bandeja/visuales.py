@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from bandeja import i18n
+from bandeja import hoja, i18n
 from bandeja.config import dir_datos
 from bandeja.preguntas import ORIGEN_EN_RESPUESTA, SERVIDOR
 
@@ -60,6 +60,7 @@ EDAD_MIN_PURGA_S = 24 * 3600
 PARCIAL_MAX_S = 3600  # una copia a medias de hace más de una hora es un resto de un run caído
 TITULO_MAX = 80
 MOTIVO_NOTA_MAX = 90  # de `pedir_nota`
+DECISION_MAX = 90  # de `opcion_de`
 NOTA_MAX = 300
 # Para qué se enseña: `mirar`, el usuario tiene que verlo y sale en el Feed como carta por juzgar;
 # `prueba`, es la evidencia de que algo funciona y se queda en el hilo de su conversación.
@@ -107,6 +108,10 @@ _ID = re.compile(r"^[0-9a-f]{32}$")
 ID_EN_RESPUESTA = re.compile(r"\(visual ([0-9a-f]{32})\)")
 _PERMITIDAS = ", ".join(sorted(TIPOS))
 # La línea de la respuesta de `mostrar` cuando la petición de nota cumple la regla.
+# La línea «recorrido <id>: …» de la respuesta: lo que la carta necesita para pintar su portada.
+RECORRIDO_EN_RESPUESTA = re.compile(
+    r"^recorrido ([0-9a-f]{32}): pasos=(\d+) partes=(\d+) capturas=([0-9a-f,]+)$", re.MULTILINE
+)
 PIDE_NOTA_EN_RESPUESTA = re.compile(
     r"^(?:Nota pedida al usuario|Rating requested from the user): (.{1,90})$", re.MULTILINE
 )
@@ -123,8 +128,15 @@ DESCRIPCION = i18n.t(
     "sale como una tarjeta en el chat, que puede abrir a pantalla completa. "
     "Úsala al terminar algo visual en vez de dar solo la ruta: para una web o "
     "una demo, haz una captura y enséñala; un HTML autocontenido se enseña tal "
-    "cual (se abre aislado y no carga nada de internet). Pasa `ruta` (un fichero "
-    "de tus carpetas de trabajo, hasta {0} MB) o `url`, nunca las dos, y `para`: "
+    "cual (se abre aislado y no carga nada de internet). Si ese HTML lo escribes tú "
+    "(informe, resumen, antes y después), hazlo sin `<style>` ni CSS: la app le pone su diseño, "
+    "claro y oscuro, a las etiquetas normales, a `<progress>` y a `.cifras` "
+    "(`<div><b>37</b>reservas</div>` por cifra), `.comparar` (un `<div>` por lado) y `.nota`; en "
+    "un SVG, `currentColor` en vez de negro. La firma la añade ella. Pasa solo una: `ruta` (un "
+    "fichero de tus carpetas de trabajo, hasta {0} MB), `url` o `recorrido`. Al "
+    "terminar un proceso de varias pantallas o pasos, la entrega es un `recorrido` "
+    "con una captura real de cada paso, de principio a fin y muy corto; para una "
+    "sola pantalla basta una captura. Pasa también `para`: "
     "«mirar» solo si el usuario tiene que verlo para juzgar o decidir algo (le "
     "sale en el Feed); «prueba» si es la evidencia de que algo funciona (antes y "
     "después, otro tamaño, un test): se queda en esta conversación y no le "
@@ -136,7 +148,10 @@ DESCRIPCION = i18n.t(
     "hecho con código); las que generó `imaginar` salen solas como «generada». "
     "El usuario lo ve en una etiqueta y juzga distinto una captura (lo que hay) "
     "que un concepto (lo que podría haber). Se guarda una copia: si cambias el "
-    "fichero, vuelve a llamarla. También vale desde un subagente."
+    "fichero, vuelve a llamarla. También vale desde un subagente. Cada llamada es una "
+    "publicación de su Feed: una por tema, aunque estén relacionados. Pero si son "
+    "alternativas de una misma decisión (cuatro logos, tres portadas), pon en todas la "
+    "misma `opcion_de`: salen juntas en una sola y elige A, B, C o D."
 ).format(TAMANO_MAX // (1024 * 1024), TITULO_CORTO_MAX, NOTA_CORTA_MAX)
 
 ESQUEMA: dict[str, Any] = {
@@ -149,6 +164,59 @@ ESQUEMA: dict[str, Any] = {
             ),
         },
         "url": {"type": "string", "description": i18n.t("URL http o https (en vez de `ruta`).")},
+        "recorrido": {
+            "type": "object",
+            "description": i18n.t(
+                "Un proceso entero con sus capturas (en vez de `ruta` o `url`): 1 a 6 partes, 1 a "
+                "12 pasos por parte y 30 en total. Textos de una línea. `resumen` (tabla de 2 a 4 "
+                "columnas, hasta 8 filas) y `cierre` (hasta 5 puntos) son opcionales."
+            ),
+            "properties": {
+                "resumen": {
+                    "type": "object",
+                    "properties": {
+                        "columnas": {"type": "array", "items": {"type": "string"}},
+                        "filas": {
+                            "type": "array",
+                            "items": {"type": "array", "items": {"type": "string"}},
+                        },
+                    },
+                    "required": ["columnas", "filas"],
+                },
+                "partes": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "titulo": {"type": "string"},
+                            "nota": {"type": "string"},
+                            "pasos": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "imagen": {"type": "string"},
+                                        "titulo": {"type": "string"},
+                                        "nota": {"type": "string"},
+                                    },
+                                    "required": ["imagen", "titulo"],
+                                },
+                            },
+                        },
+                        "required": ["titulo", "pasos"],
+                    },
+                },
+                "cierre": {
+                    "type": "object",
+                    "properties": {
+                        "titulo": {"type": "string"},
+                        "puntos": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["titulo", "puntos"],
+                },
+            },
+            "required": ["partes"],
+        },
         "titulo": {
             "type": "string",
             "maxLength": TITULO_CORTO_MAX,
@@ -179,6 +247,15 @@ ESQUEMA: dict[str, Any] = {
             "type": "string",
             "maxLength": NOTA_CORTA_MAX,
             "description": i18n.t("Opcional: una línea con qué debe mirar el usuario."),
+        },
+        "opcion_de": {
+            "type": "string",
+            "maxLength": DECISION_MAX,
+            "description": i18n.t(
+                "Solo si esta imagen es una de varias alternativas entre las que el usuario elige "
+                "una: la decisión, en una pregunta corta e idéntica en todas («¿Qué logo "
+                "usamos?»). El `titulo` es el nombre de esta opción."
+            ),
         },
         "pedir_nota": {
             "type": "string",
@@ -262,19 +339,33 @@ def _ruta(valor: Any) -> str:
     return ruta
 
 
-def validar(entrada: Any) -> dict[str, str]:
-    """La entrada normalizada (`ruta` o `url`, `titulo`, `nota` y `para`) o `VisualInvalido`.
+def validar(entrada: Any) -> dict[str, Any]:
+    """La entrada normalizada (`ruta`, `url` o `recorrido`, `titulo`, `nota` y `para`) o
+    `VisualInvalido`.
     Aquí `para` es opcional y valen los topes largos: también relee lo enseñado antes de ellos.
     Lo que se exige a una llamada nueva está en `exigir_demo`."""
     if not isinstance(entrada, dict):
         raise VisualInvalido(
             i18n.t("los argumentos deben ser un objeto con `ruta` o `url` y `titulo`")
         )
-    tiene_ruta, tiene_url = entrada.get("ruta") is not None, entrada.get("url") is not None
-    if tiene_ruta == tiene_url:
-        raise VisualInvalido(i18n.t("pasa ruta o url (una de las dos)"))
-    fuente = {"ruta": _ruta(entrada["ruta"])} if tiene_ruta else {"url": _url(entrada["url"])}
+    fuentes = [k for k in ("ruta", "url", "recorrido") if entrada.get(k) is not None]
+    if len(fuentes) != 1:
+        raise VisualInvalido(i18n.t("pasa ruta o url o recorrido (solo una de las tres)"))
+    fuente: dict[str, Any]
+    if fuentes == ["ruta"]:
+        fuente = {"ruta": _ruta(entrada["ruta"])}
+    elif fuentes == ["url"]:
+        fuente = {"url": _url(entrada["url"])}
+    else:
+        from bandeja import recorrido  # aquí: `recorrido` usa este módulo
+
+        fuente = {"recorrido": recorrido.validar(entrada["recorrido"])}
     pide = _una_linea(entrada.get("pedir_nota"), "pedir_nota", MOTIVO_NOTA_MAX, obligatorio=False)
+    decision = _una_linea(entrada.get("opcion_de"), "opcion_de", DECISION_MAX, obligatorio=False)
+    if decision and TIPOS[_ext(str(fuente.get("ruta") or "x.html"))][1] != "imagen":
+        raise VisualInvalido(
+            i18n.t("`opcion_de` solo va con una imagen: de lo demás, enseña una captura")
+        )
     origen = origen_declarado(entrada.get("origen"), "origen")
     para = entrada.get("para")
     if para is not None and para not in PARA:
@@ -286,10 +377,11 @@ def validar(entrada: Any) -> dict[str, str]:
         **({"origen": origen} if origen else {}),
         **({"para": para} if para else {}),
         **({"pedir_nota": pide} if pide else {}),
+        **({"opcion_de": decision} if decision else {}),
     }
 
 
-def exigir_demo(validado: dict[str, str]) -> None:
+def exigir_demo(validado: dict[str, Any]) -> None:
     """Lo que se exige a una llamada nueva a `mostrar`: decir si el usuario tiene que mirarlo y
     un título y una nota que se entiendan sin conocer el trabajo."""
     if "para" not in validado:
@@ -301,6 +393,10 @@ def exigir_demo(validado: dict[str, str]) -> None:
         )
     if validado.get("pedir_nota") and validado["para"] != "mirar":
         raise VisualInvalido(i18n.t("`pedir_nota` solo va con `para`: «mirar»"))
+    if validado.get("opcion_de") and validado["para"] != "mirar":
+        raise VisualInvalido(i18n.t("`opcion_de` solo va con `para`: «mirar»"))
+    if validado.get("opcion_de") and validado.get("pedir_nota"):
+        raise VisualInvalido(i18n.t("con `opcion_de` no se pide nota: elegir ya es la respuesta"))
     titulo, nota = validado["titulo"], validado["nota"]
     if len(titulo) > TITULO_CORTO_MAX:
         raise VisualInvalido(
@@ -422,12 +518,15 @@ def linea_origen(meta: dict[str, Any]) -> str:
     return f"origen {meta['id']}: {meta['origen']}{modelo}"
 
 
-def ficha(validado: dict[str, str]) -> dict[str, str]:
+def ficha(validado: dict[str, Any]) -> dict[str, str]:
     """Lo que `hilo.py` sabe del visual antes de su resultado: clase, título, nota, para qué se
     enseña y la URL."""
-    datos: dict[str, str] = {k: validado[k] for k in ("titulo", "nota", "para") if k in validado}
+    claves = ("titulo", "nota", "para", "opcion_de")
+    datos: dict[str, str] = {k: validado[k] for k in claves if k in validado}
     if "url" in validado:
         return {"clase": "url", **datos, "url": validado["url"]}
+    if "recorrido" in validado:
+        return {"clase": "html", **datos}
     clase = TIPOS[_ext(validado["ruta"].rsplit("/", 1)[-1])][1]
     return {"clase": clase, **datos}
 
@@ -448,6 +547,11 @@ def respuesta(meta: dict[str, Any], pedida: str | None = None, rechazo: str | No
         ).format(meta["id"])
     if linea := linea_origen(meta):
         texto += f"\n{linea}"
+    if r := meta.get("recorrido"):
+        texto += (
+            f"\nrecorrido {meta['id']}: pasos={r['pasos']} partes={r['partes']} "
+            f"capturas={','.join(r['capturas'])}"
+        )
     if pedida:
         texto += i18n.t("\nNota pedida al usuario: {0}").format(pedida)
     elif rechazo:
@@ -514,6 +618,10 @@ class Visuales:
         v = validar(entrada)
         if "url" in v:
             return ficha(v)
+        if "recorrido" in v:
+            from bandeja import recorrido
+
+            return recorrido.guardar(self, v, cwd)
         real = self.fichero(v["ruta"], cwd)
         return self.guardar_fichero(
             real, v["titulo"], v["nota"], origen=v.get("origen"), exigir_origen=exigir_origen
@@ -567,11 +675,13 @@ class Visuales:
         origen: str | None = None,
         exigir_origen: bool = False,
         campo_origen: str = "origen",
+        reutilizar: bool = False,
     ) -> dict[str, Any]:
         """Copia al almacén un fichero ya validado (`fichero`) o que generó el propio núcleo (las
         imágenes de `imaginar`) y devuelve lo que ve la web. Salvo `de_confianza` (lo
         generó el núcleo, y puede estar fuera de las carpetas), al copiarlo se vuelve a comprobar
-        que sigue dentro de las carpetas permitidas."""
+        que sigue dentro de las carpetas permitidas. Con `reutilizar`, una imagen que ya se
+        enseñó conserva su id: así se sabe que es la misma y no sale dos veces en el Feed."""
         ext = _ext(real.name)
         if ext not in TIPOS:
             raise VisualInvalido(i18n.t("extensión no permitida; vale: {0}").format(_PERMITIDAS))
@@ -600,6 +710,11 @@ class Visuales:
         finally:
             os.close(fd)
         tipo, clase = TIPOS[ext]
+        if clase == "html":  # la copia, nunca el fichero de quien lo enseña
+            destino.write_bytes(hoja.vestir(destino.read_bytes()))
+        if reutilizar and (previa := self._ya_guardada(destino, origen)) is not None:
+            destino.unlink(missing_ok=True)
+            return previa
         meta: dict[str, Any] = {
             "id": vid,
             "clase": clase,
@@ -619,6 +734,52 @@ class Visuales:
             meta["vista"] = self._vista_pdf(destino, vid)
         self._ruta_meta(vid).write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
         return self.publico(meta)
+
+    def _ya_guardada(self, copia: Path, origen: str | None) -> dict[str, Any] | None:
+        """El visual de las últimas 24 h con la misma imagen y el mismo origen que `copia`."""
+        reciente = time.time() - EDAD_MIN_PURGA_S
+        datos = copia.read_bytes()
+        for f in self.carpeta.glob(f"*{copia.suffix}"):
+            try:
+                info = f.stat()
+                if (
+                    f == copia
+                    or not _ID.match(f.stem)
+                    or info.st_size != len(datos)
+                    or info.st_mtime < reciente
+                    or f.read_bytes() != datos
+                ):
+                    continue
+                meta = json.loads(self._ruta_meta(f.stem).read_text("utf-8"))
+                if meta.get("origen") != origen:
+                    continue
+                os.utime(f)  # vuelve a estar a la vista: la purga no se la lleva
+                return self.publico(meta)
+            except (OSError, ValueError):  # a medias o sin ficha: no sirve para reutilizar
+                continue
+        return None
+
+    def anotar(self, vid: str, datos: dict[str, Any]) -> dict[str, Any]:
+        """Suma datos a la ficha de un visual ya guardado y devuelve lo que ve la web."""
+        ruta = self._ruta_meta(vid)
+        meta = {**json.loads(ruta.read_text("utf-8")), **datos}
+        ruta.write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
+        return self.publico(meta)
+
+    def _juntar_recorridos(self, grupos: dict[str, list[tuple[Path, int, float]]]) -> None:
+        """Las capturas de portada de un recorrido se cuentan con él: la purga se las lleva o las
+        deja juntas."""
+        for clave in list(grupos):
+            if clave not in grupos:
+                continue
+            try:
+                meta = json.loads(self._ruta_meta(clave).read_text("utf-8"))
+                capturas = meta["recorrido"]["capturas"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            for captura in capturas:
+                if captura != clave:
+                    grupos[clave] += grupos.pop(captura, [])
 
     def _hacer_sitio(self, necesario: int) -> None:
         """Si `necesario` no cabe en la cuota, borra los visuales más viejos, nunca los de
@@ -641,6 +802,7 @@ class Visuales:
         ocupado = sum(t for g in grupos.values() for _, t, _ in g)
         if ocupado + necesario <= CUOTA_MAX:
             return
+        self._juntar_recorridos(grupos)
         viejos = sorted(
             (min(m for _, _, m in g), clave)
             for clave, g in grupos.items()
@@ -831,12 +993,19 @@ class Visuales:
     def _ruta_vista(self, vid: str) -> Path:
         return self.carpeta / f"{vid}.vista.png"
 
+    def ficha(self, vid: str) -> dict[str, Any] | None:
+        """La ficha pública de un visual, o None si ya no está."""
+        try:
+            return self.publico(self.meta(vid))
+        except KeyError:
+            return None
+
     @staticmethod
     def publico(meta: dict[str, Any]) -> dict[str, Any]:
         """Lo que ve la web: sin la ruta del PC."""
         claves = (
             *("id", "clase", "tipo", "titulo", "nota", "nombre", "tamano", "vista"),
-            *("origen", "modelo"),
+            *("origen", "modelo", "recorrido"),
         )
         return {k: meta[k] for k in claves if k in meta}
 

@@ -26,6 +26,8 @@ test("una pregunta de tarea con dos opciones Sí / No es Sí / No; con otras, es
   assert.equal(C.tipoDe("tarea", tarea("A-2", "x", ["A) No", "B) Sí"])), "sino");
   assert.equal(C.tipoDe("tarea", tarea("A-3", "x", ["A) ejemplo.app", "B) ejemplo.com", "C) getejemplo.com"])), "pregunta");
   assert.equal(C.tipoDe("tarea", tarea("A-4", "x", ["A) Sí", "B) No", "C) Quizá"])), "pregunta");
+  const deImagenes = { eleccion: true, questions: [pregunta({ options: [op("Sí"), op("No")] })] };
+  assert.equal(C.tipoDe("chat", deImagenes), "pregunta"); // se elige una imagen, aunque se llamen Sí y No
   assert.equal(C.tipoDe("tarea", tarea("A-5", "x", [])), "pregunta"); // sin opciones: solo «Otra…»
 });
 
@@ -182,6 +184,12 @@ test("un aviso informativo con más preguntas detrás no es una Demostración", 
   assert.equal(C.tipoDe("chat", chat("b", "x", [aviso, pregunta()])), "pregunta");
 });
 
+test("la pregunta de un tope lleva de título la tarea: su texto es el mismo en todas", () => {
+  const c = C.cartaDe("tarea", tarea("T-3", "x", ["Mira qué ha fallado", "Cancelar la tarea"], { text: "Claude ha intentado esta tarea 3 veces.", deTope: true }));
+  assert.equal(c.titulo, "Elegir dominio");
+  assert.equal(c.texto, "Claude ha intentado esta tarea 3 veces.");
+});
+
 test("la fila de cifras se rellena desde la tarea: VENCE, DESBLOQUEA y OBJETIVO", () => {
   const q = chat("p", "proy-a", [pregunta()], { task: "PRA-146", colgadas: [{ id: "A" }, { id: "B" }], colgadasTotal: 2 });
   const tareas = { "PRA-146": { due: "2026-12-04", goal: "g1" } };
@@ -320,6 +328,19 @@ test("repartir ordena por prioridad y luego por antigüedad", () => {
   assert.deepEqual(cartas[1].motivos, ["vence"]);
 });
 
+test("en el Feed, lo más nuevo arriba, sea cual sea su prioridad; sin fecha, al final", () => {
+  const con = (id, since, nivel) => chat(id, "x", [pregunta()], { since, prioridad: { nivel, puntos: 1, motivos: [] } });
+  const cartas = C.repartir({ preguntas_chat: [con("vieja", "2026-12-01T08:00:00Z", 1), con("nueva", "2026-12-03T08:00:00Z", 3), con("sin", "", 1), con("media", "2026-12-02T10:00:00+01:00", 2)] });
+  assert.deepEqual(C.loNuevoArriba(cartas).map((c) => c.id), ["nueva", "media", "vieja", "sin"]);
+  const tanda = C.repartir({ preguntas_chat: [1, 2, 3].map((n) => con(`p${n}`, `2026-12-03T08:00:00.00${n}Z`, 3)) });
+  assert.deepEqual(C.loNuevoArriba(tanda).map((c) => c.id), ["p1", "p2", "p3"]); // las de una misma tanda, en su orden
+  // Lo que tiene parado un proyecto va delante aunque sea más viejo, también cada pregunta de su consulta.
+  const parte = { id: "parte", since: "2026-12-05T08:00:00Z", key: "c:m~1", parte: { madre: { key: "c:m" } } };
+  const orden = C.loNuevoArriba([...cartas.map((c) => ({ ...c, key: c.id })), parte], ["vieja", "c:m"]);
+  assert.deepEqual(orden.slice(0, 2).map((c) => [c.id, c.para]), [["parte", true], ["vieja", true]]);
+  assert.ok(orden.slice(2).every((c) => !c.para));
+});
+
 test("un aviso del editor es una Demostración", () => {
   const aviso = { key: "e:2026-12-08", id: "e:2026-12-08", scope: "*", titulo: "Decidido sin ti", texto: "Se eligió la opción recomendada en 2 cartas.", since: "2026-12-08T00:00:00Z", fuente: "aviso" };
   assert.equal(C.tipoDe("aviso", aviso), "demostracion");
@@ -446,11 +467,13 @@ test("una carta sin clasificar con texto legal, irreversible o de dinero (dólar
 
 // --- El feed: cada carta pendiente es un post ---------------------------------------------------------------------
 const IMG = "a".repeat(32), VID = "b".repeat(32);
-test("el post enseña los medios de la carta; sin ellos, las imágenes de las opciones en el orden de sus botones", () => {
+test("el post enseña primero las imágenes de las opciones, con la letra de su botón, y luego los medios de la carta", () => {
   const conMedios = { medios: [{ clase: "video", id: VID }], pasos: [] };
   assert.deepEqual(C.mediosDePost(conMedios).map((m) => m.clase), ["video"]);
   const conImagenEnOpcion = { medios: [], pasos: [{ opciones: [{ label: "A", imagen: null }, { label: "B", imagen: IMG }, { label: "C", imagen: VID, rec: true }] }] };
-  assert.deepEqual(C.mediosDePost(conImagenEnOpcion).map((m) => [m.clase, m.id, m.opcion]), [["imagen", VID, "C"], ["imagen", IMG, "B"]]);
+  assert.deepEqual(C.mediosDePost(conImagenEnOpcion).map((m) => [m.clase, m.id, m.opcion]), [["imagen", VID, "A · C"], ["imagen", IMG, "C · B"]]);
+  const conLosDos = { ...conImagenEnOpcion, medios: [{ clase: "pdf", id: "c".repeat(32) }] };
+  assert.deepEqual(C.mediosDePost(conLosDos).map((m) => m.clase), ["imagen", "imagen", "pdf"]);
   assert.deepEqual(C.mediosDePost({ medios: [], pasos: [{ opciones: [{ label: "A", imagen: "no-es-un-id" }] }] }), []);
   assert.deepEqual(C.mediosDePost({ medios: [], pasos: [] }), []);
   assert.deepEqual(C.mediosDePost(null), []);

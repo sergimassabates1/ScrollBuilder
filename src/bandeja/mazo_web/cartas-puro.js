@@ -35,9 +35,16 @@
     { a: "#8a9a3b", b: "#bcd062", c: "#e3edb4" },
   ];
   function hash(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
-  function colorProyecto(scope) {
+  // Mezcla `hex` (#rrggbb) con negro o blanco, en la proporción `t`.
+  const mezcla = (hex, con, t) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - t) + con * t).toString(16).padStart(2, "0")).join("")}`;
+  // `propio`: el color del proyecto en la app (#rgb o #rrggbb). Sin él, uno estable por su nombre.
+  function colorProyecto(scope, propio) {
     const s = String(scope || "");
-    return COLORES[s] || RESERVA[hash(s) % RESERVA.length];
+    if (COLORES[s]) return COLORES[s];
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(propio || ""));
+    if (!m) return RESERVA[hash(s) % RESERVA.length];
+    const b = `#${m[1].length === 3 ? [...m[1]].map((x) => x + x).join("") : m[1]}`;
+    return { a: mezcla(b, 0, 0.2), b, c: mezcla(b, 255, 0.5) };
   }
   // Contraste WCAG entre dos colores #rrggbb: la inicial tiene que leerse sobre su color.
   function luminancia(hex) {
@@ -92,6 +99,7 @@
     if (fuente === "visual") return "demostracion";
     if (TIPO_DE_FUENTE[fuente]) return TIPO_DE_FUENTE[fuente];
     if (fuente === "aviso") return "demostracion"; // lo que el editor decidió sin el usuario: se lee y se da por visto
+    if (it.eleccion) return "pregunta"; // se elige una imagen, se llamen como se llamen
     if (fuente === "tarea") return esSiNo(it.options || []) ? "sino" : "pregunta";
     // una pregunta con botones de una conversación: manda la primera pregunta
     const q = (it.questions || [])[0] || {};
@@ -113,7 +121,7 @@
     return `${Number(m[3])} ${meses[Number(m[2]) - 1]}`;
   };
   const LARGO = 120; // un enunciado más largo no cabe de título: manda el título de la tarea
-  const medioDe = (v) => (v && typeof v === "object" && ID_VISUAL.test(String(v.id || "")) && ["imagen", "video", "html", "pdf", "url"].includes(v.clase) ? { clase: v.clase, id: v.id, titulo: v.titulo || "", origen: v.origen || null, ...(v.clase === "pdf" ? { vista: !!v.vista, nombre: v.nombre || "" } : v.clase === "url" ? { url: v.url || "" } : {}) } : null);
+  const medioDe = (v) => (v && typeof v === "object" && ID_VISUAL.test(String(v.id || "")) && ["imagen", "video", "html", "pdf", "url"].includes(v.clase) ? { clase: v.clase, id: v.id, titulo: v.titulo || "", origen: v.origen || null, ...(v.clase === "pdf" ? { vista: !!v.vista, nombre: v.nombre || "" } : v.clase === "url" ? { url: v.url || "" } : v.clase === "html" && v.recorrido ? { recorrido: v.recorrido } : {}) } : null);
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
   // Las líneas «Etiqueta: texto» del detalle. Las que escribe este fichero llegan ya en el idioma de la app; las del
@@ -179,7 +187,8 @@
 
   function cartaTarea(it) {
     const texto = String(it.text || "");
-    const corto = texto && texto.length <= LARGO;
+    // La de un tope dice lo mismo en todas las tareas: de titular va la tarea, o parecen la misma tarjeta que vuelve.
+    const corto = texto && texto.length <= LARGO && !it.deTope;
     const opciones = (it.options || []).map((o, i) => { const p = partirOpcion(o); return { i, label: p.titulo || limpia(o), efecto: p.efecto, rec: i === it.recommended || esRec(o), imagen: null, texto: String(o) }; });
     const cifras = [];
     if (it.due) cifras.push({ k: "Vence", v: fechaCorta(it.due) || String(it.due) });
@@ -246,7 +255,7 @@
     };
   }
 
-  // Todas las cartas de la Bandeja (`/api/bandeja`), de la más antigua a la más reciente: lo que lleva esperando, primero.
+  // Todas las cartas de la Bandeja (`/api/bandeja`), por prioridad y, a igualdad, lo que lleva más esperando primero.
   // `oportunidades_por_validar` es la fuente del tipo Oportunidad: aún no existe en el servidor,
   // así que hoy no llega ninguna; el tipo ya está listo para cuando llegue.
   // La fila de cifras de una carta con tarea: VENCE (`due` de la tarea), DESBLOQUEA (cuántas tareas esperan esta) y OBJETIVO (el nombre
@@ -280,6 +289,16 @@
     const ms = (v) => { const d = Date.parse(v || ""); return isFinite(d) ? d : Infinity; };
     // Primero lo más prioritario (1 antes que 3); a igual prioridad, lo que lleva más esperando.
     return out.sort((x, y) => x.prioridad - y.prioridad || ms(x.since) - ms(y.since) || (x.key < y.key ? -1 : 1));
+  }
+
+  // El Feed: delante lo que tiene parado un proyecto (`paran`, sus claves) y, después, lo más nuevo arriba (pedido por el dueño
+  // el 2026-12-29); lo que no dice desde cuándo está, al final. Los montones, el Top 5 y la voz siguen el orden de `repartir`.
+  function loNuevoArriba(cartas, paran) {
+    const claves = new Set(paran || []);
+    const para = (c) => Number(claves.has((c.parte ? c.parte.madre : c).key));
+    // por segundos: las preguntas de una misma tanda se llevan 1 ms (`_hora_en_orden`) y conservan el orden en que se hicieron
+    const seg = (c) => { const d = Date.parse(c.since || ""); return isFinite(d) ? Math.floor(d / 1000) : 0; };
+    return cartas.map((c) => (para(c) ? { ...c, para: true } : c)).sort((x, y) => para(y) - para(x) || seg(y) - seg(x));
   }
 
   // `{ proyectos: [{scope, cartas, tipos: [{tipo, n}]}], paraTodos: {…} | null, total, nProyectos }`. Los proyectos con más
@@ -431,14 +450,21 @@
   }
 
   // --- El feed: cada carta pendiente es un post (DESIGN.md, «Feed del Mazo») ---------------------------------
-  // Lo que se enseña arriba de un post: los medios de la carta (imagen, vídeo o HTML) y, si no trae ninguno, las imágenes de las
-  // opciones de una pregunta, en el orden de sus botones y con el nombre de la suya (`opcion`): se elige mirando. Sin nada, `[]`.
+  // «B · Teja»; «Opción B» ya dice la suya.
+  const conLetra = (label, k) => { const l = String.fromCharCode(65 + k); return String(label).endsWith(` ${l}`) ? label : `${l} · ${label}`; };
+  // ¿Las opciones no tienen más nombre que su letra (alternativas de `imaginar`)? Entonces basta una fila de letras: A B C D.
+  function soloLetras(c) {
+    const p = ((c && c.pasos) || [])[0];
+    return !!(c && c.tipo === "pregunta" && c.dato && c.dato.eleccion && p) && p.opciones.every((o, k) => conLetra(o.label, k) === o.label && !o.efecto);
+  }
+  // Lo que se enseña arriba de un post: las imágenes de las opciones de una pregunta, en el orden de sus botones y con la letra y el
+  // nombre de la suya (`opcion`: «B · Teja»), porque se elige mirando; y después los medios de la carta (imagen, vídeo o HTML).
   function mediosDePost(c) {
     const propios = ((c && c.medios) || []).filter(Boolean);
-    if (propios.length) return propios;
     const p = ((c && c.pasos) || [])[0] || {};
     const orden = [...(p.opciones || [])].sort((a, b) => Number(!!b.rec) - Number(!!a.rec)); // como `respuestasDe`
-    return orden.map((o) => { const m = medioDe({ clase: "imagen", id: o.imagen, titulo: o.label }); return m && { ...m, opcion: o.label }; }).filter(Boolean);
+    const deOpciones = orden.map((o, k) => { const m = medioDe({ clase: "imagen", id: o.imagen, titulo: o.label }); return m && { ...m, opcion: conLetra(o.label, k) }; }).filter(Boolean);
+    return [...deOpciones, ...propios.filter((m) => !deOpciones.some((x) => x.id === m.id))];
   }
   // Un aviso para leer (de una conversación o del editor) se contesta como una demostración, pero no enseña nada hecho: ni se llama
   // así ni pide una imagen que no tiene.
@@ -526,7 +552,7 @@
     return out;
   }
 
-  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, separarPreguntas, respuestasDe, fechaCorta, FUENTES };
+  const API = { loNuevoArriba, partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, soloLetras, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, separarPreguntas, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

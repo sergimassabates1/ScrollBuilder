@@ -2,6 +2,7 @@ import asyncio
 import itertools
 import json
 import os
+import subprocess
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -518,12 +519,16 @@ def test_argv_lleva_la_regla_de_la_rama(cfg: Config, tmp_path: Path, resume: boo
     """Cada conversación en su rama y worktree: texto fijo del servidor, también al retomar."""
     import bandeja.runner as mod
 
+    repo = cfg.scope("web").repo
+    for orden in (["init", "-q"], ["remote", "add", "origin", "https://example.com/r.git"]):
+        subprocess.run(["git", "-C", str(repo), *orden], check=True)
     argv = _argv(cfg, tmp_path, resume=resume)
     assert argv.count("--append-system-prompt") == 1
     regla = argv[argv.index("--append-system-prompt") + 1]
     assert regla.startswith(mod.REGLA_RAMA)
     assert "git worktree add ../_worktrees/<rama> -b <rama> origin/main" in regla
     assert "carpeta principal" in regla
+    assert mod.REGLA_ENTREGA in regla  # y llevar el cambio hasta el final, como los otros motores
     assert "nunca" in regla.lower()
     assert "segundo plano" in regla  # La espera a las tareas de fondo tiene tope
     assert mod.REGLA_SEGUNDO_PLANO.split("{")[0] in regla
@@ -1552,7 +1557,9 @@ def test_la_imagen_sigue_en_el_feed_hasta_que_se_juzga(
         d = store.get("runs", asyncio.run(enviar()))
         assert d is not None
         if imagen:
-            ficha = {"clase": "imagen", "id": imagen * 32, "titulo": "Web", "para": "mirar"}
+            # Dos imágenes distintas: con el mismo título, la última sustituiría a la primera
+            ficha = {"clase": "imagen", "id": imagen * 32, "titulo": f"Web {imagen}"}
+            ficha["para"] = "mirar"
             pasos = [{"type": "tool", "id": "m", "visual": ficha}, *d["data"]["steps"]]
             store.update("runs", d["id"], {"steps": pasos}, d["version"])
 
@@ -2817,3 +2824,74 @@ def test_la_pregunta_nueva_no_se_pierde_si_despues_solo_se_contesta_otra(
         "mensaje": set(),
     }
     assert quedan == esperado[despues]
+
+
+def test_cada_turno_guarda_antes_y_despues(
+    cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import bandeja.runner as mod
+
+    vistas: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        mod.versiones, "foto_de_turno", lambda _cfg, scope, tipo: vistas.append((scope, tipo))
+    )
+
+    async def turno() -> None:
+        runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+        sid = runner.new_session("web", "x", None, "web-cto")
+        await _correr(runner, sid)
+        await runner._workers[sid]
+
+    asyncio.run(turno())
+    assert vistas == [("web", "antes"), ("web", "turno")]
+
+
+@pytest.mark.parametrize(
+    ("ordenes", "regla"),
+    [
+        ([], "REGLA_SIN_GIT"),
+        ([["init", "-q"]], "REGLA_SIN_REMOTO"),
+        ([["init", "-q"], ["remote", "add", "origin", "https://example.com/r.git"]], "REGLA_RAMA"),
+    ],
+)
+def test_la_regla_de_la_rama_depende_de_si_hay_git_y_remoto(
+    cfg: Config, tmp_path: Path, ordenes: list[list[str]], regla: str
+) -> None:
+    import bandeja.runner as mod
+
+    repo = tmp_path / "proyecto"
+    repo.mkdir()
+    for orden in ordenes:
+        subprocess.run(["git", "-C", str(repo), *orden], check=True)
+    argv = argv_claude(
+        session_id="s",
+        resume=False,
+        model="sonnet",
+        agent=None,
+        cfg=cfg,
+        data=tmp_path / "datos",
+        repo=repo,
+    )
+    puesta = argv[argv.index("--append-system-prompt") + 1]
+    assert puesta.startswith(getattr(mod, regla))
+
+
+def test_dos_cartas_contestadas_antes_de_arrancar_van_una_detras_de_otra(
+    cfg: Config, store: Store, tmp_path: Path, argv_log: Path
+) -> None:
+    """Si las dos siguen al mismo turno, lo que enseñe la primera se pierde del Feed."""
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+
+    async def turnos() -> list[str]:
+        cero = await runner.start(sid, "hola")
+        await runner.wait(cero)
+        uno = await runner.start(sid, "Azul", responde_a="toolu_1")
+        dos = await runner.start(sid, "Verde", responde_a="toolu_2")
+        await runner.wait(uno)
+        await runner.wait(dos)
+        return [cero, uno, dos]
+
+    cero, uno, dos = asyncio.run(turnos())
+    tras = [(store.get("runs", r) or {})["data"].get("tras") for r in (uno, dos)]
+    assert tras == [cero, uno]

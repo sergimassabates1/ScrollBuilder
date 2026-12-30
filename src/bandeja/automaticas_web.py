@@ -1,16 +1,13 @@
-"""Rutas de Ajustes: «Tareas automáticas». La vista es `web/ajustes-automaticas.js`.
+"""Rutas de las tareas automáticas. La vista es «En directo» (`web/directo-automaticas.js`).
 
 - `GET /api/automaticas`: `automaticas.resumen`; con otro lanzador, solo `{disponible: false}`.
-- `PUT /api/automaticas`: `{if_version, proyectos, aLaVez, limite, repartir?, porHora?, cortar?,
-  topeTarea?}`; devuelve lo mismo
-  que el GET.
-- `PUT /api/automaticas/proyectos` `{if_version, proyectos, maxVisto, max?}`
-  (`automaticas.encender`, «En directo»): solo dónde y cuántas a la vez; 409 sin escribir nada si
-  algo cambió. Devuelve lo mismo que el GET.
+- `PUT /api/automaticas`: `{if_version, proyectos, aLaVez, limite}`; devuelve
+  lo mismo que el GET.
+- `PUT /api/automaticas/proyectos` `{if_version, proyectos}` (`automaticas.encender`, «En
+  directo»): solo dónde; 409 sin escribir nada si algo cambió. Devuelve lo mismo que el GET.
 - `PUT /api/automaticas/reparto` `{pct?, cartaSemanal?}` (`automaticas.guardar_reparto`);
   devuelve lo mismo que el GET.
-- `PUT /api/automaticas/subir` `{veces}` (0, 1, 3 o 5 por semana) y `PUT /api/tareas/{id}/modelo`
-  `{modelo|null}` (`bandeja.modelo_tarea`): el primero devuelve lo del GET; el segundo, la ficha.
+- `PUT /api/tareas/{id}/modelo` `{modelo|null}` (`bandeja.modelo_tarea`): devuelve la ficha.
 - `PUT /api/automaticas/prioritario` `{scope, activo}`: solo lo prioritario en ese proyecto.
 - `POST /api/tareas/{id}/quien`: `{if_version, claude}`, «Que la haga Claude» o «La hago yo» en la
   ficha; devuelve la tarea.
@@ -20,7 +17,7 @@
   `DELETE /api/automaticas/directivas/{id}`. Devuelven lo mismo que el GET.
 - `POST /api/tareas/{id}/pausa` `{pausar}`: pausa o reanuda una tarea a medias.
 - `PUT /api/automaticas/apagado` `{modo}` (`encendido`, `suave` o `total`, `bandeja.apagado`) y
-  `PUT /api/automaticas/concurrencia` `{max?, ramMaxGb?, gpuMaxGb?, techo?, aLaVez?, limite?}`
+  `PUT /api/automaticas/concurrencia` `{max?, ramMaxGb?, techo?, aLaVez?, limite?}`
   (`automaticas.ajustar`). Devuelven lo mismo que el GET; el apagado, además, `hecho`.
 """
 
@@ -104,10 +101,6 @@ def rutas(nucleo: Nucleo) -> list[Route]:
             proyectos=body.get("proyectos"),
             a_la_vez=body.get("aLaVez"),
             limite=body.get("limite"),
-            repartir=body.get("repartir"),
-            por_hora=body.get("porHora"),
-            cortar=body.get("cortar"),
-            tope_tarea=body.get("topeTarea"),
             if_version=version(body),
             conocidos=nucleo.cfg.scopes,
         )
@@ -120,11 +113,8 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         automaticas.encender(
             nucleo.store,
             proyectos=body.get("proyectos"),
-            maximo=body.get("max"),
-            max_visto=body.get("maxVisto"),
             if_version=version(body),
             conocidos=nucleo.cfg.scopes,
-            ahora=ahora(),
         )
         return JSONResponse(await vista())
 
@@ -171,12 +161,6 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         return JSONResponse(await vista())
 
     @protegido(True)
-    async def subir(request: Request) -> Response:
-        solo_sin_otro_lanzador()
-        modelo_tarea.fijar_veces(nucleo.store, (await leer_json(request)).get("veces"))
-        return JSONResponse(await vista())
-
-    @protegido(True)
     async def modelo(request: Request) -> Response:
         solo_sin_otro_lanzador()
         tid = request.path_params["id"]
@@ -211,7 +195,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
             isinstance(a, str) and a in areas.AREAS for a in pedidas
         ):
             raise ValueError(i18n.t("área desconocida"))
-        datos.setdefault("cita", i18n.t("Puesto en Ajustes"))
+        datos.setdefault("cita", i18n.t("Puesto en «En directo»"))
         directivas.crear(nucleo.store, datos, ahora(), "yo")
         return JSONResponse(await vista())
 
@@ -219,7 +203,11 @@ def rutas(nucleo: Nucleo) -> list[Route]:
     async def retirar(request: Request) -> Response:
         solo_sin_otro_lanzador()
         directivas.retirar(
-            nucleo.store, request.path_params["id"], i18n.t("retirada en Ajustes"), ahora(), "yo"
+            nucleo.store,
+            request.path_params["id"],
+            i18n.t("retirada en «En directo»"),
+            ahora(),
+            "yo",
         )
         return JSONResponse(await vista())
 
@@ -252,7 +240,6 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         Route("/api/automaticas/directivas/{id}", retirar, methods=["DELETE"]),
         Route("/api/tareas/{id}/pausa", pausar_tarea, methods=["POST"]),
         Route("/api/automaticas", poner, methods=["PUT"]),
-        Route("/api/automaticas/subir", subir, methods=["PUT"]),
         Route("/api/tareas/{id}/modelo", modelo, methods=["PUT"]),
         Route("/api/tareas/{id}/quien", salidas),
         Route("/api/tareas/{id}/quien", quien, methods=["POST"]),

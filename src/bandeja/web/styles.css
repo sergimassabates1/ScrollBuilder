@@ -1276,6 +1276,8 @@ pre.ctxedit{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;min-height:0}
 .voz-caja{position:relative;min-width:0}
 .voz-texto>textarea{display:block;width:100%}
 .voz-caja.con-voz:not(.en-pildora) .voz-texto>*{padding-right:46px}
+/* La respuesta en la ficha de una tarea: la tarjeta sin su marco, bajo la pregunta. */
+.dcard.dc-ficha{margin:0 0 16px;border:0;padding:0;background:none;box-shadow:none;max-width:none}
 .dcard .voz-caja{margin-top:8px}
 .dcard .voz-caja .dc-otra{margin-top:0}
 .c-form .voz-caja{flex:1}
@@ -1614,11 +1616,30 @@ a.vis-medio{cursor:pointer}
 .vis-full.limpio :is(.vis-full-cab,.vis-paso,.vis-opcion),.vis-full.arrastrando :is(.vis-full-cab,.vis-full-info,.vis-paso,.vis-pagina,.vis-opcion){opacity:0;pointer-events:none}
 .vis-full:is(.limpio,.arrastrando) :is(.vis-flota,.vis-votos){pointer-events:none}
 /* Un HTML se usa: nada le flota encima. Tiene su franja arriba, que en el móvil se arrastra para cerrar (el asa). */
-.vis-full[data-clase="html"] .vis-full-mar{top:calc(max(12px,env(safe-area-inset-top)) + 52px)}
+.vis-full[data-clase="html"] .vis-full-mar{top:calc(max(6px,env(safe-area-inset-top)) + 51px)}
 .vis-full[data-clase="html"] .vis-full-cab{pointer-events:auto}
+/* Un HTML lleva cabecera: título y botones en una barra lisa, del color del documento (`data-tema`). */
+.vis-slot{display:contents}
+.vis-full[data-clase="html"] .vis-full-info{background:var(--panel)}
+a.vis-flota{color:#fff}
+.vis-flota[hidden],.vis-temas[hidden]{display:none}
+.vis-cab-t{display:none}
+.vis-temas{display:flex;gap:4px}
+.vis-temas .btn{flex:1;justify-content:center;min-height:44px}
+.vis-temas .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.vis-full[data-clase="html"] .vis-full-cab{--c-panel:var(--panel);--c-linea:var(--line);--c-texto:var(--text);--c-toque:var(--hover);align-items:center;gap:0;padding:max(6px,env(safe-area-inset-top)) 8px 6px 16px;border-bottom:1px solid var(--c-linea);background:var(--c-panel);color:var(--c-texto)}
+.vis-full[data-clase="html"][data-tema="claro"] .vis-full-cab{--c-panel:#fff;--c-linea:#e4e5ea;--c-texto:#1c1d21;--c-toque:#f0f0f4}
+.vis-full[data-clase="html"][data-tema="oscuro"] .vis-full-cab{--c-panel:#16171a;--c-linea:#25272c;--c-texto:#e7e8eb;--c-toque:#1d1f23}
+.vis-full[data-clase="html"] .vis-cab-t{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--letra-2);font-weight:600}
+.vis-full[data-clase="html"] .vis-full-cab :is(.vis-flota,.vis-votos,.vis-votos .val-voto,.vis-cuenta){background:none;color:inherit}
+.vis-full[data-clase="html"] .vis-full-cab .vis-flota:hover{background:var(--c-toque)}
+.vis-full[data-clase="html"] .vis-full-cab :is(.vis-flota,.val-voto):focus-visible{outline-color:currentColor}
+.vis-full[data-clase="html"] .vis-votos{order:1;margin:0}
+.vis-full[data-clase="html"] :is(.vis-luz,.vis-bajar,.vis-mas,.vis-cerrar){order:2}
+.vis-full[data-clase="html"] .vis-cuenta{position:static;transform:none;margin:0;padding:0 8px}
 @media not (pointer:coarse){.vis-full[data-clase="html"] .vis-paso~.vis-full-cuerpo{margin-inline:68px}}
 @media (pointer:coarse){
-.vis-full[data-clase="html"] .vis-full-cab::before{content:"";position:absolute;left:50%;top:max(3px,env(safe-area-inset-top));width:36px;height:4px;margin-left:-18px;border-radius:var(--radio-pildora);background:rgba(255,255,255,.4)}
+.vis-full[data-clase="html"] .vis-full-cab::before{content:"";position:absolute;left:50%;top:max(3px,env(safe-area-inset-top));width:36px;height:4px;margin-left:-18px;border-radius:var(--radio-pildora);background:currentColor;opacity:.3}
 .vis-full .vis-paso,.vis-full .vis-real{display:none}
 .vis-full-acts .btn{min-height:44px}
 }
@@ -1731,6 +1752,8 @@ a.vis-medio{cursor:pointer}
 .espbox .esp-t{flex:1 1 220px;color:var(--text)}
 .b-avisos-caja{display:flex;justify-content:flex-end;margin:6px 18px 0}
 .b-avisos{color:var(--muted)}
+.aj-avisos-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.aj-avisos-b .b-avisos-caja{margin:0}
 .pill.larga{background:var(--urgent-soft);color:var(--urgent);flex:none}
 /* «Acción en tu PC»: algo que solo puedes hacer tú en tu PC frena un PR o una tarea. */
 .pill.pc{background:var(--urgent-soft);color:var(--urgent);flex:none}
@@ -1748,6 +1771,10 @@ a.vis-medio{cursor:pointer}
 .pasos-pc-cmd{display:flex;align-items:center;height:34px;box-sizing:border-box;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--hover)}
 .pasos-pc-cmd code{flex:1;min-width:0;padding:0 22px 0 10px;font:var(--letra-1)/32px var(--mono);color:var(--text);white-space:pre;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:none;font-variant-ligatures:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)} /* «--» se lee como dos guiones */
 .pasos-pc-cmd code::-webkit-scrollbar{display:none}
+/* un texto de varias líneas (un encargo para pegar) crece hasta seis y lo demás se desliza dentro: nunca se sale de su caja */
+.pasos-pc-cmd.varias{height:auto;align-items:flex-start}
+.pasos-pc-cmd.varias code{max-height:132px;box-sizing:border-box;padding:6px 10px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden auto;scrollbar-width:thin;-webkit-mask-image:none;mask-image:none}
+.pasos-pc-cmd.varias code::-webkit-scrollbar{display:block;width:6px}
 .pasos-pc-b,.pasos-pc-todo{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:none;font:500 var(--letra-2) var(--font);color:var(--text);cursor:pointer}
 .pasos-pc-b{height:32px;min-width:40px;padding:0;color:var(--muted)}
 .pasos-pc-b span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -2002,6 +2029,8 @@ a.vis-medio{cursor:pointer}
 
 /* La pregunta en el hilo del chat: el mismo post que en el Feed (DESIGN.md §5). */
 .pq.pq-post{position:relative;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;margin:10px 0;padding:var(--e3) 0 var(--e2);border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}
+/* La carta que se enseña en un chat: se contesta al abrirla */
+.pq-ensenada-ops{display:flex;flex-direction:column;gap:var(--e2)}
 .pq-post-cab{display:flex;align-items:center;gap:10px;min-width:0}
 .pq-post-av{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:var(--radio-control);overflow:hidden}
 .pq-post-av img{display:block;width:100%;height:100%;object-fit:contain}
@@ -2050,7 +2079,7 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .pq-post .pq-otra,.pq-post .pq-nota{margin:0}
 /* la nota y «Enviar» llegan al elegir; contestada, lo que no se usó se va */
 .pq-post .pq-q:not(:has(.pq-ops input:checked)) .pq-nota:placeholder-shown,.pq-post .pq-nota[hidden]{display:none} /* con texto se ve siempre: se envía */
-.pq-post:not(.pq-modo-pasos):not(:has(.pq-q input:checked)) .pq-acts{display:none}
+.pq-post:not(.pq-modo-pasos,.pq-ensenada):not(:has(.pq-q input:checked)) .pq-acts{display:none}
 .pq-post:not([data-estado="pendiente"]) :is(.pq-tu,.pq-otra-op):not(:has(input:checked)){display:none}
 .pq-post .pq-post-pie:not(:has(.pq-otra-op)){display:none}
 .pq-post .pq-acts,.pq-post .pq-pasos,.pq-post .pq-texto{margin:0}
@@ -2479,7 +2508,7 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .op .seg{display:flex;width:fit-content;margin:0 0 8px}
 .op .au-lista+.pm-nota{margin-top:-4px}
 .op>.btn+.au-lista{margin-top:12px}
-/* Ajustes: tareas automáticas (ajustes-automaticas.js) */
+/* Ajustes: tareas automáticas (directo-automaticas.js) */
 .au-lista{list-style:none;margin:0 0 12px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel)}
 .au-fila{display:flex;align-items:center;gap:10px;min-height:52px}
 .au-fila+.au-fila{border-top:1px solid var(--line)}
@@ -2499,19 +2528,13 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .au-opcion{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:8px 0;font-size:var(--letra-2)}
 .au-opcion>span{min-width:120px}
 .au-opcion .seg button{min-width:52px;min-height:44px;justify-content:center;font-size:var(--letra-2)}
-.au-topes{display:grid;gap:6px;margin:8px 0}
-.au-topes .au-nota{margin:0}
-.au-tope-tarea{display:grid;gap:6px;margin:8px 0}
-.au-tope-tarea .au-nota{margin:0}
 /* Un fallo al guardar se ve se esté donde se esté de la sección */
 .au-aviso:not(:empty){position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:40;max-width:520px;margin:0 auto;background:var(--panel);border:1px solid #b3261e;border-radius:var(--radio-control);padding:0 12px;cursor:pointer}
-.au-campo{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:var(--letra-2)}
-.au-num{width:110px;flex:none;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel);color:var(--text);font:inherit;font-size:var(--letra-2)}
 .au-estado{display:flex;flex-direction:column;margin:12px 0 0;font-size:var(--letra-2);color:var(--muted)}
 .au-nota{margin:-4px 0 8px;font-size:var(--letra-1);color:var(--muted)}
 .au-vacio{margin:0;padding:12px 0;border-top:1px solid var(--line);font-size:var(--letra-2);color:var(--muted)}
 .au-reparto{margin-top:20px}
-.au-reparto .btn,.au-guardar-topes,.au-guardar-tope{min-height:44px;flex:none}
+.au-reparto .btn{min-height:44px;flex:none}
 .au-cuota{display:flex;align-items:center;gap:10px;min-height:56px}
 .au-cuota+.au-cuota{border-top:1px solid var(--line)}
 .au-pct-caja{display:flex;align-items:center;gap:6px;flex:none;font-size:var(--letra-2)}
@@ -2670,3 +2693,16 @@ button.pz-mas[hidden]{display:none}
 .pz-cambio.nuevo,.pz-cambio.propuesto{color:var(--text)}
 .pz-cambio.logrado{color:var(--ok-texto)}
 .pz-cambio.vencido{color:var(--peligro-texto)}
+
+/* La portada de un recorrido (visuales.js): la tira de capturas numeradas, «N pasos · M partes» y su botón. */
+.rec-caja{display:flex;flex-direction:column;gap:var(--e2);width:100%;min-width:0;flex:none}
+.rec-tira{display:flex;align-items:flex-start;gap:var(--e2);width:100%;padding:0;border:0;background:none;overflow:hidden;cursor:pointer}
+.rec-paso{position:relative;flex:0 0 calc((100% - 3 * var(--e2)) / 4);aspect-ratio:9/16;overflow:hidden;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--hover)}
+.rec-tira.hay-mas .rec-paso{flex-basis:29%}
+.rec-paso.apaisada{flex-basis:44%;aspect-ratio:16/10}
+.rec-caja .rec-paso img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.rec-paso b{position:absolute;top:var(--e1);left:var(--e1);display:flex;align-items:center;justify-content:center;width:24px;height:24px;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--text);font-size:var(--letra-1);font-weight:600}
+.rec-cuenta{margin:0;font-size:var(--letra-1);color:var(--muted)}
+.btn.rec-ver{justify-content:center;width:100%;min-height:44px;font-size:var(--letra-2)}
+.vis[data-clase="recorrido"] .vis-marco{display:block;aspect-ratio:auto;min-height:0;max-height:none;padding:var(--e2) var(--e3);background:none}
+@media (max-height:700px){.rec-paso{flex-basis:22%}.rec-tira.hay-mas .rec-paso{flex-basis:27%}.rec-paso.apaisada,.rec-tira.hay-mas .rec-paso.apaisada{flex-basis:36%}}

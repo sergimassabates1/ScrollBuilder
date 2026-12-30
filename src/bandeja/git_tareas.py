@@ -31,7 +31,9 @@ from typing import Any
 from bandeja import i18n
 from bandeja.config import Config
 from bandeja.github_estado import ejecutar
+from bandeja.linea import anadir, entrada
 from bandeja.store import DELETE, Store, VersionConflict
+from bandeja.tareas import aceptada, estado
 
 log = logging.getLogger("bandeja.git_tareas")
 
@@ -195,6 +197,16 @@ def _git(repo: Path, *args: str) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def _de_quien(asunto: str) -> str:
+    """La parte de un asunto de commit que dice de qué tarea es: `X-1: …`, `feat(X-1): …` o
+    `… (X-1)`. Una mención suelta no cuenta, ni los commits de fusión."""
+    if asunto.startswith("Merge "):
+        return ""
+    cabeza = asunto.split(":", 1)[0] if ":" in asunto else ""
+    cola = re.search(r"\(([^()]*)\)\s*$", asunto)
+    return f"{cabeza} {cola.group(1) if cola else ''}"
+
+
 def _default_branch(repo: Path) -> str:
     head = _git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     return head.removeprefix("origin/") if head else "main"
@@ -299,9 +311,18 @@ def collect(
                 add_commit(tid, slug, c)
 
         for pr in prs(slug):
-            for tid in dict.fromkeys(
+            nombradas = dict.fromkeys(
                 ids_in(pr.get("title", "")) + ids_for(pr.get("headRefName", ""))
-            ):
+            )
+            viajan = []  # las que van dentro: lo dice el asunto de alguno de sus commits
+            if fusion := (pr.get("mergeCommit") or {}).get("oid"):
+                viajan = [
+                    tid
+                    for c in _log(repo, f"{fusion}^1..{fusion}")
+                    for tid in ids_in(_de_quien(c["msg"]))
+                    if tid not in nombradas
+                ]
+            for tid in [*nombradas, *dict.fromkeys(viajan)]:
                 out.setdefault(tid, _empty())["prs"].append(
                     {
                         "repo": slug,
@@ -482,13 +503,17 @@ def actualizar(cfg: Config, store: Store, ahora: datetime) -> list[str]:
     for scope, tareas in por_proyecto.items():
         proyecto = cfg.scopes.get(scope)
         nuevas: dict[str, dict[str, Any]] = {}
-        if proyecto is None or not (proyecto.repo / ".git").exists() or not slug_de(proyecto.repo):
+        data = None
+        sin_github = (
+            proyecto is None or not (proyecto.repo / ".git").exists() or not slug_de(proyecto.repo)
+        )
+        if sin_github:
             # Sin GitHub no hay entrega que avisar
             for tid, t in tareas.items():
                 previo = t.get("git")
                 if isinstance(previo, dict) and previo.get("atascada"):
                     nuevas[tid] = {**previo, "atascada": False}
-        elif (data := leer_proyecto(cfg, scope, list(tareas))) is not None:
+        elif proyecto and (data := leer_proyecto(cfg, scope, list(tareas))) is not None:
             copia, slug = proyecto.despliegue, str(slug_de(proyecto.repo))
             desplegado = desplegado_en({slug: copia} if copia else {})
             reconoce = ids_de(list(tareas))
@@ -506,7 +531,45 @@ def actualizar(cfg: Config, store: Store, ahora: datetime) -> list[str]:
         sello = ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
         nuevas = {i: g if DELETE in g else {**g, "syncedAt": sello} for i, g in nuevas.items()}
         cambiadas += sincronizar(store, nuevas)["escritas"]
+        if sin_github or data is not None:  # con la lectura fallida no se da nada por publicado
+            cambiadas += cerrar_aceptadas(store, list(tareas), ahora)
     return cambiadas
+
+
+def cerrar_aceptadas(store: Store, ids: Sequence[str], ahora: datetime) -> list[str]:
+    """Deja `done` lo que la persona ya aceptó en el Feed y esperaba a publicarse
+    (`resultados.cerrar` con `publicando`): solo con algo fusionado y nada por desplegar. Si ya no
+    queda PR abierto ni fusionado, el cambio se descartó: se quita la respuesta y vuelve al Feed."""
+    at = ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
+    cerradas: list[str] = []
+    for tid in ids:
+        doc = store.get("tasks", tid)
+        if doc is None:
+            continue
+        t = doc["data"]
+        lane = t.get("lane")  # sin `entregada`, alguien la reabrió y la está trabajando
+        if estado(t) != "running" or not (isinstance(lane, dict) and lane.get("entregada")):
+            continue
+        if not aceptada(t) or sin_desplegar(t.get("git")) is not None:
+            continue
+        prs = (t.get("git") or {}).get("prs") or []
+        publicada = any(p and p.get("state") == "merged" for p in prs)
+        cambios: dict[str, Any] = {"veredicto": {DELETE: True}, "updatedAt": at}
+        if publicada:
+            cambios = {
+                "status": "done",
+                "doneOn": ahora.astimezone().date().isoformat(),
+                "lane": {DELETE: True},
+                "timeline": anadir(t.get("timeline"), entrada(at, "done", "yo")),
+                "updatedAt": at,
+            }
+        try:
+            store.update("tasks", tid, cambios, doc["version"])
+        except VersionConflict:
+            continue  # la siguiente ronda la recoge
+        if publicada:
+            cerradas.append(tid)
+    return cerradas
 
 
 def motivo_no_cerrar(

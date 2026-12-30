@@ -1,5 +1,5 @@
 """La carta «Reparto semanal» del Feed: una vez por semana, validar o cambiar qué parte de las
-tareas automáticas toca a cada proyecto. Apagada de serie (Ajustes, «Tareas automáticas») y sin
+tareas automáticas toca a cada proyecto. Apagada de serie («En directo», «Más ajustes») y sin
 gasto de suscripción: la monta el servidor con lo que ya hay.
 
 Sale con la carta encendida, dos o más proyectos encendidos y el reparto de esta semana sin tocar.

@@ -152,6 +152,11 @@
   const urlImagen = (id) => `/api/adjuntos/${encodeURIComponent(id)}`;
   const TIPOS_IMG = /^image\/(png|jpeg|gif|webp)$/;
 
+  const MOTIVOS_MARCA = {
+    sin_cupo: "Claude no tiene cupo ahora.", sin_sesion: "Claude Code no tiene la sesión iniciada en tu ordenador.",
+    no_responde: "Claude no ha contestado.", no_valido: "Lo que ha contestado Claude no me vale.",
+  };
+
   function bloqueIdentidad() {
     const d = S.det, ide = d.identidad, b = bor("ide");
     const texto = b.texto !== undefined ? b.texto : ide.texto;
@@ -206,6 +211,15 @@
     return bloque("ide", "Identidad visual", textos.identidadNota,
       h("div", { class: "pp-filas" },
         area, h("div", { class: "pp-ide-pie" }, cuenta),
+        // El logo con el que nació el proyecto: como imagen, nunca como HTML.
+        /^\/api\/bienvenida\/logo\//.test(ide.logo || "") ? h("img", { class: "pp-ide-logo", src: ide.logo, alt: "Logo del proyecto" }) : null,
+        // La página web con la que nació, en el mismo visor aislado que al crearla.
+        ide.web ? h("button", { class: "btn sm pp-web", type: "button", onclick: () => window.SBV.abrir({ clase: "html", src: ide.web, aislada: true, titulo: /*tr*/"Página web" }) }, "Ver página web") : null,
+        // La marca que se ha dejado de pedir: se dice y se puede volver a pedir.
+        ide.sinSalir ? h("div", { class: "pp-nota pp-sin-marca", role: "status" }, ide.sinSalir === /*id*/"logo" ? "El logo no ha salido." : ide.sinSalir === /*id*/"web" ? "La página web no ha salido." : ide.sinSalir === /*id*/"letra" ? "La letra no ha salido." : "Los colores no han salido.", " ",
+          MOTIVOS_MARCA[ide.sinSalirMotivo] ? h("span", {}, MOTIVOS_MARCA[ide.sinSalirMotivo], " ") : null,
+          ide.sinSalirMotivo === /*id*/"sin_sesion" ? window.SBPN.comoEntrar() : null,
+          h("button", { class: "btn sm", type: "button", disabled: S.pidiendoMarca ? "" : null, onclick: pedirMarca }, S.pidiendoMarca ? "Pidiendo…" : "Reintentar")) : null,
         imgs.length ? h("div", { class: "pp-ide-grid", role: "list", "aria-label": "Imágenes de referencia" }, ...imgs.map(tarjeta)) : h("p", { class: "pp-nota" }, "Sin imágenes de referencia todavía."),
         botones),
       { guardar: () => guardarBloque("ide", "/identidad", { if_version: d.versiones.scope, cambios: { ...b } }, textos.identidadGuardada) });
@@ -410,6 +424,16 @@
       S.avisoQuitados ? h("p", { class: "aj-aviso mal", role: "status" }, S.avisoQuitados) : null);
   }
 
+  // Los que solo están en el tablero: aún no se lanza nada en ellos hasta que se les pone carpeta.
+  function sinCarpeta() {
+    const ps = window.SBN && window.SBN.sinCarpeta ? window.SBN.sinCarpeta() : [];
+    if (!ps.length) return null;
+    return h("section", { class: "pp-bloque", "data-bloque": "sin-carpeta", "aria-label": "Proyectos sin carpeta" },
+      h("header", { class: "pp-bcab" }, h("h3", {}, "Sin carpeta"), h("p", { class: "pp-nota" }, "Aún no se lanza nada en ellos.")),
+      ...ps.map((p) => h("div", { class: "pp-quitado", "data-sin-carpeta": p.id }, h("span", {}, p.name),
+        h("button", { class: "btn sm", type: "button", "aria-label": /*tr*/`Ponerle carpeta a ${p.name}`, onclick: () => window.SBN.ponerCarpeta(p.id, () => cargar().then(sostenerFoco)) }, "Ponerle carpeta"))));
+  }
+
   // --- pintar ----------------------------------------------------------------------------------------
 
   function actualizarBotones() {
@@ -455,14 +479,14 @@
       poner(cuerpo, S.error
         ? h("div", { class: "aj-error" }, h("p", {}, S.error), h("button", { class: "btn sm", type: "button", onclick: () => { S.error = ""; pintarCuerpo(); cargar(); } }, "Reintentar"))
         : h("div", { class: "loading local" }, "Cargando los proyectos…"),
-      S.error ? hecho() : null, S.error ? quitados() : null);
+      S.error ? hecho() : null, S.error ? sinCarpeta() : null, S.error ? quitados() : null);
       bloquear(cuerpo);
       return;
     }
     const entra = S.entra;
     poner(cuerpo, hecho(), diferencias(), ...enOrden().map((b) => {
       try { return b.pintar(ctx); } catch (e) { console.error("bandeja: bloque de ajustes del proyecto", b.id, e); return null; }
-    }), quitados());
+    }), sinCarpeta(), quitados());
     if (entra) S.entra = false;
     bloquear(cuerpo);
   }
@@ -490,6 +514,17 @@
   bloques.set("git", { id: "git", orden: 40, pintar: () => bloqueGit() });
   bloques.set("quitar", { id: "quitar", orden: 900, guarda: false, pintar: () => bloqueQuitar() });
   window.SBPP = { bloque: anadirBloque, textos };
+
+  async function pedirMarca() {
+    const id = S.id;
+    S.pidiendoMarca = true;
+    pintarCuerpo();
+    try {
+      await api("/api/proyecto-nuevo/pendientes", { metodo: "POST", cuerpo: { reintentar: id }, limiteMs: 200000 });
+    } catch (_) { /* sigue sin salir: se ve al releer */ }
+    S.pidiendoMarca = false;
+    if (id === S.id && await cargarDetalle()) pintarCuerpo();
+  }
 
   // --- datos -----------------------------------------------------------------------------------------
 
@@ -560,6 +595,14 @@
   // La sección se monta antes de entrar (es de serie): los datos se piden cuando Ajustes se ve.
   let visible = false;
   if (window.ResizeObserver) new ResizeObserver(() => { const v = nodo.offsetWidth > 0; if (v && !visible) pedir(); visible = v; }).observe(nodo);
+
+  // Llega uno sin carpeta, o se la ponen desde otro sitio: la lista y su bloque, al día sin recargar.
+  window.addEventListener("sb-proyectos", () => {
+    if (!S.lista || S.cargando) return;
+    if (!S.id) { cargar(); return; }
+    refrescarLista();
+    pintarDeFuera();
+  });
 
   BandejaExt.seccion("ajustes", {
     id: "proyecto",

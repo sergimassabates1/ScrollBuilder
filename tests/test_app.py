@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import git_tareas, pesos
+from bandeja import __version__, git_tareas, pesos
 from bandeja.app import crear_app, nombre_cookie
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, huella_instalacion
@@ -242,6 +242,7 @@ def test_salud_es_publica_y_trae_la_huella_de_la_instalacion(entorno: Any) -> No
     assert r.status_code == 200
     assert r.json()["bandeja"] is True
     assert r.json()["instalacion"] == huella_instalacion(entorno[3].data_dir)
+    assert r.json()["version"] == __version__ and r.json()["ocupada"] is False
     assert c.get("/api/yo").status_code == 401
 
 
@@ -284,6 +285,21 @@ def test_responder(entorno: Any) -> None:
     assert r.json()["run"]["id"] == "r1"
     assert store.get("tasks", "T-1")["data"]["status"] == "running"
     assert len(runner.starts) == 1
+
+
+def test_la_pregunta_de_una_tarea_se_lee_aunque_no_este_en_la_bandeja(entorno: Any) -> None:
+    store = entorno[0]
+    c = _cliente(entorno)
+    _login(c)
+    q = {"id": "q1", "to": "yo", "text": "¿A o B?", "options": ["A", "B"]}
+    base = {"scope": "web", "title": "Pago", "status": "blocked-question", "question": q}
+    store.set("tasks", "DEM-9", {**base, "snoozeUntil": "2099-01-01T00:00:00Z"}, None)
+    store.set("tasks", "DEM-10", {**base, "status": "running"}, None)
+    r = c.get("/api/tareas/DEM-9/pregunta")
+    assert r.status_code == 200
+    assert r.json()["options"] == ["A", "B"] and r.json()["version"] == 1
+    assert c.get("/api/tareas/DEM-10/pregunta").status_code == 400
+    assert c.get("/api/tareas/NO-1/pregunta").status_code == 404
 
 
 def test_responder_409_en_conflicto(entorno: Any) -> None:
@@ -376,7 +392,14 @@ def test_scopes(entorno: Any) -> None:
     _login(c)
     (web,) = c.get("/api/scopes").json()
     assert web.pop("creado")
-    assert web == {"id": "web", "name": "Mi web", "pendientes": 1, "modelo": "sonnet"}
+    assert web.pop("asignado") == 0
+    assert web == {
+        "id": "web",
+        "name": "Mi web",
+        "color": "#2a78d6",
+        "pendientes": 1,
+        "modelo": "sonnet",
+    }
 
 
 def test_nueva_sesion_lanza_run(entorno: Any) -> None:
@@ -947,6 +970,19 @@ def test_ver_imagen_y_video_en_linea(entorno: Any) -> None:
         assert v.headers["x-content-type-options"] == "nosniff"
         # Con id aleatorio y copia fija, el navegador lo guarda (pero nunca Cloudflare).
         assert "private" in v.headers["cache-control"] and "max-age" in v.headers["cache-control"]
+
+
+def test_un_html_lleva_el_guion_de_dia_y_noche_y_se_descarga_tal_cual(entorno: Any) -> None:
+    meta = _visual(entorno, "informe año.html", b"<style></style><p>Hola</p>")
+    c = _cliente(entorno)
+    _login(c)
+    visto = c.get(f"/api/visuales/{meta['id']}")
+    assert b"sbtema" in visto.content and "sandbox" in visto.headers["content-security-policy"]
+    baja = c.get(f"/api/visuales/{meta['id']}?descargar=1")
+    assert b"sbtema" not in baja.content and visto.content.startswith(baja.content)
+    esperado = "attachment; filename*=UTF-8''informe%20a%C3%B1o.html"
+    assert baja.headers["content-disposition"] == esperado
+    assert "sandbox" in baja.headers["content-security-policy"]
 
 
 def test_video_admite_rangos(entorno: Any) -> None:

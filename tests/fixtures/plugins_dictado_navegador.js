@@ -38,8 +38,17 @@ const [base, carpeta] = process.argv.slice(3);
     await p.click(".pl-ac .voz-btn");
     await p.locator(".pend-fila").first().waitFor({ timeout: 30000 });
     await p.waitForTimeout(400);
-    out.tapa = await p.evaluate(() => document.querySelector("#pend-envio").getBoundingClientRect().bottom > document.querySelector(".pl-ac").getBoundingClientRect().top);
+    // Ni el cuadro ni sus botones («Conversación ›», «Nueva»), con la tira ya quieta.
+    await p.waitForTimeout(600);
+    out.tapa = await p.evaluate(() => {
+      const t = document.querySelector("#pend-envio").getBoundingClientRect();
+      return [...document.querySelectorAll(".pl-ac, .pl-ac button, .pl-ac textarea, .pl-ac select")].some((x) => {
+        const r = x.getBoundingClientRect();
+        return r.height > 0 && r.top < t.bottom - 0.5 && r.bottom > t.top + 0.5;
+      });
+    });
     await p.screenshot({ path: `${carpeta}/dictado-sin-pc-390.png` });
+    out.sencilla = (await p.locator(".app.simple").count()) > 0;
     await b.close();
     console.log(JSON.stringify(out));
     return;

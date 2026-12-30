@@ -61,14 +61,14 @@ const POST = ".cj-post:not(.sale)";
   res.normal.siguiente = (await top(p, 1)) - antes;
   await p.screenshot({ path: `${OUT}/salida-final.png` });
   const alto = await p.locator(POST).nth(1).evaluate((e) => e.offsetHeight);
-  await p.locator(".cj-feed-aviso .cj-deshacer").click();
+  await p.locator(".cj-undo:visible").click();
   await p.waitForTimeout(600);
   res.deshecho = { carta: (await top(p, 1)) - antes, siguiente: (await top(p, 2)) - antes - alto };
   // «Deshacer» con la salida a medias: vuelve entera, una sola vez y sin restos
   const clave = await p.locator(POST).nth(1).getAttribute("data-key");
   await contestar(p, 1);
   await p.waitForTimeout(100);
-  await p.locator(".cj-feed-aviso .cj-deshacer").click();
+  await p.locator(".cj-undo:visible").click();
   await p.waitForTimeout(100);
   res.a_medias = { restos: await restos(p), desvio: Math.round((await top(p, 1)) - antes), copias: await p.locator(`.cj-post[data-key="${clave}"]`).count() };
   await p.context().close();

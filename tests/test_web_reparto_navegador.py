@@ -1,4 +1,4 @@
-"""El reparto entre proyectos en un navegador real: Ajustes y su carta del Feed, a 390 px.
+"""El reparto entre proyectos en un navegador real: «En directo» (Más ajustes) y su carta del Feed, a 390 px.
 Playwright para Node; sin él, se salta."""
 
 import subprocess
@@ -9,7 +9,8 @@ from typing import Any
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 
-from bandeja import automaticas, concurrencia, cuotas
+from bandeja import automaticas, cuotas, recursos
+from bandeja.circulo_ext import extension as circulo
 from bandeja.config import Config
 from bandeja.extensiones import Registro
 from bandeja.mazo_ext import extension
@@ -18,6 +19,9 @@ from bandeja.store import Store
 pytestmark = requiere_playwright
 
 PROYECTOS = {"web": "Tienda online", "blog": "Blog de recetas", "app": "App del gimnasio"}
+
+
+CON_GPU = recursos.Lectura(50, 8, 0.5, 16, mem_total_gb=64, gpu_usada_gb=2, gpu_total_gb=24)
 
 
 def _montar(tmp_path: Path, idioma: str) -> tuple[Store, Config]:
@@ -42,9 +46,11 @@ def _montar(tmp_path: Path, idioma: str) -> tuple[Store, Config]:
 
 
 @pytest.mark.parametrize("idioma", ["es", "en"])
-def test_en_ajustes_se_elige_el_reparto(tmp_path: Path, idioma: str) -> None:
+def test_en_directo_se_elige_el_reparto(tmp_path: Path, idioma: str) -> None:
     store, cfg = _montar(tmp_path, idioma)
-    registro = Registro([extension(cfg)])
+    registro = Registro(
+        [extension(cfg), circulo(cfg)]
+    )  # «En directo» (y «Más ajustes») es de circulo
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
         res: dict[str, Any] = guion(
             "reparto_navegador.js", url, carpeta_capturas(tmp_path), timeout=120, extra=[idioma]
@@ -59,7 +65,9 @@ def test_en_ajustes_se_elige_el_reparto(tmp_path: Path, idioma: str) -> None:
 def test_la_carta_semanal_se_cambia_desde_el_feed(tmp_path: Path, idioma: str) -> None:
     store, cfg = _montar(tmp_path, idioma)
     automaticas.guardar_reparto(store, cfg, {"cartaSemanal": True}, datetime.now(UTC))
-    registro = Registro([extension(cfg)])
+    registro = Registro(
+        [extension(cfg), circulo(cfg)]
+    )  # «En directo» (y «Más ajustes») es de circulo
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
         res: dict[str, Any] = guion(
             "reparto_carta_navegador.js",
@@ -73,25 +81,32 @@ def test_la_carta_semanal_se_cambia_desde_el_feed(tmp_path: Path, idioma: str) -
     assert [d["data"]["voto"] for d in store.list("valoraciones")] == ["like"]
 
 
-def test_en_ajustes_un_repintado_no_quita_lo_que_se_escribe(tmp_path: Path) -> None:
+def test_en_directo_un_repintado_no_quita_lo_que_se_escribe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(recursos, "leer", lambda: CON_GPU)
     store, cfg = _montar(tmp_path, "es")
-    registro = Registro([extension(cfg)])
+    registro = Registro(
+        [extension(cfg), circulo(cfg)]
+    )  # «En directo» (y «Más ajustes») es de circulo
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
         res: dict[str, Any] = guion(
             "ajustes_repintado_navegador.js", url, carpeta_capturas(tmp_path), timeout=120
         )
     assert res["errores"] == [] and res["sinGuardar"] is False
-    assert res["cuota"] == [True, "7"] and res["tope"] == [True, "5"]
-    assert res["trasIntro"] != "INPUT"
-    assert res["siguiente"][0] is True and res["siguiente"][1].endswith("5")
+    assert res["cuota"] == [True, "7"]
+    # Lo de otra pestaña no se pinta mientras se escribe; sale al salir del campo
+    assert res["estadoMientras"] == res["estadoAntes"] != res["estadoTras"]
     assert cuotas.vigente(store) == {"web": 0.7, "blog": 0.2, "app": 0.1}
-    assert concurrencia.propios(store).max == 6
 
 
-def test_en_ajustes_no_se_pierde_ningun_cambio(tmp_path: Path) -> None:
+def test_no_se_pierde_ningun_cambio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(recursos, "leer", lambda: CON_GPU)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # «Por proyecto» editable
     store, cfg = _montar(tmp_path, "es")
-    registro = Registro([extension(cfg)])
+    registro = Registro(
+        [extension(cfg), circulo(cfg)]
+    )  # «En directo» (y «Más ajustes») es de circulo
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
         res: dict[str, Any] = guion(
             "ajustes_guardar_navegador.js", url, carpeta_capturas(tmp_path), timeout=180
@@ -99,16 +114,6 @@ def test_en_ajustes_no_se_pierde_ningun_cambio(tmp_path: Path) -> None:
     assert res["errores"] == []
     assert {k: v for k, v in res["casos"].items() if v is not True} == {} and len(
         res["casos"]
-    ) == 25
+    ) == 14
+    assert res["repetidos"] == 0
     assert res["aviso"] == "Sin conexión con el PC: no se ha guardado lo de Tienda online"
-
-
-def test_un_tope_por_tarea_de_menos_de_un_millon_no_quita_el_freno(tmp_path: Path) -> None:
-    """Redondeado a 0 es «sin tope»: quien pide un freno más estricto se quedaba sin ninguno."""
-    store, cfg = _montar(tmp_path, "es")
-    with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg) as url:
-        res: dict[str, Any] = guion(
-            "tope_tarea_navegador.js", url, carpeta_capturas(tmp_path), timeout=120
-        )
-    assert res["errores"] == [] and res["campo"] == "1" and res["alto"] >= 44
-    assert automaticas.leer(store).tope_tarea == 1

@@ -1,12 +1,13 @@
 "use strict";
 // «En directo»: la franja de arriba con las tareas a la vez, la RAM y el techo de la semana.
 // Tres deslizadores que guardan al soltar (PUT /api/concurrencia): (1) tareas a la vez, con dos asas
-// en la misma pista, mínimo y media (0 a máximo), con una marca de cuántas hay en marcha; (2) la RAM
+// en la misma pista, mínimo y máximo (de 0 a `tope`), con una marca de cuántas hay en marcha; (2) la RAM
 // que la persona quiere para ella (el lanzador usa `ramMaxGb = total - liberar`); (3) el techo de la
 // semana (30-100 %), con una marca del uso actual y una línea de previsión que se recalcula mientras
-// se arrastra. El máximo y la GPU no llevan control aquí. Se toca poco: de entrada solo se ven tres
-// medidores; al tocarlos se abren los deslizadores
-// (se recuerda en el dispositivo). Con `{}` del servidor (sin tareas automáticas) no sale.
+// se arrastra. Es el único sitio donde se cambian: Ajustes no los repite. La GPU solo se mira. Se toca poco: de
+// entrada solo se ven tres medidores; al tocarlos se abren los deslizadores
+// (se recuerda en el dispositivo). Con las tareas
+// automáticas apagadas sale solo al abrir «Encender» o al venir de Ajustes: el tope se ve antes de gastar.
 // La primera mitad es pura (se prueba con Node); la segunda, DOM.
 (function (root) {
   // --- lo puro -----------------------------------------------------------------------------------
@@ -16,21 +17,26 @@
   const gb = (x) => (EN ? `${r1(x)}` : `${r1(x)}`.replace(".", ",")) + " GB";
   const RAM_MIN = 1; // GB que siempre se dejan al lanzador: `ramMaxGb` nunca baja de aquí
   const PASO_RAM = 0.5;
+  const TOPE = 40; // hasta dónde llega la línea de tareas a la vez si el servidor no lo dice
   const RETARDO_MS = 450;
   const TECHO_MIN = 30, TECHO_MAX = 100; // % de la semana que se deja gastar
 
-  // Mueve el asa `asa` («min» o «media») a `v` sin que el mínimo pase de la media.
-  function mover(asa, v, a, max) {
-    const n = Math.max(0, Math.min(max, Math.round(v)));
-    return asa === "min" ? { min: Math.min(n, a.media), media: a.media } : { min: a.min, media: Math.max(n, a.min) };
+  // Mueve el asa `asa` («min» o «max») a `v` sin que se crucen; el máximo no baja de 1 (para no lanzar nada está el
+  // Automode). La media ya no tiene asa: baja con el
+  // mínimo, nunca queda por debajo de él y nunca pasa del máximo.
+  function mover(asa, v, a, tope) {
+    const n = Math.max(0, Math.min(tope, Math.round(v)));
+    if (asa === "min") { const min = Math.min(n, a.max); return { min, media: min > a.min ? Math.max(a.media, min) : min, max: a.max }; }
+    const max = Math.max(1, n, a.min);
+    return { min: a.min, media: Math.min(a.media, max), max };
   }
-  // El asa más cercana al valor `v`; en empate, la de la media si está por encima (así se puede
-  // tirar de las dos aunque estén juntas).
-  function asaCercana(v, a) {
-    const dm = Math.abs(v - a.min), dd = Math.abs(v - a.media);
-    if (dm === dd) return v >= a.media ? "media" : "min";
-    return dm < dd ? "min" : "media";
-  }
+  // Hasta dónde llega la línea: con pocas a la vez, una más corta (en el móvil, de 0 a 40 cada tarea son 7 px y no se
+  // acierta). Sale de lo guardado, no de lo que se arrastra: al soltar cerca del final, la línea crece.
+  const escalaDe = (max, limite) => Math.max(max, Math.min(limite, max <= 5 ? 10 : max <= 10 ? 20 : limite));
+  // El asa que se coge: la más cercana al dedo, aunque la otra esté encima; null, están en el mismo sitio.
+  const asaEn = (x, xMin, xMax) => (Math.abs(xMax - xMin) < 1 ? null : Math.abs(x - xMin) < Math.abs(x - xMax) ? "min" : "max");
+  // Lo que se manda: solo lo movido, para no pisar lo que otra pantalla cambió en la otra asa.
+  const cuerpoTareas = (t) => Object.fromEntries(["min", "media", "max"].filter((k) => t.movidas[k]).map((k) => [k, t[k]]));
   // El valor de una posición X sobre una pista de ancho `w` que empieza en `izq`, de 0 a `max`.
   const valorDeX = (x, izq, w, max, paso) => {
     const f = w > 0 ? Math.max(0, Math.min(1, (x - izq) / w)) : 0;
@@ -90,13 +96,12 @@
     if (!d || !d.ajustes) return null;
     const a = d.ajustes, ah = d.ahora || {};
     const max = num(a.max) ?? 0;
-    const tareas = { min: num(a.min) ?? 0, media: num(a.media) ?? 0 };
+    const min = num(a.min) ?? 0;
+    const tareas = local && local.tareas ? { min: local.tareas.min, media: local.tareas.media, max: local.tareas.max } : { min, media: num(a.media) ?? min, max };
     const total = num(ah.ramTotalGb);
     const liberar = total === null || num(a.ramMaxGb) === null ? null : liberarDe(total, a.ramMaxGb);
     return {
-      max, enMarcha: num(ah.enMarcha) ?? 0,
-      min: local && local.tareas ? local.tareas.min : tareas.min,
-      media: local && local.tareas ? local.tareas.media : tareas.media,
+      ...tareas, escala: escalaDe(max, num(a.tope) ?? TOPE), enMarcha: num(ah.enMarcha) ?? 0,
       gpuTotal: num(ah.gpuTotalGb), gpuUsada: num(ah.gpuUsadaGb),
       total, usada: num(ah.ramUsadaGb), tope: total === null ? 0 : tope(total),
       liberar: local && local.liberar !== undefined && local.liberar !== null ? local.liberar : liberar,
@@ -106,13 +111,13 @@
     };
   }
 
-  const API = { r1, gb, mover, asaCercana, valorDeX, pasoTeclado, liberarDe, ramMaxDe, modelo, tope, PASO_RAM, RAM_MIN, techoDeX, posTecho, clampTecho, prevision, cuando, TECHO_MIN, TECHO_MAX };
+  const API = { r1, gb, mover, escalaDe, asaEn, cuerpoTareas, valorDeX, pasoTeclado, liberarDe, ramMaxDe, modelo, tope, PASO_RAM, RAM_MIN, techoDeX, posTecho, clampTecho, prevision, cuando, TECHO_MIN, TECHO_MAX };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (typeof window === "undefined" || !root.BandejaExt) { if (typeof window !== "undefined") root.SBN_CONC_PURO = API; return; }
 
   // --- DOM ---------------------------------------------------------------------------------------
   const { api, h } = root.BandejaExt;
-  const S = { nodo: null, d: null, local: null, tarea: null, error: "", timers: {}, guardando: 0, pide: null, el: {}, arrastrando: new Set() };
+  const S = { nodo: null, d: null, local: null, tarea: null, error: "", timers: {}, guardando: 0, pide: null, el: {}, arrastrando: new Set(), escala: null };
 
   const pct = (v, max) => `${max > 0 ? Math.max(0, Math.min(100, (v / max) * 100)) : 0}%`;
 
@@ -132,10 +137,10 @@
   }
 
   function armar() {
-    const aMin = punto("min", "Tareas a la vez: mínimo", true), aMedia = punto("media", "Tareas a la vez: media");
+    const aMin = punto("min", "Tareas a la vez: mínimo", true), aMax = punto("max", "Tareas a la vez: máximo");
     const aRam = punto("ram", "RAM que quiero liberar, en GB");
     const aTecho = punto("techo", "Techo de la semana, en % del uso semanal");
-    const t = fila(/*id*/"tareas", "Tareas a la vez", [aMin, aMedia]);
+    const t = fila(/*id*/"tareas", "Tareas a la vez", [aMin, aMax]);
     const r = fila("ram", "RAM que quiero liberar", [aRam]);
     const k = fila("techo", "Techo de la semana", [aTecho]);
     const g = fila("gpu", "Memoria de la GPU", []);
@@ -149,8 +154,9 @@
     mas.addEventListener("click", () => { const abrir = ls.hidden; plegar(abrir); try { root.localStorage.setItem("sb-dxc-abierta", abrir ? "1" : "0"); } catch (_) { /* nada */ } });
     let guardado = null;
     try { guardado = root.localStorage.getItem("sb-dxc-abierta"); } catch (_) { /* nada */ }
-    plegar(guardado === "1");
-    S.el = { aMin, aMedia, aRam, aTecho, t, r, k, g, error };
+    S.plegar = plegar;
+    plegar(S.asomada || guardado === "1");
+    S.el = { aMin, aMax, aRam, aTecho, t, r, k, g, error };
     const nodo = h("section", { class: "hilo dxc", "aria-label": "Tareas a la vez, RAM y techo de la semana", hidden: true },
       h("header", { class: "hilo-cab" }, h("div", { class: "hilo-tit" }, h("h2", {}, "Tu equipo"), mas), ayuda),
       ls, error);
@@ -162,31 +168,36 @@
   }
 
   const hayPendiente = (l) => !!(l && (l.tareas || l.techo !== undefined || (l.liberar !== undefined && l.liberar !== null)));
-  function m() { return modelo(S.d, S.local); }
-  const actual = () => ({ min: m().min, media: m().media });
+  // Con un punto en la mano la línea no cambia de largo, aunque llegue lo guardado: el mismo sitio sería otro número
+  function m() {
+    const x = modelo(S.d, S.local);
+    if (x && S.escala) x.escala = Math.max(S.escala, x.max);
+    return x;
+  }
+  const actual = () => ({ min: m().min, media: m().media, max: m().max });
 
   const cifraDe = (valor, unidad) => (unidad ? [valor, h("small", {}, unidad)] : [valor]);
 
   function pintar() {
     const x = m();
     const { nodo } = S;
-    if (!x) { nodo.hidden = true; return; }
+    if (!x || (S.d.encendidas === false && !S.asomada)) { nodo.hidden = true; return; }
     nodo.hidden = false;
     const e = S.el;
     // tareas a la vez
-    for (const [el, v, texto] of [[e.aMin, x.min, `mínimo ${x.min} tareas a la vez`], [e.aMedia, x.media, `media ${x.media} tareas a la vez`]]) {
-      el.style.left = pct(v, x.max);
-      el.setAttribute("aria-valuemax", String(x.max));
+    for (const [el, v, texto] of [[e.aMin, x.min, `mínimo ${x.min} tareas a la vez`], [e.aMax, x.max, `máximo ${x.max} tareas a la vez`]]) {
+      el.style.left = pct(v, x.escala);
       el.setAttribute("aria-valuenow", String(v));
       el.setAttribute("aria-valuetext", texto);
     }
-    e.aMin.setAttribute("aria-valuemax", String(x.media));
-    e.aMedia.setAttribute("aria-valuemin", String(x.min));
+    e.aMin.setAttribute("aria-valuemax", String(x.max));
+    e.aMax.setAttribute("aria-valuemin", String(Math.max(1, x.min)));
+    e.aMax.setAttribute("aria-valuemax", String(x.escala));
     e.t.cifra.replaceChildren(...cifraDe(String(x.enMarcha)));
-    e.t.cupo.style.width = pct(x.media, x.max);
-    e.t.gasto.style.width = pct(Math.min(x.enMarcha, x.max), x.max);
-    // Sin mínimo ni media puestos, dos ceros no se entienden: no salen.
-    e.t.n.textContent = x.media > 0 ? /*tr*/`mín ${x.min} · media ${x.media}` : /*tr*/`tope ${x.max}`;
+    e.t.cupo.style.width = pct(x.max, x.escala);
+    e.t.gasto.style.width = pct(x.enMarcha, x.escala);
+    // Sin mínimo puesto, un cero no se entiende: no sale.
+    e.t.n.textContent = x.min > 0 ? /*tr*/`mín ${x.min} · máx ${x.max}` : /*tr*/`máx ${x.max}`;
     // RAM
     const hayRam = x.total !== null && x.liberar !== null;
     e.r.li.hidden = !hayRam;
@@ -233,51 +244,62 @@
   }
 
   // --- arrastrar y teclado -----------------------------------------------------------------------
-  function alMover(tipo, ev, caja, asaPrev) {
+  const moverTareas = (asa, v) => {
+    const antes = S.local && S.local.tareas ? S.local.tareas.movidas : {}, a = actual(), t = mover(asa, v, a, m().escala);
+    const media = antes.media || asa === "min" || t.media !== a.media;
+    S.local = { ...(S.local || {}), tareas: { ...t, movidas: { ...antes, [asa]: true, media } } };
+  };
+  function alMover(tipo, clientX, caja, asa) {
     const r = caja.getBoundingClientRect(), x = m();
     if (tipo === "tareas") {
-      const v = valorDeX(ev.clientX, r.left, r.width, x.max, 1);
-      const a = asaPrev || asaCercana(v, actual());
-      S.local = { ...(S.local || {}), tareas: mover(a, v, actual(), x.max) };
-      return a;
+      moverTareas(asa, valorDeX(clientX, r.left, r.width, x.escala, 1));
+      return;
     }
     if (tipo === "techo") {
-      S.local = { ...(S.local || {}), techo: techoDeX(ev.clientX, r.left, r.width) };
-      return "techo";
+      S.local = { ...(S.local || {}), techo: techoDeX(clientX, r.left, r.width) };
+      return;
     }
-    const v = Math.min(x.tope, valorDeX(ev.clientX, r.left, r.width, x.total, PASO_RAM));
+    const v = Math.min(x.tope, valorDeX(clientX, r.left, r.width, x.total, PASO_RAM));
     S.local = { ...(S.local || {}), liberar: v };
-    return "ram";
   }
   function arrastrar(caja, tipo) {
     // Se coge por el punto; un toque sin mover no cambia ni guarda nada.
-    let asaViva = null, x0 = 0, movido = false, juntos = false;
+    let asaViva = null, x0 = 0, desvio = 0, movido = false, juntos = false;
     // Terminar un arrastre, lo suelte la persona o se pierda la captura (si un repintado mueve el nodo,
     // el navegador la quita sin `pointerup`): en los dos casos se guarda lo que lleva.
     const terminar = () => {
       if (asaViva === null) return;
       asaViva = null;
       S.arrastrando.delete(tipo);
+      if (tipo === "tareas") { S.escala = null; pintar(); }
       if (movido) guardar(tipo);
     };
     caja.addEventListener("pointerdown", (ev) => {
       // Solo desde el punto: tocar la línea al desplazar la página no puede cambiar nada.
-      const el = ev.target.closest(".hilo-punto");
+      let el = ev.target.closest(".hilo-punto");
       if (!el || (ev.button !== undefined && ev.button !== 0) || !m()) return;
       ev.preventDefault();
       caja.setPointerCapture(ev.pointerId);
-      asaViva = el.dataset.asa; x0 = ev.clientX; movido = false;
-      juntos = tipo === "tareas" && m().min === m().media;
+      const centro = (p) => { const r = p.getBoundingClientRect(); return r.left + r.width / 2; };
+      juntos = false;
+      if (tipo === "tareas") {
+        const asa = asaEn(ev.clientX, centro(S.el.aMin), centro(S.el.aMax));
+        juntos = asa === null;
+        if (asa) el = asa === "min" ? S.el.aMin : S.el.aMax;
+      }
+      // El punto se mueve con el dedo desde donde se cogió, sin saltar hasta él
+      asaViva = el.dataset.asa; x0 = ev.clientX; desvio = x0 - centro(el); movido = false;
       S.arrastrando.add(tipo);
+      if (tipo === "tareas") S.escala = m().escala;
       el.focus({ preventScroll: true });
     });
     caja.addEventListener("pointermove", (ev) => {
       if (asaViva === null || !caja.hasPointerCapture(ev.pointerId)) return;
       if (!movido && Math.abs(ev.clientX - x0) < 3) return;
       // Con los dos puntos en el mismo sitio, decide hacia dónde se tira.
-      if (!movido && juntos) asaViva = ev.clientX < x0 ? "min" : "media";
+      if (!movido && juntos) asaViva = ev.clientX < x0 ? "min" : "max";
       movido = true;
-      alMover(tipo, ev, caja, asaViva);
+      alMover(tipo, ev.clientX - desvio, caja, asaViva);
       pintar();
     });
     const soltar = (ev) => {
@@ -302,10 +324,10 @@
       if (nuevo === null) return;
       S.local = { ...(S.local || {}), liberar: nuevo };
     } else {
-      const [lo, hi] = nombre === "min" ? [0, x.media] : [x.min, x.max];
-      nuevo = pasoTeclado(ev.key, nombre === "min" ? x.min : x.media, lo, hi, 1);
+      const [lo, hi] = nombre === "min" ? [0, x.max] : [Math.max(1, x.min), x.escala];
+      nuevo = pasoTeclado(ev.key, x[nombre], lo, hi, 1);
       if (nuevo === null) return;
-      S.local = { ...(S.local || {}), tareas: mover(nombre, nuevo, actual(), x.max) };
+      moverTareas(nombre, nuevo);
     }
     ev.preventDefault();
     pintar();
@@ -323,28 +345,32 @@
     const clave = tipo === "ram" ? "liberar" : tipo === "techo" ? "techo" : /*id*/"tareas";
     const cuerpo = tipo === "ram" ? (l.liberar === undefined ? null : { ramMaxGb: ramMaxDe(x.total, l.liberar) })
       : tipo === "techo" ? (l.techo === undefined ? null : { techo: l.techo / 100 })
-      : (l.tareas ? { min: l.tareas.min, media: l.tareas.media } : null);
+      : (l.tareas ? cuerpoTareas(l.tareas) : null);
     if (!cuerpo) return;
+    const enviado = l[clave];
+    // Lo que se moviera mientras viajaba no se pierde: tiene su propio envío detrás
+    const soltar = () => { if (S.local && S.local[clave] === enviado) delete S.local[clave]; };
     S.guardando++;
     try {
       const d = await api("/api/concurrencia", { metodo: "PUT", cuerpo });
       S.d = d; S.error = "";
-      delete S.local[clave];
+      soltar();
     } catch (e) {
       S.error = e && e.message ? e.message : "sin conexión";
-      delete S.local[clave]; // vuelve a lo guardado
+      soltar(); // vuelve a lo guardado
+      recargar(); // y si otra pantalla lo había cambiado, a eso
     } finally { S.guardando--; }
     pintar();
   }
   async function recargar() {
-    if (S.pide) return S.pide;
+    if (S.pide) { S.otra = true; return S.pide; } // la que viaja puede ser de antes del cambio: se pide otra detrás
     return (S.pide = (async () => {
       try {
         const d = await api("/api/concurrencia");
         // Con algo a medio arrastrar o sin guardar no se pisa lo que la persona tiene en las manos.
         if (S.local && (S.local.tareas || S.local.liberar !== undefined || S.local.techo !== undefined)) return;
         if (JSON.stringify(d) !== JSON.stringify(S.d)) { S.d = d; if (S.nodo) pintar(); }
-      } catch (_) { /* sin dato nuevo: se queda lo que había */ } finally { S.pide = null; }
+      } catch (_) { /* sin dato nuevo: se queda lo que había */ } finally { S.pide = null; if (S.otra) { S.otra = false; recargar(); } }
     })());
   }
 
@@ -360,7 +386,17 @@
   }
 
   // `arrastrando`: la vista no repinta «En directo» mientras la persona mueve un asa.
-  root.SBN_CONC = { montar, recargar, arrastrando: () => S.arrastrando.size > 0, _puro: API };
+  // Con las barras a la vista, aunque esté todo apagado: al abrir «Encender» y al venir de Ajustes. `false`, como
+  // estuvieran en este dispositivo.
+  function asomar(si) {
+    S.asomada = si;
+    if (!S.nodo) return;
+    let guardado = null;
+    try { guardado = root.localStorage.getItem("sb-dxc-abierta"); } catch (_) { /* nada */ }
+    S.plegar(si || guardado === "1");
+    pintar();
+  }
+  root.SBN_CONC = { montar, recargar, asomar, arrastrando: () => S.arrastrando.size > 0, _puro: API };
   root.BandejaExt.seccion("directo", {
     id: "concurrencia",
     orden: 10, // bajo el Automode

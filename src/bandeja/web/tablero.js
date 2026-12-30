@@ -46,7 +46,7 @@ const PRI={1:"Urgente",2:"Alta",3:"Media",4:"Baja"};
 /* En la barra lateral solo van Mazo, Chat, En directo, lo que la persona fije y «Más» (el buscador de vistas, nav-movil.js).
    La vista abierta a pantalla completa se ve siempre en ella, aunque no esté fijada. Las vistas de extensión (BandejaExt.vista) se añaden en syncViews(): las que nadie
    registra no salen. */
-const VIEWS_BASE=[["bandeja","Bandeja"],["chat","Chat"],["ajustes","Ajustes"],["silla","Mi silla"],["directo","En directo"],["empresas","Por empresa"],["roles","Por responsable"],["todas","Todas"]];
+const VIEWS_BASE=[["bandeja","Bandeja"],["chat","Chat"],["ajustes","Ajustes"],["silla","Mi silla"],["directo","En directo"],["empresas","Por empresa"],["roles","Por responsable"],["todas","Tareas"]];
 const MAS_BASE=["empresas","roles","todas"];
 /* Estas vistas siguen existiendo (y sus ids quedan reservados), pero no salen en el menú. */
 const VIEWS_OCULTAS=new Set(["silla","empresas","roles"]);
@@ -68,7 +68,7 @@ function insigniaNav(k,clase){
   const x=EXT_IDS.has(k)&&SBN.insigniaVista?SBN.insigniaVista(k):null;
   if(!x) return "";
   const tit=typeof x.titulo==="string"?x.titulo:"";
-  if(x.punto) return `<span class="cnt-punto" title="${esc(tit)}" role="img" aria-label="${esc(tit)}"></span>`;
+  if(x.punto) return `<span class="cnt-punto${k===/*id*/"proyectos"||k===/*id*/"objetivos"?" parado":""}" title="${esc(tit)}" role="img" aria-label="${esc(tit)}"></span>`;
   return Number(x.n)>0?`<span class="${clase||"cnt"}" title="${esc(tit)}">${Number(x.n)}</span>`:"";
 }
 function syncViews(){
@@ -126,7 +126,9 @@ const focusScopes=()=>focusIds().map(id=>D.scopes[id]).filter(Boolean);
 const focusScope=()=>focusScopes()[0]||null;
 const focusNames=()=>focusScopes().map(s=>s.name).join(" y ");
 const scope=id=>{const s=D.scopes[id]||{id:id,name:id||"Sin ámbito",type:"personal"};return Object.assign({},s,{color:col(s.color)});};
-const scopesArr=()=>Object.values(D.scopes).filter(s=>!s.fuera).sort((a,b)=>rankScope(a)-rankScope(b));
+/* Primero los que más tokens tienen asignados (app.js); a igualdad, el orden de siempre. */
+const asignadoDe=s=>window.SBN&&SBN.asignadoDe?SBN.asignadoDe(s.id):0;
+const scopesArr=()=>Object.values(D.scopes).filter(s=>!s.fuera).sort((a,b)=>asignadoDe(b)-asignadoDe(a)||rankScope(a)-rankScope(b));
 function rankScope(s){ if(isFocus(s.id)) return -100+focusIds().indexOf(s.id); if(s.type==="personal") return -50+(s.order||0); return s.order||0; }
 const rolesArr=()=>Object.values(D.roles).sort((a,b)=>rankScope(scope(a.scope))-rankScope(scope(b.scope))||(a.order||99)-(b.order||99)||a.name.localeCompare(b.name));
 const tasksArr=()=>Object.values(D.tasks);
@@ -305,6 +307,8 @@ function priIcon(p){
   return out+"</svg>";
 }
 function navIcon(k){
+  /* Reuniones, una onda de voz: un micrófono se confundiría con el botón de pedir. */
+  if(k==="reunion") return `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${SBNAV.icono(k)}</svg>`;
   if(EXT_IMG[k]) return `<img class="nav-img" src="${esc(EXT_IMG[k])}" alt="" width="14" height="14">`;
   const p={bandeja:'<path d="M2 8.5l1.6-5h6.8L12 8.5V11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M2 8.5h3l.8 1.5h2.4l.8-1.5h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>',
     chat:'<path d="M2.5 3.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H6l-2.5 2v-2h0a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>',
@@ -355,17 +359,21 @@ const sinBandeja=()=>hayMazo()&&!window.__sbBandejaEnEscritorio; /* la marca es 
 const vistaReal=v=>v==="bandeja"&&sinBandeja()?"cartas":v==="cartas"&&FEED_ROTO?"bandeja":v; /* y con el Feed roto, al revés */
 const ocultas=()=>new Set([...VIEWS_OCULTAS,...INTERNAS,...(sinBandeja()?["bandeja"]:[])]);
 const ESP=window.SBESP||{activo:null,nombre:()=>null,inicio:()=>null}; /* el espacio de un plugin, si la persona lo activó (espacios.js) */
-const sitiosVistas=()=>SBNAV.distribuir(VIEWS,ocultas(),ESP.activo);
+/* La barra sencilla la dice la instalación (`config/barra`, barra.py): hasta saberlo, la de siempre. */
+const barraDe=()=>D.config.barra||{};
+const sitiosVistas=()=>SBNAV.distribuir(VIEWS,ocultas(),ESP.activo,{simple:barraDe().simple===true,movil:esMovil()});
+/* La sencilla, solo si se eligió y esta instalación tiene con qué (Feed y Objetivos). */
+const esSencilla=()=>barraDe().simple===true&&sitiosVistas().sencilla;
 const claveVista=()=>view==="empresa"?"empresa:"+curScope:view;
-const nombreVista=k=>k.startsWith("empresa:")?scope(k.slice(8)).name:ESP.nombre(k)||(VIEWS.find(v=>v[0]===k)||[k,k])[1];
+const nombreVista=k=>k.startsWith("empresa:")?scope(k.slice(8)).name:ESP.nombre(k)||(sitiosVistas().barra.find(v=>v[0]===k)||VIEWS.find(v=>v[0]===k)||[k,k])[1];
 function fijadas(rep){if(ESP.activo) return []; /* lo fijado es de la vista habitual: vuelve al salir del espacio */
   const ids=new Set(VIEWS.map(v=>v[0])),fuera=new Set([...ocultas(),...rep.barra.map(b=>b[0])]);
   return SBNAV.fijas.lista(EXT_FIJAS,k=>k.startsWith("empresa:")?!!D.scopes[k.slice(8)]:ids.has(k)&&!fuera.has(k));}
 /* Los avisos de las vistas que solo están en «Más»: {suma, puntos, quien}. La Bandeja no cuenta: su número es el del Mazo. */
 function avisosMas(rep,sin){
-  let suma=0,puntos=0;const quien=[];
-  rep.grupos.forEach(g=>g.vistas.forEach(([k,n])=>{if(k==="bandeja"||sin.includes(k))return;const x=datoInsignia(k);if(!x)return;if(x.punto){puntos++;quien.push(n);}else if(num(x.n)>0){suma+=num(x.n);quien.push(n);}}));
-  return {suma,puntos,tit:esc("Avisos en: "+quien.join(", "))};
+  let suma=0,puntos=0,parado=0;const quien=[];
+  rep.grupos.forEach(g=>g.vistas.forEach(([k,n])=>{if(k==="bandeja"||sin.includes(k))return;const x=datoInsignia(k);if(!x)return;if(x.punto){puntos++;if(k===/*id*/"proyectos"||k===/*id*/"objetivos") parado++;quien.push(n);}else if(num(x.n)>0){suma+=num(x.n);quien.push(n);}}));
+  return {suma,puntos,soloParado:puntos>0&&puntos===parado,tit:esc("Avisos en: "+quien.join(", "))};
 }
 function lateralHtml(rep,insignia){
   const fijos=rep.barra.map(b=>b[0]), pins=fijadas(rep), ahora=flota&&flotaDe?flotaDe.clave:claveVista();
@@ -373,7 +381,7 @@ function lateralHtml(rep,insignia){
   const suelta=[...fijos,...pins].includes(ahora)||ahora==="ajustes"||(ahora.startsWith("empresa:")&&!D.scopes[ahora.slice(8)])?[]:[ahora];
   const boton=k=>{const e=k.startsWith("empresa:")?k.slice(8):"",on=k===ahora;
     return `<button class="nav-i ${on?"on":""}" ${e?`data-act="goscope" data-id="${esc(e)}"`:`data-view="${esc(k)}"`} type="button"${on?' aria-current="page"':""} title="${esc(nombreVista(k))}">${e?`<span class="dot" style="background:${scope(e).color}"></span>`:fijos.includes(k)?navIcon(k):iconoMas(k)}<span class="nav-t">${esc(nombreVista(k))}</span>${e?"":insignia(k)}</button>`;};
-  const av=avisosMas(rep,pins), aviso=av.suma?`<span class="cnt warn" title="${av.tit}">${av.suma+av.puntos}</span>`:av.puntos?`<span class="cnt-punto" title="${av.tit}" role="img" aria-label="${av.tit}"></span>`:"";
+  const av=avisosMas(rep,pins), aviso=av.suma?`<span class="cnt warn" title="${av.tit}">${av.suma+av.puntos}</span>`:av.puntos?`<span class="cnt-punto${av.soloParado?" parado":""}" title="${av.tit}" role="img" aria-label="${av.tit}"></span>`:"";
   const otras=[...pins,...suelta];
   return `<nav class="nav">${fijos.map(boton).join("")}</nav>${otras.length?`<nav class="nav nav-fijas" aria-label="Vistas fijadas">${otras.map(boton).join("")}</nav>`:""}
       <nav class="nav"><button class="nav-i nav-mas${flota||masAbierta?" on":""}" data-act="mas" type="button" aria-haspopup="dialog" aria-expanded="${masAbierta}" title="Más vistas (Ctrl K)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${SBNAV.MAS_ICONO}</svg><span class="nav-t">Más</span>${aviso}</button></nav>${ESP.activo?`<nav class="nav nav-volver"><button class="nav-i" data-act="espaciosalir" type="button" title="Volver a Scroll Builder"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${SBNAV.VOLVER}</svg><span class="nav-t">Volver a Scroll Builder</span></button></nav>`:""}`;
@@ -425,7 +433,7 @@ function render(alTeclear){
   const montado=view==="bandeja"||view==="chat"||view==="ajustes"||EXT_IDS.has(view);
   const body=montado?`<div id="montaje"></div>`:isEmp?viewEmpresa():view==="silla"?viewSilla():view==="directo"?viewDirecto():view==="empresas"?viewEmpresas():view==="roles"?viewRoles():viewTodas();
   const vivo=(view==="plugins"||view==="reunion"||view.startsWith("p-"))&&root.querySelector&&root.querySelector("#content.montado-"+view+" [data-vivo]");
-  const html=`<div class="app${flota?" flota":""}">${flota?'<div class="flota-vela" data-act="flotano"></div>':""}
+  const html=`<div class="app${flota?" flota":""}${esSencilla()?" simple":""}${hayMic()?" con-mic":""}">${flota?'<div class="flota-vela" data-act="flotano"></div>':""}
     <aside class="side${sideOpen?" abierta":""}" aria-label="Navegación">
       <div class="ws"><button class="ws-logo" data-act="side" type="button" aria-label="Menú" aria-expanded="${sideOpen}">${logoHtml()}</button><div><div class="ws-name">${esc(ESP.activo?ESP.activo.nombre:"Scroll Builder")}</div><div class="ws-sub">${ESP.activo?"Espacio de un plugin":`Foco: ${esc(focusNames()||"sin foco")}`}</div></div></div>
       ${lateralHtml(sitiosVistas(),insigniaLat)}
@@ -474,20 +482,27 @@ function barraMovil(nb,nch,nvivo,vivoTxt){
   const rep=sitiosVistas();
   const insignia=k=>k==="chat"?(nch?`<span class="bb-cnt bb-fin" title="Conversaciones que terminaron sin que las vieras">${nch}</span>`:""):k==="directo"?(nvivo?`<span class="bb-cnt vivo" title="${esc(vivoTxt)}" aria-label="${esc(vivoTxt)}: ${nvivo}">${nvivo}</span>`:""):k==="bandeja"?(nb?`<span class="bb-cnt">${nb}</span>`:""):insigniaNav(k,"bb-cnt");
   const destinos=rep.barra.map(([k,n])=>({id:k,nombre:n,icono:navIcon(k),insignia:insignia(k),on:view===k}));
-  const {suma,puntos,tit}=avisosMas(rep,[]); /* «Más» avisa si alguna vista de dentro tiene aviso */
-  const masInsignia=suma>0?`<span class="bb-cnt" title="${tit}" role="img" aria-label="${tit}">${suma+puntos}</span>`:puntos?`<span class="cnt-punto" title="${tit}" role="img" aria-label="${tit}"></span>`:"";
-  return SBNAV.barraHtml({esc,destinos,masOn:rep.enMas.has(view)||view==="empresa",masAbierta,masInsignia,volver:!!ESP.activo});
+  const av=avisosMas(rep,[]), suma=av.suma; /* «Más» avisa si alguna vista de dentro tiene aviso */
+  const sinVer=nch&&!rep.barra.some(b=>b[0]==="chat"); /* con Chat en «Más», su aviso va en «Más» */
+  const puntos=av.puntos+(sinVer?1:0), tit=sinVer&&!suma&&!av.puntos?esc("Avisos en: Chat"):av.tit;
+  const masInsignia=suma>0?`<span class="bb-cnt" title="${tit}" role="img" aria-label="${tit}">${suma+puntos}</span>`:puntos?`<span class="cnt-punto${av.soloParado&&!sinVer?" parado":""}" title="${tit}" role="img" aria-label="${tit}"></span>`:"";
+  return SBNAV.barraHtml({esc,destinos,mic:hayMic(),masOn:rep.enMas.has(view)||view==="empresa",masAbierta,masInsignia,volver:!!ESP.activo});
 }
 function datoInsignia(k){return EXT_IDS.has(k)&&SBN.insigniaVista?SBN.insigniaVista(k):null;}
 /* «Más» vive fuera de #root: repintar el tablero no lo cierra ni le quita el scroll, el foco ni lo escrito (solo se rehace la lista). */
 function datosMas(){
   const nbMas=SBN.pendientes(), rep=sitiosVistas(), pins=fijadas(rep), ahora=claveVista();
-  const fila=(k,n)=>({id:k,nombre:n,icono:iconoMas(k),clave:k==="ajustes"||k==="bandeja"||ESP.activo?"":k,fija:pins.includes(k),on:ahora===k,insignia:k==="bandeja"?(nbMas?`<span class="mf-cnt" title="Tarjetas pendientes en la Bandeja">${nbMas}</span>`:""):k==="todas"||k==="ajustes"?"":insigniaNav(k,"mf-cnt")});
+  const fila=(k,n)=>k.startsWith("ajustes:")?{id:k,nombre:n,icono:iconoMas(k),clave:"",seccion:k.slice(8),insignia:""}:({id:k,nombre:n,icono:iconoMas(k),clave:k==="ajustes"||k==="bandeja"||ESP.activo?"":k,fija:pins.includes(k),on:ahora===k,insignia:k==="bandeja"?(nbMas?`<span class="mf-cnt" title="Tarjetas pendientes en la Bandeja">${nbMas}</span>`:""):k==="todas"||k==="ajustes"?"":insigniaNav(k,"mf-cnt")});
   const grupos=rep.grupos.map(g=>({titulo:g.titulo,vistas:g.vistas.map(([k,n])=>fila(k,n))}));
   const proy=scopesArr().map(s=>({id:"empresa:"+s.id,empresa:s.id,clave:ESP.activo?"":"empresa:"+s.id,nombre:s.name||s.id,icono:`<span class="dot" style="background:${col(s.color)}"></span>`,insignia:"",fija:pins.includes("empresa:"+s.id),on:ahora==="empresa:"+s.id}));
   if(proy.length) grupos.push({titulo:"Proyectos",vistas:proy});
   grupos.push({titulo:"En la barra",soloBuscar:true,vistas:rep.barra.map(([k,n])=>Object.assign(fila(k,n),{clave:"",insignia:""}))});
-  return {esc,q:masQ,grupos};
+  return {esc,q:masQ,grupos,directo:ESP.activo||!got.config||!rep.sencilla?null:!esSencilla()};
+}
+const hayMic=()=>esSencilla()&&!ESP.activo&&esMovil();
+async function ponerBarra(simple){
+  try{ D.config.barra=await SBN.api("/api/barra",{metodo:"POST",cuerpo:{simple}}); render(true); pintarMas(); recargarTareas(); }
+  catch(e){ toast("No se ha guardado. Prueba otra vez."); }
 }
 /* Qué botón o enlace de «Más» es, para encontrarlo tras repintar. */
 const claveMas=n=>[n.dataset.act,n.dataset.view,n.dataset.id,n.getAttribute("href")].join("|");
@@ -508,7 +523,7 @@ function marcarMas(aVista){
   fs.forEach((f,i)=>f.classList.toggle("sel",i===masSel)); if(aVista&&fs[masSel]&&fs[masSel].scrollIntoView) fs[masSel].scrollIntoView({block:"nearest"});
 }
 /* El icono de una fila de «Más»: el que trae la vista; si no trae uno, el de nav-movil.js; si tampoco, el genérico. */
-function iconoMas(k){const i=EXT_ICON[k]?"":SBNAV.icono(k);return i?`<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${i}</svg>`:navIcon(k);}
+function iconoMas(k){const i=EXT_ICON[k]||k==="reunion"?"":SBNAV.icono(k);return i?`<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${i}</svg>`:navIcon(k);}
 /* Se abre y se cierra sin repintar la vista: con un borrador a medias, render() se aplaza y el buscador saldría tarde. */
 let masVuelve=null; /* dónde estaba el cursor al abrirlo */
 function marcarBotonMas(){const f=(s,c)=>{const b=$(s);if(b){b.setAttribute("aria-expanded",String(masAbierta));b.classList.toggle("on",c);}};
@@ -533,7 +548,7 @@ function rowHtml(t,opts){
   const late=lateOf(t);
   const s=scope(t.scope); const isF=isFocus(t.scope);
   const a=areaOf(t);
-  const ar=opts.area?SBAreas.nombreArea(SBAreas.areaDe(t)):""; /* «Todas»: «Área · tipo» bajo el título */
+  const ar=opts.area?SBAreas.nombreArea(SBAreas.areaDe(t)):""; /* «Tareas»: «Área · tipo» bajo el título */
   const sub=opts.area?[ar,KIND_ES[t.kind]].filter(Boolean).join(" · "):"";
   const o=!isMine(t)&&!(ar&&ownerName(t.owner,true)===ar)?`<span class="tag role">${esc(ownerName(t.owner,true))}</span>`:"";
   const og=!opts.noGoal&&t.goal?goalOf(t.goal):null;
@@ -958,7 +973,7 @@ function viewEmpresa(){
   return `<div class="scopes"><section class="scard ${isFocus(s.id)?"isfocus":""}" style="--sc:${col(s.color)}">${scopeHead(s,true)}${scopeBody(s)}</section></div>`;
 }
 
-/* ---------- Todas ---------- */
+/* ---------- Tareas (todas) ---------- */
 function filtersHtml(){
   const sc=[["all","Todos"]].concat(scopesArr().map(s=>[s.id,s.name])).map(([k,n])=>`<button class="chip ${fScope===k?"on":""}" data-act="fscope" data-id="${esc(k)}" type="button">${k!=="all"?`<span class="dot" style="background:${col(scope(k).color)}"></span>`:""}${esc(n)}</button>`).join("");
   const ow=[["all","Cualquiera"],["yo","Mías"]].concat(rolesArr().map(r=>[r.id,ownerName(r.id)])).map(([k,n])=>`<button class="chip ${fOwner===k?"on":""}" data-act="fowner" data-id="${esc(k)}" type="button">${esc(n)}</button>`).join("");
@@ -1053,7 +1068,7 @@ const NOMBRE_MODELO={haiku:"Haiku",sonnet:"Sonnet",opus:"Opus",fable:"Fable"};
 function modeloProp(t){
   const m=salidaDe(t).modelo; if(!m) return "";
   const de=k=>`<button type="button" class="${(m.elegido||"")===k?"on":""}" data-act="tmodelo" data-v="${k}" aria-pressed="${(m.elegido||"")===k}">${k?NOMBRE_MODELO[k]:"Automático"}</button>`;
-  const nota=m.elegido==="opus"||m.elegido==="fable"?"Siempre este para esta tarea. Gasta bastante más de tu suscripción.":m.elegido?"Siempre este para esta tarea.":m.sube?"La próxima vez usa Opus: no quedó cerrada.":"Según Ajustes: "+NOMBRE_MODELO[m.serie]+"."+(m.serie==="opus"||m.serie==="fable"?" Gasta bastante más de tu suscripción.":"");
+  const nota=m.elegido==="opus"||m.elegido==="fable"?"Siempre este para esta tarea. Gasta bastante más de tu suscripción.":m.elegido?"Siempre este para esta tarea.":"Según Ajustes: "+NOMBRE_MODELO[m.serie]+"."+(m.serie==="opus"||m.serie==="fable"?" Gasta bastante más de tu suscripción.":"");
   return prop("Modelo",`<div class="seg" role="group" aria-label="Modelo">${["","haiku","sonnet","opus","fable"].map(de).join("")}</div><div class="kdesc">${esc(nota)}</div>`);
 }
 async function fijarModelo(id,modelo){
@@ -1115,6 +1130,7 @@ function editDesc(t){
   return `<div class="md">${md(t.desc)}</div><button class="btn sm" data-act="tdesc" type="button">${t.desc?"Editar texto":"Añadir texto"}</button>`;
 }
 const fitTtl=el=>{if(el){el.style.height="auto";el.style.height=el.scrollHeight+"px";}}; /* el título crece con el texto */
+let fichaPintada=null;
 function renderSheet(){
   const host=$("#sheet-host"); if(!host) return;
   const ae=document.activeElement; /* no se repinta debajo de lo que el usuario está escribiendo */
@@ -1141,16 +1157,20 @@ function renderSheet(){
   const noArranca=sal.motivo?"No arranca: "+sal.motivo:sal.espera||""; /* solo en «Estado»: el pie sigue diciendo cómo editarla */
   const sinRevisar=sal.sinRevisar?"Sin revisar. "+sal.sinRevisar:"";
   if(descEdit&&descEdit!==t.id) descEdit=null;
+  /* El repintado de la misma ficha no la devuelve arriba: se puede estar contestando abajo. */
+  const antes=host.querySelector&&host.querySelector(".sh-body"), alto=antes&&fichaPintada===t.id?antes.scrollTop:0;
+  fichaPintada=t.id;
   host.innerHTML=`<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">
     <div class="sh-top"><span class="dot" style="background:${colorOf(t)}"></span>${esc(s.name)} › ${esc(t.id)}<span class="spacer"></span><button class="btn" data-act="close" type="button">Cerrar</button></div>
     <div class="sh-body">
       ${ed?`<h2 id="sh-title" class="ed-h"><textarea class="ttl-in" data-tf="title" rows="1" maxlength="200" aria-label="Título">${esc(t.title)}</textarea></h2>`:`<h2 id="sh-title">${esc(t.title)}</h2>`}
-      <div class="sh-acts">${asksMe(t)?`<button class="btn pri" data-act="abandeja" type="button">Responder en Scroll Builder</button>`:""}<button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn${a.peligro?" peligro":""}" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
+      <div class="sh-acts"><button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn${a.peligro?" peligro":""}" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
       <div class="ext-ficha"></div>
       ${taskPaused(t)?`<div class="warnbox" style="margin:0 0 14px">${esc(t.later?laterLabel():pausedLabel())}: no aparece en la lista.</div>`:""}
       ${lateOf(t)?`<div class="warnbox" style="margin:0 0 14px"><b>Fuera de fecha.</b> Vencía el ${esc(fmtLong(t.due))} (hace ${diff(t.due,today())} ${diff(t.due,today())===1?/*tr*/"día":/*tr*/"días"}).</div>`:""}
       ${espBlock(t)}
       ${qBlock}
+      <div class="preg-hueco"></div>
       <div class="props">
         ${prop("Tipo",t.kind&&KIND[t.kind]?`${kindTag(t)}<div class="kdesc">${esc(KIND[t.kind].d)}</div>`:"")}
         ${areaProp(t)}
@@ -1177,6 +1197,13 @@ function renderSheet(){
   if(ed&&host.querySelector) fitTtl(host.querySelector(".ttl-in"));
   mirarSalida(t);
   montarPanelesExt(host,t);
+  montarPregunta(host,t);
+  if(alto){const b=host.querySelector(".sh-body");if(b)b.scrollTop=alto;}
+}
+/* Una pregunta abierta para ti se contesta aquí mismo, esté o no en el Feed. */
+function montarPregunta(host,t){
+  const caja=host.querySelector&&host.querySelector(".preg-hueco"); if(!caja) return;
+  if(asksMe(t)&&rawSt(t)==="blocked-question") caja.replaceChildren(SBN.preguntaFicha(t.id,VER[t.id],t.question)); else caja.remove();
 }
 /* Los paneles de extensión de la ficha (`BandejaExt.tarea({panel(t)})`): bajo los botones, en `.ext-ficha`. Cada repintado
    de la ficha los pide otra vez; un fallo de la extensión no rompe la ficha. */
@@ -1258,10 +1285,11 @@ function setView(v,o){
   if(panel){const m=$(".main"),a=document.activeElement;if(m&&m.focus&&(!a||a===document.body)) m.focus({preventScroll:true});} /* el teclado sigue dentro del panel */
   navPush(!!(o&&o.reemplazar));
 }
-/* Abre la pregunta de una tarea donde se contesta: su carta en el Feed o, sin él, su tarjeta en la Bandeja. */
+/* Abre la pregunta de una tarea donde se contesta: su publicación en el Feed o, sin él, su tarjeta en la Bandeja. */
 function irAPregunta(id){
+  if(window.SBCARTAS&&window.SBCARTAS.despejar) window.SBCARTAS.despejar();
   SBN.enfocarTarjeta(id); setView("bandeja"); if(view!=="cartas") return;
-  const abre=n=>{if(!(window.SBCARTAS&&window.SBCARTAS.abrir(id))&&n<10&&view==="cartas") setTimeout(()=>abre(n+1),400);}; setTimeout(()=>abre(0),150);
+  const abre=n=>{if(!(window.SBCARTAS&&window.SBCARTAS.ver(id))&&n<10&&view==="cartas") setTimeout(()=>abre(n+1),400);}; setTimeout(()=>abre(0),150);
 }
 document.addEventListener("click",e=>{
   if(e.target.id==="ov"){cerrarFicha();return;}
@@ -1273,10 +1301,12 @@ document.addEventListener("click",e=>{
     if(act==="espaciosalir"){ESP.salir();setView("cartas",{origen:"interno"});return;}
     if(act==="mas"){if(masAbierta)cerrarMas();else abrirMas();return;}
     if(act==="masno"){cerrarMas();return;}
+    if(act==="barradirecto"){ponerBarra(a.getAttribute("aria-checked")==="true");return;}
     if(act==="fijar"){SBNAV.fijas.cambiar(id,a.getAttribute("aria-pressed")!=="true");render();const b=[...document.querySelectorAll('[data-act="fijar"]')].find(x=>x.dataset.id===id&&(!masAbierta||x.closest("#mas-host")));if(b)b.focus({preventScroll:true});return;}
     if(act==="flotano"){cerrarPanel();return;}
     if(act==="flotaentera"){setView(view,{origen:"mas",reemplazar:true});return;}
     if(act==="goscope"){e.preventDefault();const deMas=!!a.closest(".mas-hoja"),de=flota?flotaDe:{v:view,clave:claveVista(),s:curScope,e:empTab};curScope=id;lsSet("sl2-scope",id);closeSheet();setView("empresa",deMas?{origen:"mas",reemplazar:masAbierta,flota:true,de}:undefined);return;}
+    if(act==="ajsec"){SBN.irAAjustes(id,{origen:"mas",reemplazar:masAbierta,flota:true});return;}
     if(act==="emptab"){empTab=id;lsSet("sl2-emptab",id);render();const c=$("#content");if(c)c.scrollTop=0;navPush();return;}
     if(act==="fscope"){fScope=id;render();return;}
     if(act==="fowner"){fOwner=id;render();return;}
@@ -1286,7 +1316,6 @@ document.addEventListener("click",e=>{
     if(act==="extacc"){e.stopPropagation();const t=D.tasks[id];if(t&&SBN.pulsarAccionTarea) SBN.pulsarAccionTarea(+a.dataset.i,t,a.dataset.donde);return;} /* un botón que puso una extensión */
     if(act==="verconv"){e.stopPropagation();SBN.abrirSesion(id);return;}
     if(act==="copy"&&openTask){copyText(fullPrompt(D.tasks[openTask]));return;}
-    if(act==="abandeja"&&openTask){irAPregunta(openTask);return;}
     if(act==="tdone"){const t=D.tasks[id];if(!t)return;const antes=rawSt(t),nuevo=antes==="done"?"frontier":"done";editTask(id,{status:nuevo}).then(ok=>{if(ok)toastUndo(id+(nuevo==="done"?" hecha":" reabierta"),()=>editTask(id,{status:antes}));});return;}
     if(act==="tarea"&&openTask){const v=a.dataset.v;if(D.tasks[openTask].area!==v)editTask(openTask,{area:v});return;}
     if(act==="tset"&&openTask){const v=a.dataset.f==="priority"?+a.dataset.v:a.dataset.v;if(D.tasks[openTask][a.dataset.f]!==v)editTask(openTask,{[a.dataset.f]:v});return;}
@@ -1499,6 +1528,8 @@ function refsChat(){
 /* `alDia`: los datos de verdad llegaron tras pintar con la copia de la última visita; su `seq` sustituye al de la copia (si no, el sondeo pide cambios desde una posición vieja). */
 async function recargarTareas(alDia){ try{ const r=await cargar(null); if(alDia===true&&r&&Number.isFinite(r.seq)&&r.seq>seq) seq=r.seq; }catch(e){} scheduleRender(); }
 const pendientesDe=s=>tasksArr().filter(t=>t.scope===s&&["pending","frontier","blocked-question","running"].includes(rawSt(t))).sort((a,b)=>(a.priority||5)-(b.priority||5)).map(t=>({id:t.id,title:t.title,priority:t.priority,status:rawSt(t)}));
-window.SBT={pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
+/* La barra del móvil y la del ordenador no son iguales: al cambiar de ancho se repinta. */
+if(typeof matchMedia==="function"){const mq=matchMedia("(max-width:760px)");if(mq.addEventListener) mq.addEventListener("change",()=>scheduleRender());}
+window.SBT={barra:barraDe,puedeSencilla:()=>sitiosVistas().sencilla,destinos:()=>SBNAV.distribuir(VIEWS,ocultas(),null,{simple:true,movil:esMovil()}).barra.map(b=>b[1]),ponerBarra,proyectoVisto:()=>{ if(view==="empresa") return curScope; const d=document.querySelector("#content .pr[data-proyecto]"); return d?d.dataset.proyecto:null; }, /* o el abierto en «Proyectos», en cualquiera de sus pantallas */proyectos:()=>scopesArr().filter(s=>s.type!=="personal"&&SBN.esProyecto(s.id)).map(s=>({id:s.id,nombre:s.name||s.id,color:col(s.color)})),pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
 SBN.arrancar(boot);
 })();

@@ -212,7 +212,7 @@
   }
   // Quién: el logo del proyecto (o su inicial), su nombre y una línea.
   function quienPost(post, meta) {
-    const P = PURO(), ruta = P && P.logoProyecto(post.scope);
+    const ruta = window.BandejaExt && BandejaExt.logoScope(post.scope);
     const inicial = (String(post.nombre || "").match(/[\p{L}\p{N}]/u) || ["·"])[0];
     const logo = h("span", { class: `pq-post-av${ruta ? "" : " inicial"}`, "aria-hidden": "true" }, ruta ? h("img", { src: ruta, alt: "" }) : inicial);
     if (ruta) logo.firstElementChild.addEventListener("error", () => { logo.classList.add("inicial"); logo.replaceChildren(inicial); });
@@ -230,7 +230,7 @@
   function estiloPost(post) {
     const P = PURO();
     if (!P) return "";
-    const k = P.colorProyecto(post.scope);
+    const k = P.colorProyecto(post.scope, window.BandejaExt && BandejaExt.colorScope(post.scope));
     return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`;
   }
   // El texto (por qué) a la vista; lo demás (qué desbloquea, qué pasa si no contestas, el efecto de cada botón), tras «Ver más».
@@ -737,5 +737,18 @@
       h("button", { class: "btn pri", type: "button", onclick: abrir }, "Abrir conversación"));
   }
 
-  window.SBP = { tarjeta, proyectoCreado, textoRespuestas, limpia, esRec, conContexto, hoja };
+  // Una carta del Feed (o una tarea) enseñada en un chat: el mismo post que allí. Aquí no se
+  // responde: tocar una opción o el botón la abre. `c` es la ficha de `plataforma_mcp.py`; `abrir` la lleva a donde se contesta.
+  function cartaEnsenada(c, abrir) {
+    const opciones = (c.opciones || []).map((label, i) => window.SBPIEZAS.opcion({ label, rec: i === c.recomendada, attrs: { onclick: abrir } }));
+    return h("section", { class: "pq pq-post pq-ensenada", style: estiloPost({ scope: c.proyecto }), "aria-label": /*tr*/"Tarjeta del Feed" },
+      h("header", { class: "pq-post-cab" }, ...quienPost({ scope: c.proyecto, nombre: c.nombre }, [c.tarea, c.estado].filter(Boolean).join(" · ")),
+        h("span", { class: "pq-post-der" }, h("span", { class: "pq-post-tipo" }, c.key ? /*tr*/"En el Feed" : /*tr*/"Tarea"))),
+      h("h3", { class: "pq-t" }, c.titulo),
+      c.texto && c.texto !== c.titulo ? window.SBPIEZAS.lamina([h("p", { class: "pq-texto" }, c.texto)]) : null,
+      opciones.length ? h("div", { class: "pq-ensenada-ops" }, ...opciones) : null,
+      h("div", { class: "dc-acts pq-acts" }, h("button", { class: "btn pri", type: "button", onclick: abrir }, c.key ? /*tr*/"Abrir en el Feed" : /*tr*/"Abrir la tarea")));
+  }
+
+  window.SBP = { cartaEnsenada, tarjeta, proyectoCreado, textoRespuestas, limpia, esRec, conContexto, hoja };
 })();

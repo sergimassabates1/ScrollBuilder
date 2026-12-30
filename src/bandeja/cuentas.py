@@ -382,7 +382,6 @@ class Cuentas:
                         "El acceso por app.scrollbuilder.dev lleva {hoy} de {tope} peticiones hoy. "
                         "Si se agotan, sigue abriendo por la dirección de tu equipo."
                     ).format(hoy=int(r.get("hoy") or 0), tope=int(r.get("tope") or 0)),
-                    "tag": "sb-consumo",
                 }
             )
             if llegado.get("enviados"):  # sin móvil suscrito o con el push caído, a la siguiente

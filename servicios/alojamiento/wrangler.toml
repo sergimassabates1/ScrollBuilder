@@ -1,0 +1,41 @@
+# Alojamiento de las webs publicadas desde Scroll Builder: un Worker, un D1 y un R2.
+# Antes de desplegar: cambiar `ejemplo.test` por el dominio (aquí y en `routes`). Ver README «Desplegar».
+name = "scrollbuilder-alojamiento"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+# El comodín no puede ser «custom domain»: es una ruta, y pide un registro DNS `*` con proxy (README).
+routes = [{ pattern = "*.ejemplo.test/*", zone_name = "ejemplo.test" }]
+
+# Sin registros: ni IP ni direcciones de visitantes en trazas.
+[observability]
+enabled = false
+
+[vars]
+DOMINIO = "ejemplo.test" # cada web vive en <nombre>.DOMINIO y la API en api.DOMINIO
+REGISTRO = "invitacion"  # «invitacion» (de serie) · «abierto» · «cerrado»
+ABUSO_CORREO = ""        # contacto de denuncias y reclamaciones
+# Quién responde (aviso legal). Con alguno de estos vacío, o sin ABUSO_CORREO, no se publica nada.
+TITULAR_NOMBRE = ""
+TITULAR_NIF = ""
+TITULAR_DOMICILIO = ""
+TITULAR_CORREO = ""
+CIERRE = ""              # fecha del cierre del servicio (AAAA-MM-DD): se avisa 30 días antes
+REMITENTE = ""           # para acuses y decisiones por correo (con el secreto RESEND_CLAVE)
+AVISOS_A = ""            # a quién avisar de una denuncia nueva
+
+[[d1_databases]]
+binding = "DB"
+database_name = "scrollbuilder-alojamiento"
+database_id = "00000000-0000-0000-0000-000000000000" # lo pone `desplegar.sh`, que la crea en la UE
+
+[[r2_buckets]]
+binding = "WEBS"
+bucket_name = "scrollbuilder-alojamiento"
+jurisdiction = "eu" # los ficheros no salen de la UE
+
+[triggers]
+crons = ["17 3 * * *"] # limpieza: borradores a medias, borrados sin terminar y denuncias viejas
+
+# Secretos (`wrangler secret put`): ADMIN (24+ caracteres; sin él no hay /admin) y PIMIENTA (obligatorio), RESEND_CLAVE.

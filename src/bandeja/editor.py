@@ -1,6 +1,6 @@
-"""El editor del Feed: reescribe cada pregunta pendiente antes de enseñarla. Apagado de serie.
+"""El editor del Feed: reescribe cada pregunta pendiente antes de enseñarla. Siempre encendido.
 
-Encendido en Ajustes («Redactar mejor las cartas»), cada pregunta de tarea o de conversación se
+Cada pregunta de tarea o de conversación se
 reescribe con la suscripción de la persona (`claude -p` de un turno, sin herramientas, sin sesión
 con la entrada de siempre a Claude Code, con el modelo del tipo «Resumen de textos»). Cambia
 solo lo que se ve: las opciones son las mismas, en el mismo orden, y al contestar se manda la
@@ -12,8 +12,8 @@ original.
 - Los permisos, las acciones en el PC y los avisos no se reescriben. No decide, no filtra y no
   retiene nada.
 
-`GET`/`PUT /api/editor` (`{if_version, activo}`) y `POST /api/editor/mal` (`{key}`, «Mal
-planteada»: se guarda la queja y se redacta otra vez). La web está en `mazo_web/editor.js`.
+`POST /api/editor/mal` (`{key}`, «Mal planteada»: se guarda la queja y se redacta otra vez). La
+web está en `mazo_web/editor.js`.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from bandeja.store import Store, VersionConflict
 
 log = logging.getLogger("bandeja.editor")
 
-CONFIG, DOC, ESTADO = "config", "editor", "editor_estado"
+CONFIG, ESTADO = "config", "editor_estado"
 COLECCION = "redacciones"
 PLAZO_S = 30.0  # lo más que una carta espera escondida a su redacción
 TIMEOUT_S = 60.0
@@ -202,8 +202,8 @@ def _de_tarea(it: dict[str, Any]) -> dict[str, Any] | None:
 
 def _de_chat(it: dict[str, Any]) -> dict[str, Any] | None:
     preguntas = [q for q in it.get("questions") or [] if isinstance(q, dict)]
-    if not preguntas or it.get("bloqueoPc"):
-        return None
+    if not preguntas or it.get("bloqueoPc") or it.get("eleccion"):
+        return None  # elegir una imagen no lleva texto que mejorar
     for q in preguntas:
         permiso = q.get("permiso") or str(q.get("header") or "").strip().lower() == "permiso"
         if permiso or q.get("bloqueoPc") or q.get("informativo"):
@@ -239,16 +239,6 @@ def _hash(*partes: str) -> str:
     return hashlib.sha256("\n".join(partes).encode()).hexdigest()[:32]
 
 
-def activo(store: Store) -> bool:
-    doc = store.get(CONFIG, DOC)
-    return bool(doc and doc["data"].get("activo") is True)
-
-
-def leer(store: Store) -> dict[str, Any]:
-    doc = store.get(CONFIG, DOC)
-    return {"activo": activo(store), "version": doc["version"] if doc else 0}
-
-
 def _poner(store: Store, coll: str, doc_id: str, data: dict[str, Any]) -> None:
     doc = store.get(coll, doc_id)
     store.set(coll, doc_id, data, doc["version"] if doc else None)
@@ -256,6 +246,15 @@ def _poner(store: Store, coll: str, doc_id: str, data: dict[str, Any]) -> None:
 
 class Editor:
     """Uno por servidor: `al_arrancar` le da el store y el bucle donde lanza las redacciones."""
+
+    coleccion = COLECCION
+    guia = GUIA
+    marca = "pregunta"  # la etiqueta que envuelve la entrada
+    tipo_modelo = "resumen"
+    entrada_max = ENTRADA_MAX
+
+    def validar(self, bruto: str, entrada: dict[str, Any]) -> dict[str, Any] | None:
+        return validar(bruto, entrada)
 
     def __init__(self) -> None:
         self.store: Store | None = None
@@ -280,7 +279,7 @@ class Editor:
     def editar(self, _: Store, items: dict[str, Any], ahora: datetime) -> dict[str, Any]:
         """`Extension.editar_bandeja`. Usa su store: el que llega puede ser una foto."""
         store = self.store
-        if store is None or self._loop is None or not activo(store):
+        if store is None or self._loop is None:
             return items
         redactando = 0
         for clave, leer_item in FUENTES:
@@ -323,21 +322,23 @@ class Editor:
 
     def _reservar(self, store: Store, rid: str, key: str, texto: str) -> bool:
         """Apunta la llamada antes de hacerla: una por versión, con tope por hora y con cupo."""
-        if len(texto) > ENTRADA_MAX or uso.agotado(store, modelos.modelo_de_tipo(store, "resumen")):
+        if len(texto) > self.entrada_max or uso.agotado(
+            store, modelos.modelo_de_tipo(store, self.tipo_modelo)
+        ):
             return False
         ahora, recientes = time.time(), 0
-        for d in store.list(COLECCION):
+        for d in store.list(self.coleccion):
             t = d["data"].get("t")
             if t is None:
                 continue
             if ahora - t > GUARDAR_S:
-                store.delete(COLECCION, d["id"], d["version"])
+                store.delete(self.coleccion, d["id"], d["version"])
             elif ahora - t < 3600:
                 recientes += 1
         if recientes >= TOPE_HORA:
             return False
         try:
-            store.set(COLECCION, rid, {"key": key, "t": ahora}, None)
+            store.set(self.coleccion, rid, {"key": key, "t": ahora}, None)
         except VersionConflict:  # otra petición la reservó a la vez
             return False
         return True
@@ -364,23 +365,18 @@ class Editor:
         assert store is not None
         try:
             async with self._a_la_vez:
-                if not activo(store):  # la apagaron mientras esperaba turno
-                    doc = store.get(COLECCION, rid)
-                    if doc:
-                        store.delete(COLECCION, rid, doc["version"])
-                    return
-                argv = titulos.argv_titulo(self.claude_bin, i18n.t(GUIA))
-                argv[argv.index("--model") + 1] = modelos.modelo_de_tipo(store, "resumen")
+                argv = titulos.argv_titulo(self.claude_bin, i18n.t(self.guia))
+                argv[argv.index("--model") + 1] = modelos.modelo_de_tipo(store, self.tipo_modelo)
                 idioma = {"es": "español", "en": "inglés (English)"}[i18n.idioma()]
                 idioma = i18n.t(idioma)
-                mensaje = i18n.t("Escribe en {0}.\n<pregunta>\n{1}\n</pregunta>").format(
-                    idioma, json.dumps(entrada, ensure_ascii=False)
+                mensaje = i18n.t("Escribe en {0}.").format(idioma) + (
+                    f"\n<{self.marca}>\n{json.dumps(entrada, ensure_ascii=False)}\n</{self.marca}>"
                 )
                 bruto = await titulos.preguntar(argv, mensaje.encode(), scrubbed_env({}), TIMEOUT_S)
-            redaccion = validar(bruto or "", entrada)
-            doc = store.get(COLECCION, rid)
+            redaccion = self.validar(bruto or "", entrada)
+            doc = store.get(self.coleccion, rid)
             if redaccion and doc:
-                store.update(COLECCION, rid, {"redaccion": redaccion}, doc["version"])
+                store.update(self.coleccion, rid, {"redaccion": redaccion}, doc["version"])
             elif not redaccion:
                 log.warning(i18n.t("redacción fallida o no válida: la carta sale como llegó"))
         finally:
@@ -404,37 +400,16 @@ class Editor:
         _poner(store, COLECCION, qid, {"key": key, "veces": veces, "anterior": anterior})
 
     def rutas(self, n: Nucleo) -> Sequence[BaseRoute]:
-        assert n.protegido and n.leer_json and n.version
-        protegido, leer_json, version, store = n.protegido, n.leer_json, n.version, n.store
-
-        @protegido(False)
-        async def ver(request: Request) -> Response:
-            return JSONResponse(leer(store))
-
-        @protegido(True)
-        async def poner(request: Request) -> Response:
-            body = await leer_json(request)
-            if not isinstance(body.get("activo"), bool):
-                raise ValueError(i18n.t("falta activo"))
-            actual = leer(store)["version"]
-            if version(body) != actual:
-                raise VersionConflict(CONFIG, DOC, actual)
-            _poner(store, CONFIG, DOC, {"activo": body["activo"]})
-            return JSONResponse(leer(store))
+        assert n.protegido and n.leer_json
+        protegido, leer_json, store = n.protegido, n.leer_json, n.store
 
         @protegido(True)
         async def mal(request: Request) -> Response:
             body = await leer_json(request)
-            if not activo(store):
-                raise ValueError(i18n.t("la redacción de cartas está apagada"))
             self.quejar(store, str(body.get("key") or ""))
             return JSONResponse({"ok": True})
 
-        return [
-            Route("/api/editor", ver),
-            Route("/api/editor", poner, methods=["PUT"]),
-            Route("/api/editor/mal", mal, methods=["POST"]),
-        ]
+        return [Route("/api/editor/mal", mal, methods=["POST"])]
 
 
 def enganchar(base: Extension) -> Extension:
@@ -466,5 +441,5 @@ def enganchar(base: Extension) -> Extension:
         al_arrancar=al_arrancar,
         al_parar=al_parar,
         privadas=(*base.privadas, COLECCION),
-        protegidos=(*base.protegidos, (CONFIG, DOC), (CONFIG, ESTADO)),
+        protegidos=(*base.protegidos, (CONFIG, ESTADO)),
     )
