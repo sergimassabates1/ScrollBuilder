@@ -44,6 +44,7 @@ from bandeja import (
     objetivos_foto,
     objetivos_momento,
     objetivos_vista,
+    orden_proyectos,
     proyecto_puertas,
 )
 from bandeja.bandeja import MAZO
@@ -134,7 +135,13 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
 
         def calcular() -> Response:  # en otro hilo: mientras, el servidor sigue contestando
             foto = n.store.foto()
-            datos = objetivos_vista.como_van(foto, nombres, ahora(), aparta=aun_no_activo(n.cfg))
+            datos = objetivos_vista.como_van(
+                foto,
+                nombres,
+                ahora(),
+                aparta=aun_no_activo(n.cfg),
+                asignado=orden_proyectos.asignado(foto, n.cfg, n.registro),
+            )
             for p in datos["proyectos"]:
                 p["logo"] = bienvenida.url_logo_aceptado(n.store, n.cfg, p["id"])
             return JSONResponse({**datos, "editable": propia})

@@ -211,6 +211,15 @@ function fila(p) {
     h("span", { class: "pr-va", "aria-hidden": "true" }, "›"));
 }
 
+// Primero los que tienen tokens asignados, de más a menos (el orden lo da el servidor); los demás, bajo su rótulo. Si nadie
+// tiene, o todos tienen, no hay nada que separar.
+function conRotulo(lista, pintaUno) {
+  const corte = lista.findIndex((p) => !(p.asignado > 0));
+  const filas = lista.map(pintaUno);
+  if (corte > 0) filas.splice(corte, 0, h("h3", { class: "pr-corte" }, "Sin tokens asignados"));
+  return filas;
+}
+
 /* ---------- La portada de un proyecto ---------- */
 // Objetivos es la primera: su tarjeta es la puerta al árbol y deja cambiar el de ahora sin entrar.
 function meta(p) {
@@ -684,7 +693,7 @@ function pintarVista() {
   P.abierto = null;
   P.apartado = null;
   const nuevo = window.SBPN ? boton(/*id*/"btn pr-nuevo", "Nuevo proyecto", () => window.SBPN.abrir(), { "data-foco": /*id*/"nuevo" }) : null;
-  poner(raiz, titulo, P.datos.proyectos.length ? P.datos.proyectos.map(fila) : h("p", { class: "pr-vacio" }, "Todavía no tienes ningún proyecto."), nuevo);
+  poner(raiz, titulo, P.datos.proyectos.length ? conRotulo(P.datos.proyectos, fila) : h("p", { class: "pr-vacio" }, "Todavía no tienes ningún proyecto."), nuevo);
 }
 
 /* ---------- «Tus proyectos», junto al Feed (solo en el ordenador) ---------- */
@@ -709,11 +718,8 @@ function pintarLado() {
   if (!feed || !ancho.matches || !P.datos || !P.datos.proyectos.length) { quitarLado(); return; }
   const n = P.datos.proyectos.length;
   conFoco(lado, () => poner(lado, h("h2", {}, "Tus proyectos"),
-    h("div", { class: "pr-caja" }, P.datos.resumen.map((id) => {
-      const p = proyecto(id);
-      return h("button", { class: "pr-linea", type: "button", "data-proyecto": p.id, "data-foco": `linea:${p.id}`, onclick: () => irAProyecto(p.id) },
-        sello(p), h("span", { class: "pr-t" }, h("b", {}, p.nombre), h("small", {}, p.objetivo ? p.objetivo.titulo : "Ponle un objetivo")), estadoDe(p));
-    })),
+    h("div", { class: "pr-caja" }, conRotulo(P.datos.resumen.map(proyecto), (p) => h("button", { class: "pr-linea", type: "button", "data-proyecto": p.id, "data-foco": `linea:${p.id}`, onclick: () => irAProyecto(p.id) },
+        sello(p), h("span", { class: "pr-t" }, h("b", {}, p.nombre), h("small", {}, p.objetivo ? p.objetivo.titulo : "Ponle un objetivo")), estadoDe(p)))),
     n > P.datos.resumen.length ? boton("pr-link", `Ver los ${n}`, () => irAProyecto(null), { "data-foco": /*id*/"ver" }) : null));
   colocarLado(feed);
 }
@@ -769,7 +775,7 @@ BandejaExt.vista(/*id*/"proyectos", {
   },
   insignia() { return P.datos && P.datos.hayParados ? { punto: true, titulo: "Hay un proyecto parado" } : null; },
   cambios(lista) {
-    if (lista.some(([c]) => c === "tasks" || c === "goals" || c === "sessions" || c === "runs" || c === "scopes" || c === "mazo" || c === "aun_no")) refrescar();
+    if (lista.some(([c, id]) => (c === "config" && ["reparto", "automaticas"].includes(id)) || (c === "circulo" && id === "limites") || c === "tasks" || c === "goals" || c === "sessions" || c === "runs" || c === "scopes" || c === "mazo" || c === "aun_no")) refrescar();
   },
   refrescar,
   alAbrir(origen) { if (origen === "barra") volver(); },

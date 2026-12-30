@@ -1,7 +1,8 @@
 (function(){
 "use strict";
 /* Lo de la barra sencilla que vive fuera del repintado: la publicación que la ofrece a quien ya usaba la de siempre
-   (SB-650) y el micrófono del móvil (SB-617). El botón lo pinta nav-movil.js; aquí, lo que hace. */
+   (SB-650) y el micrófono (SB-617): en la barra del móvil y en la esquina del Feed del ordenador. El botón lo pinta
+   nav-movil.js; aquí, lo que hace. */
 const SBN=window.SBN;
 if(!SBN||!window.SBT) return;
 const h=SBN.h, raiz=document.documentElement;
@@ -77,6 +78,8 @@ function nuevoCuadro(proyecto){
   c.voz=SBN.dictado(c.campo,()=>sesionDe(c.proyecto),{suelto:true,sinPregunta:true,soloVisible:true,alAcabar:r=>alAcabar(c,r)});
   const descartar=c.voz.caja.querySelector(".voz-x"); if(descartar) descartar.textContent="Descartar"; /* una sola ×: la de la hoja */
   c.campo.addEventListener("input",e=>{ if(c!==caja) return; if(e.isTrusted) tecleado=true; atender(); pintarAparte(); });
+  /* Con teclado de verdad, Intro envía y Mayús+Intro salta de línea, como en el chat. */
+  c.campo.addEventListener("keydown",e=>{ if(c===caja&&!estrecho.matches&&e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();enviar();} });
   cuadros.add(c);
   return c;
 }
@@ -379,9 +382,9 @@ window.addEventListener("pagehide",()=>{ if(hoja) voz.cortar(); });
 /* Lo que estaba por abrir el micro se anula: al volver a la app no se pone a grabar sola. */
 document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityState==="hidden"){apertura++;voz.cortar();} });
 window.addEventListener("sb-cola",pintarAparte);
-estrecho.addEventListener("change",()=>{ if(!estrecho.matches&&abierta()) ocultar(); mirarOferta(); });
+estrecho.addEventListener("change",()=>{ if(abierta()) ocultar(); mirarOferta(); });
 /* El hueco del botón sube el contenido sin cambiar el tamaño de nada: se apunta en <html>, que es lo que mira la tira de
    «Pendiente de enviar» para recolocarse sobre el cuadro. */
-new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); raiz.classList.toggle("hay-mic",hay);rotular(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})
+new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); if(!hay&&abierta()) ocultar(); /* el Feed del ordenador se ha ido */ raiz.classList.toggle("hay-mic",hay);rotular(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})
   .observe(document.getElementById("root"),{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 })();

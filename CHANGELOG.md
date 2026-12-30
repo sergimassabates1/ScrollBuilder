@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«Proyectos» y «Tus proyectos» enseñan arriba los que tienen tokens asignados**, de más a menos, y debajo, bajo «Sin tokens asignados», los demás. Si cambias el reparto o un límite, el orden cambia solo.
+- **El micrófono, también en el Feed del ordenador.** Está en la esquina de abajo a la derecha y va igual que en el móvil: lo tocas, hablas, eliges el proyecto y lo envías con el mismo botón o con Intro.
 - **El Feed ya no se mueve cuando llega algo nuevo.** Arriba sale «Mostrar 3 publicaciones», con el logo de sus proyectos; al tocarlo entran y el Feed sube arriba del todo.
 - **Los objetivos cumplidos tienen su propia publicación en el Feed**, una por proyecto, y se quitan con «Visto». La tarjeta «Así están los objetivos» enseña solo lo que falta por hacer.
 - **En «Así están los objetivos», cada proyecto se abre por separado.** «Ver más» añade proyectos en vez de desplegarlo todo de golpe.

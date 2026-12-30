@@ -308,10 +308,18 @@ def _esperan(
 
 
 def como_van(
-    store: Store, proyectos: Mapping[str, str], ahora: datetime, *, aparta: bool = False
+    store: Store,
+    proyectos: Mapping[str, str],
+    ahora: datetime,
+    *,
+    aparta: bool = False,
+    asignado: Mapping[str, float] | None = None,
 ) -> dict[str, Any]:
-    """`proyectos` (id → nombre) en su orden; en `resumen`, los ids de los que salen junto al Feed
-    (tres como mucho, primero los parados), y en `hayParados`, si alguno lo está."""
+    """`proyectos` (id → nombre), primero los que más tokens tienen (`orden_proyectos`) y, a
+    igualdad, en su orden; en `resumen`, los ids de los que salen junto al Feed (tres como mucho, en
+    ese mismo orden; si ninguno tiene nada asignado, primero los parados), y en `hayParados`, si
+    alguno lo está."""
+    de = asignado or {}
     docs = store.list("goals")
     goals = {d["id"]: d["data"] for d in docs}
     versiones = {d["id"]: d["version"] for d in docs}
@@ -386,6 +394,7 @@ def como_van(
                 "id": sid,
                 "nombre": nombre,
                 "color": colores.get(sid),
+                "asignado": round(de.get(sid, 0.0), 2),
                 "estado": como,
                 "estadoSin": sin_esperar,
                 "ahora": ahora_en[0] if ahora_en else None,
@@ -404,7 +413,9 @@ def como_van(
                 ],
             }
         )
-    delante = sorted(out, key=lambda p: ORDEN_RESUMEN[p["estado"]])
+    out.sort(key=lambda p: -p["asignado"])
+    hay_asignado = any(p["asignado"] > 0 for p in out)
+    delante = out if hay_asignado else sorted(out, key=lambda p: ORDEN_RESUMEN[p["estado"]])
     return {
         "proyectos": out,
         "resumen": [p["id"] for p in delante[:EN_EL_RESUMEN]],
