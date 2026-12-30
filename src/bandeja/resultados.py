@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -51,6 +51,18 @@ if TYPE_CHECKING:
 CONFIG, DOC = "config", "feed_resultados"  # desde cuándo salen
 ACCIONES = ("aceptar", "rehacer", "abandonar")
 LOG_ENTREGAS = 5
+# Sin esto, lo que se pide en un chat y no se acaba allí no queda en ningún sitio (SB-685)
+REGLA = (
+    "Antes de acabar tu turno, mira si algo de lo que te ha pedido la persona queda sin hacer: "
+    "sigue de fondo, es para después, lo dejas a medias o espera algo suyo. Si queda y no tiene ya "
+    "una tarea ni una pregunta en su Feed, apúntalo (skill bandeja:trabajar-tarea) con `source: "
+    '"usuario"` y `pedido` con sus palabras: `running` con su `lane` si lo estás haciendo, '
+    "`frontier` si queda por hacer. Una `frontier` de Claude se puede lanzar sola: si te ha dicho "
+    "que aún no, ponle `start` (AAAA-MM-DD, el primer día en que puede empezar) o `later: true` si "
+    "no hay fecha; si espera algo suyo, no la dejes `frontier`: `blocked-question` con su "
+    "`question`. Sin apuntarlo no vuelve a su Feed. Lo que lances de fondo, apúntalo al lanzarlo. "
+    "Lo que terminas o contestas en este turno no necesita tarea."
+)
 CONTESTADA = "contestadaAt"  # en `deliverableLog`: la que la persona mandó rehacer
 _DEVUELTA = ("frontier", "pending")  # el estado en que la persona deja lo que devuelve
 _A_MEDIAS = ("parcial", "falla")  # `deliverable.verdict`
@@ -619,6 +631,14 @@ def rutas(n: Nucleo) -> list[Route]:
     return [Route("/api/resultados/{id}/cerrar", n.protegido(True)(responder), methods=["POST"])]
 
 
+def regla(store: Store, sesion: Mapping[str, Any]) -> str | None:
+    """Solo en una conversación de la persona: la de una tarea ya la tiene, en una automática en
+    la que no ha escrito no pide nada y sin proyecto no se puede escribir en el tablero."""
+    suya = sesion.get("usuarioAt") or not sesion.get("auto")  # una automática en la que escribe
+    de_la_persona = sesion.get("scope") and not sesion.get("task") and suya
+    return i18n.t(REGLA) if de_la_persona and piezas.activas(store) else None
+
+
 def enganchar(fabrica: Callable[[Config], Extension]) -> Callable[[Config], Extension]:
     """Suma la carta «Resultado» a la extensión que da `fabrica`, sin pisar lo que ya traiga."""
 
@@ -658,6 +678,14 @@ def enganchar(fabrica: Callable[[Config], Extension]) -> Callable[[Config], Exte
             recuperar(n.store, cuando)
             return resto
 
-        return replace(e, rutas=rutas_todas, bandeja=items, al_arrancar=al_arrancar)
+        otra = e.regla_siempre
+
+        def reglas(store: Store, sesion: Mapping[str, Any]) -> str | None:
+            suyas = (otra(store, sesion) if otra else None, regla(store, sesion))
+            return "\n\n".join(x for x in suyas if x) or None
+
+        return replace(
+            e, rutas=rutas_todas, bandeja=items, al_arrancar=al_arrancar, regla_siempre=reglas
+        )
 
     return con
