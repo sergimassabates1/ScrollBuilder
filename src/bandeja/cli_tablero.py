@@ -468,14 +468,15 @@ def _peso(store: Store, antes: dict[str, Any], datos: dict[str, Any], op: Any) -
 
 
 def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | None:
-    """Una tarea automática no se da tareas (ni a Claude las que crea ni las de otros) y solo
-    mueve de estado o de proyecto la suya y las que creó. Devuelve su conversación y las que estas
-    escrituras crean, para apuntarlas."""
+    """Una tarea automática puede dejarle a Claude las tareas que crea, pero no darle una que ya
+    existía ni volver a crear la suya, y solo mueve de estado o de proyecto la suya y las que
+    creó. Devuelve su conversación y las que estas escrituras crean, para apuntarlas."""
     sesion = _automatica(store)
     if sesion is None:
         return None
     s = sesion["data"]
     propias = {s.get("task"), s.get("review"), *(s.get("creadas") or [])}
+    solo_prio = bloqueos.solo_prioritarias(store)
     borradas: set[str] = set()
     nuevas: set[str] = set()
     for w in writes:
@@ -526,10 +527,18 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
         owner = datos.get("owner")
         if owner in (None, "yo", {"__delete__": True}):
             continue
+        if antes is None and tid not in propias | borradas:
+            if str(datos.get("scope") or "") in solo_prio and es_prioritaria(datos):
+                mal = i18n.t(
+                    "tasks/{0}: con «solo lo prioritario», lo prioritario lo elige la persona; "
+                    "crea la tarea con `priority` 3 o 4"
+                )
+                raise ValueError(mal.format(tid))
+            continue
         if antes is None or tid in borradas or antes["data"].get("owner") != owner:
             mal = i18n.t(
-                'tasks/{0}: una tarea automática no da tareas a Claude; pon "owner": "yo" '
-                "(o no lo cambies) y la persona decide"
+                "tasks/{0}: una tarea automática no le da a Claude una tarea que ya existía; no "
+                "cambies su `owner` y la persona decide"
             )
             raise ValueError(mal.format(tid))
     objetivos = _comprobar_objetivos(store, writes, propias)

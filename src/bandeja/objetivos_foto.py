@@ -17,9 +17,11 @@ from bandeja import objetivos_modelo as modelo
 from bandeja.objetivos_arbol import Arbol
 from bandeja.objetivos_vista import DIAS_CAMBIOS, en_foco
 from bandeja.store import Store
+from bandeja.tareas import estado as estado_tarea
 
 PROYECTOS_MAX = 6
 METAS_MAX = 20
+TAREAS_MAX = 3  # las abiertas que se nombran en el detalle de un objetivo
 NIVELES = ("semana", "mes")  # sin objetivos de semana, un proyecto enseña los del mes
 # Lo que deja `objetivos_cambiar._resumen` en el historial
 _CREADO = "creado ({0}, {1})"  # traducido al idioma de la app en ese momento
@@ -48,6 +50,35 @@ def _cambio(g: dict[str, Any], desde: str) -> str | None:
     return "fecha" if g.get("due") and any(_FECHA.search(t) for t in textos) else None
 
 
+def _medida(kpi: dict[str, Any] | None) -> str:
+    """«3 de 10 ventas», si el objetivo se mide con una cifra."""
+    if not kpi or not isinstance(kpi.get("target"), int | float):
+        return ""
+    valor = kpi.get("value") if isinstance(kpi.get("value"), int | float) else 0
+    de = i18n.t("{0} de {1}").format(valor, kpi["target"])
+    return f"{de} {kpi.get('unit') or ''}".strip()
+
+
+def _detalle(a: Arbol, i: str) -> dict[str, Any]:
+    """Lo que sale al desplegar un objetivo. Solo lo que haya: un hueco no se enseña."""
+    g = a.goals[i]
+    abiertas = sorted(
+        a.abiertas(i),
+        key=lambda t: (estado_tarea(a.tasks[t]) != "running", t),
+    )
+    arriba = a.rama(i)[1:2]
+    entero = str(g.get("title") or "")
+    datos = {
+        "entero": entero if g.get("short") and g["short"] != entero else "",
+        "medida": _medida(a.progreso(i).kpi),
+        "tareas": [str(a.tasks[t].get("title") or t) for t in abiertas[:TAREAS_MAX]],
+        "sirve": str(a.goals[arriba[0]].get("short") or a.goals[arriba[0]].get("title") or "")
+        if arriba
+        else "",
+    }
+    return {k: v for k, v in datos.items() if v}
+
+
 def _metas(a: Arbol, nivel: str, desde: str, hoy: str) -> list[dict[str, Any]]:
     out = []
     for i in sorted(a.goals, key=lambda i: (a.efectivo(i), i)):
@@ -68,6 +99,7 @@ def _metas(a: Arbol, nivel: str, desde: str, hoy: str) -> list[dict[str, Any]]:
                 "due": due,
                 "vencido": estado == "activo" and bool(due) and str(due)[:10] < hoy,
                 "cambio": cambio,
+                "detalle": _detalle(a, i),
             }
         )
     return out[:METAS_MAX]

@@ -43,6 +43,7 @@ from bandeja import (
     parciales,
     piezas,
     recordatorios,
+    renovacion,
     repetidas,
     resultados,
     rumbo,
@@ -137,6 +138,7 @@ def extension(cfg: Config) -> Extension:
     for sumar in (
         con_aprendizajes,
         recordatorios.enganchar,
+        renovacion.enganchar,
         esperan.enganchar,
         resultados.enganchar,
         repetidas.enganchar,

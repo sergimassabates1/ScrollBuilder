@@ -22,7 +22,7 @@ Show them in a few lines what there is and point out anything odd: past dates, s
 ## 3. Propose the changes
 A short list: **continue**, **achieved**, **drop** and **new**. Each new objective says how it will be known that it is done (a number or a fact that can be seen) and by when. Keep them few: better one or two a week than ten. "Work on the website" is not an objective; "3 people try it before the 20th" is.
 
-If the person is there and you have the `preguntar` tool, ask for the yes to the list there and set `objetivos: true` on the first question: the card shows a picture of the objectives. It is what there is now, without the changes you propose: say in the question and its options what changes, and do not repeat what the picture shows.
+If the person is there and you have the `preguntar` tool, ask for the yes to the list there and set `objetivos: true` on the first question: the card shows a picture of the objectives. It is what there is now, without the changes you propose: say in the question and its options what changes, and do not repeat what the picture shows. The person can comment on each objective there: their answer then brings “About the goals:” and one line per objective. If only comments arrive, that is not a yes yet: adjust the list and ask again.
 
 ## 4. Apply only what they accept
 Ask for a clear yes to the list. Without it, change nothing. In an automatic task, or if the person is not there, leave the proposal written down and stop there.

@@ -505,7 +505,16 @@ LIMITES = (
     "You've hit your Opus limit · resets 3:45pm",
     "You've hit your Sonnet limit · resets 3:45pm",
     "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage",
+    # Lo que escribe `claude` 2.1.358 con el límite de sesión.
+    "You've hit your 5-hour limit · resets 6:15pm (Europe/Madrid)",
 )
+
+
+def test_un_freno_pasajero_del_servicio_no_es_el_limite_de_la_persona() -> None:
+    texto = (
+        "API Error: Server is temporarily limiting requests (not your usage limit) · rate limited"
+    )
+    assert not mod._reintentar_no_sirve(texto)
 
 
 @pytest.mark.parametrize("texto", LIMITES)
