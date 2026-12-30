@@ -55,7 +55,7 @@
     tmAudio: 0, silenciado: false, verTexto: false, guardada: false, modo: "flotante", minimizada: false, pos: leerPos(), arrastre: null, tmReloj: 0, fin: 0, firmaTarjeta: "", panel: null, nodos: null, pantalla: null, pidiendoPantalla: false, pendiente: false,
     // Depuración: la llamada del servidor, la cola de eventos y la grabación de la mezcla.
     llamada: null, eventos: [], tmEventos: 0, enviandoEventos: false, envio: null, transAcum: null,
-    turnoPendiente: null, turnoFin: null, grab: null, grabRec: null, grabTrozos: [], grabListo: null,
+    turnoPendiente: null, turnoFin: null, enHerramienta: 0, grab: null, grabRec: null, grabTrozos: [], grabListo: null,
     // Gasto: tokens acumulados de las conexiones cerradas, de la actual y su total.
     usoAcum: {}, usoUltimo: {}, usoTotal: 0,
     // La conversación de la Bandeja desde la que se llama: el servidor le da su contexto a la voz y los encargos van a ella.
@@ -805,6 +805,7 @@
   // Qwen y OpenRouter pasan por el PC, que corta él. Gemini va directo de esta página a Google: la
   // página pregunta cada segundo si el sí y la clave siguen, y sin una respuesta reciente no envía.
   const CONSULTA_ESPERA_MS = 6000;
+  const ACCION_ESPERA_MS = 5000; // una herramienta del Feed lenta tampoco deja muda a la voz
   const PERMISO_CADA_MS = 1000;
   const PERMISO_ESPERA_MS = 2000;
   const PERMISO_CADUCA_MS = 4000;
@@ -963,7 +964,7 @@
       S.fase = "activa";
       S.estado = "escuchando";
       if (!S.inicio) S.inicio = Date.now();
-      if (S.avisarReconexion) { S.nota = "Reconectado"; S.avisarReconexion = false; }
+      if (S.avisarReconexion) { S.nota = "Reconectado"; S.avisarReconexion = false; if (EV) EV.olvidarTurno(); }
       iniciarGrabacion();
       S.descartar = false; S.generando = false;
       iniciarEventosStore();
@@ -1040,6 +1041,7 @@
       hablandoIA,
       turnoAbierto: () => S.turnoPendiente != null,
       ocupada: () => S.generando,
+      enHerramienta: () => S.enHerramienta > 0,
       registrar: (tipo, datos) => anadirEvento(tipo, datos),
     });
     EV.iniciar();
@@ -1060,28 +1062,30 @@
     const args = (fc && fc.args) || {};
     const t0 = Date.now();
     let resultado;
+    S.enHerramienta++;
     try {
       if (nombre === "encargar") resultado = await encargar(args);
       else if (nombre === "cambiar_vista") resultado = await cambiarVistaConResumen(args);
       else if (nombre === "anotar_mejora") resultado = anotarMejora(args);
       else if (nombre === "consultar") resultado = await sinCallarse(consultar(args), gen);
-      else if (HERR.tiene(nombre)) resultado = await HERR.atender(nombre, args);
+      else if (HERR.tiene(nombre)) resultado = await sinCallarse(HERR.atender(nombre, args), gen, ACCION_ESPERA_MS, SE_ESTA_HACIENDO);
       else resultado = `No conozco la herramienta ${nombre}.`;
     } catch (e) {
       resultado = `Error: ${(e && e.message) || e}`;
-    }
+    } finally { if (gen === S.gen) S.enHerramienta--; } // una llamada nueva empieza su cuenta en 0
     if (gen !== S.gen || S.ws !== ws) return;
     const enviada = mandar(P.toolResponse(id, nombre, resultado));
     anadirEvento("herramienta", { nombre, args, resultado, ms: Date.now() - t0, enviada });
   }
 
-  // Una lectura lenta no puede dejar la voz muda (llegaron a tardar 56 s): a los CONSULTA_ESPERA_MS se contesta
-  // que se está mirando, y lo leído llega después como aviso. Solo para herramientas que no cambian nada.
-  function sinCallarse(lectura, gen) {
+  // Una herramienta lenta no puede dejar la voz muda (una lectura llegó a tardar 56 s): pasado `espera` se contesta
+  // `mientras`, y el resultado llega después como aviso.
+  const SE_ESTA_HACIENDO = "Aún se está haciendo. Dile en una frase corta que estás en ello y no repitas la llamada; el resultado te llegará en un aviso.";
+  function sinCallarse(lectura, gen, espera = CONSULTA_ESPERA_MS, mientras = "Está tardando. Dile en una frase corta que lo estás mirando; el resultado te llegará en un aviso.") {
     return new Promise((ok, mal) => {
       let tarde = false;
       const t0 = Date.now();
-      const tm = setTimeout(() => { tarde = true; ok("Está tardando. Dile en una frase corta que lo estás mirando; el resultado te llegará en un aviso."); }, CONSULTA_ESPERA_MS);
+      const tm = setTimeout(() => { tarde = true; ok(mientras); }, espera);
       // Lo leído no interrumpe: va en la siguiente pausa, y espera si se está reconectando.
       const llega = (texto) => { if (gen === S.gen && EV) EV.contar(texto, Date.now() - t0); };
       lectura.then((r) => { clearTimeout(tm); if (tarde) llega(r); else ok(r); },
@@ -1210,7 +1214,7 @@
       fase: "conectando", estado: "escuchando", error: null, transcripcion: [], turnoN: 0, encargado: 0, encargos: [], inicio: 0,
       directo: false, huella: "", permisoAt: 0, permisoPidiendo: 0,
       reintentado: false, avisarReconexion: false, nota: null, cerrando: false, llamada: null, eventos: [],
-      enviandoEventos: false, envio: null, transAcum: null, turnoPendiente: null, turnoFin: null,
+      enviandoEventos: false, envio: null, transAcum: null, turnoPendiente: null, turnoFin: null, enHerramienta: 0,
       modoRegistrado: false, descartar: false, generando: false, medio: null, eco: null, ecoVisto: null, ecoMedida: null,
       usoAcum: {}, usoUltimo: {}, usoTotal: 0, pendiente: false, silenciado: false, verTexto: false, guardada: false,
       modo: "flotante", minimizada: false, fin: 0, firmaTarjeta: "",
@@ -1327,7 +1331,7 @@
     cerrarWs();
     Object.assign(S, {
       fase: "reposo", estado: "escuchando", error: null, transcripcion: [], turnoN: 0, encargado: 0, encargos: [], inicio: 0, nota: null,
-      llamada: null, eventos: [], enviandoEventos: false, envio: null, transAcum: null, turnoPendiente: null, turnoFin: null,
+      llamada: null, eventos: [], enviandoEventos: false, envio: null, transAcum: null, turnoPendiente: null, turnoFin: null, enHerramienta: 0,
       usoAcum: {}, usoUltimo: {}, usoTotal: 0, silenciado: false, verTexto: false, guardada: false,
       modo: "flotante", minimizada: false, fin: 0, firmaTarjeta: "", modoRegistrado: false, descartar: false, generando: false, medio: null,
     });

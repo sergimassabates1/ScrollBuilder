@@ -54,7 +54,7 @@ self.addEventListener("notificationclick", (ev) => {
   ev.waitUntil((async () => {
     const abiertas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of abiertas) {
-      if ("focus" in c) {
+      if ("focus" in c && !new URL(c.url).pathname.startsWith("/w/")) { // una web privada no es la app
         await c.focus();
         c.postMessage({ tipo: "abrir", sesion: d.sesion || null, tarea: d.tarea || null, mazo: d.mazo === undefined ? null : d.mazo, vista: d.vista || null });
         return;

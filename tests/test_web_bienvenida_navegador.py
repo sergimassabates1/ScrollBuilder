@@ -192,6 +192,7 @@ def test_el_recorrido_entero(
     modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=12)
     res = _correr(tmp_path, cfg, ruta, store, modelo, "recorrido", ancho, tema)
     assert res["guia"] == 0 and res["botonInicio"]  # la guía espera y el botón se ve sin bajar
+    assert res["contrasteEncima"] >= 4.5
     assert res["tituloBusca"] == "Buscando lo que ya tienes…" and res["espera"]
     assert res["tituloInicio"] == "Ya está todo conectado."
     assert res["hallados"] == ["claude", "codex", "proyectos"] and not res["atrasInicio"]

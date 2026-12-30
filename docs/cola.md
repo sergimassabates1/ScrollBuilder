@@ -15,6 +15,8 @@ Necesita Linux o WSL con systemd de usuario.
   motivo (sale en tu Feed) y pasa la batería entera una vez al final. Si `main` ya falla, para y lo dice.
 - **Scroll Builder se instala antes de guardar en `main`** si tiene encendida la actualización sola; si no
   arranca, `main` no cambia. Sin ella, guarda en `main` y lo dice.
+- **Después de subir** corre `./tras-publicar.sh` si el commit publicado lo trae (con un origen remoto). Si
+  falla, lo publicado se queda y sale en tu Feed. Scroll Builder lo usa para etiquetar la versión nueva.
 - Un temporizador por proyecto (`scrollbuilder-cola@<id>`); no hace falta ninguna conversación abierta.
   `bandeja cola estado` enseña qué espera, qué entró y qué se apartó.
 

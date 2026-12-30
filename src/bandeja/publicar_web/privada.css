@@ -1,0 +1,14 @@
+/* El marco de una web privada: la web a pantalla entera; sin ella, un aviso con las piezas del DESIGN.md. */
+html,body.marco-web{width:100%;height:100%;margin:0;padding:0;overflow:hidden}
+#marco{width:100%;height:100dvh}
+#marco iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.marco-aviso{display:flex;flex-direction:column;align-items:flex-start;gap:var(--e2);max-width:640px;margin:0 auto;padding:var(--e4) var(--e3)}
+.marco-aviso h1{margin:0;font-size:var(--letra-5);font-weight:600;line-height:1.15}
+.marco-aviso p{margin:0;color:var(--muted);font-size:var(--letra-2)}
+.marco-aviso .btn{min-height:44px;align-items:center;font-size:var(--letra-2);text-decoration:none}
+.marco-salir[open]{display:flex;flex-direction:column;gap:var(--e2);width:min(420px,calc(100% - 2 * var(--e3)));padding:var(--e3);border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);color:var(--text)}
+.marco-salir::backdrop{background:var(--scrim)}
+.marco-salir h2{margin:0;font-size:var(--letra-3);font-weight:600}
+.marco-salir p{margin:0;color:var(--muted);font-size:var(--letra-2);overflow-wrap:anywhere}
+.marco-salir .btn{justify-content:center;align-items:center;min-height:44px;font-size:var(--letra-2);text-decoration:none}
+.marco-salir a:not([href]){opacity:.6}
