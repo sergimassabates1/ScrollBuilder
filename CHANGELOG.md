@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Quitar un proyecto ya no deja restos en algunos casos raros:** sus recordatorios, resultados y tareas en marcha dejan de salir y de contar; responder a una pregunta suya que se movió a otro proyecto no la deja a medias; uno que se cortó al recuperarlo aparece al reiniciar; y una pregunta de Claude con un botón «Quitar proyecto» se puede contestar.
+- **Quitar un proyecto ya no deja restos en algunos casos raros:** sus recordatorios, resultados y tareas dejan de salir, de contar y de leerse en la llamada; responder a una pregunta suya que se movió a otro proyecto no la deja a medias; uno que se cortó al recuperarlo aparece al reiniciar; y una pregunta de Claude con un botón «Quitar proyecto» se puede contestar.
 - **Al crear un proyecto hablando, sale su tarjeta en vez de un chat vacío:** su logo, su página web, su primer objetivo y «Empezar por aquí», que se pone con él. Si prefieres contarlo tú, escribes como siempre.
 - **El micrófono del móvil ya no tapa respuestas del Feed:** la muesca se hunde en la barra y por encima solo asoma el botón. Los botones de su línea de estado son más grandes.
 - **El logo de cada proyecto es el mismo en todas partes.** Si nació con logo propio, el Feed ahora lo enseña; antes salía su inicial, y el logo solo en «Proyectos».

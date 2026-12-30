@@ -1258,11 +1258,11 @@ def items(
     fuera = proyectos.quitados_del_tablero(store)
     if registro and propios:
         out = {**out, **registro.items_bandeja(store, scope, ahora)}
-    out = _sin_lo_de(out, fuera)  # antes de editar: el editor no redacta lo que no se va a ver
-    return _sin_lo_de(registro.editar_bandeja(store, out, ahora), fuera) if registro else out
+    out = sin_lo_de(out, fuera)  # antes de editar: el editor no redacta lo que no se va a ver
+    return sin_lo_de(registro.editar_bandeja(store, out, ahora), fuera) if registro else out
 
 
-def _sin_lo_de(items: dict[str, Any], fuera: set[str]) -> dict[str, Any]:
+def sin_lo_de(items: dict[str, Any], fuera: set[str]) -> dict[str, Any]:
     """Las listas de la bandeja, las del núcleo y las de las extensiones, sin lo de `fuera`."""
     if not fuera:
         return items

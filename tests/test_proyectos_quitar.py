@@ -21,7 +21,16 @@ from navegador import (
 )
 from starlette.testclient import TestClient
 
-from bandeja import bandeja, circulo, fichas, proyectos, proyectos_quitar, recordatorios
+from bandeja import (
+    atascos,
+    bandeja,
+    circulo,
+    fichas,
+    mazo_voz,
+    proyectos,
+    proyectos_quitar,
+    recordatorios,
+)
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, cargar_config
@@ -296,6 +305,25 @@ def test_un_recordatorio_de_un_proyecto_quitado_no_avisa(casa: Path) -> None:
         store.set("tasks", rid, doc, None)
     proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
     assert [a["title"] for _, a in recordatorios.avisos(store, ahora)] == ["Recordatorio: dos"]
+
+
+def test_la_voz_y_las_atascadas_no_traen_lo_de_un_proyecto_quitado(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    for sid in ("uno", "dos"):
+        rid, doc = recordatorios.nuevo(store, titulo=sid, cuando="2026-01-01", scope=sid)
+        store.set("tasks", rid, doc, None)
+        fallida = {"title": sid, "scope": sid, "owner": sid, "status": "failed"}
+        store.set("tasks", f"T-{sid}", fallida, None)
+    monkeypatch.setattr(mazo_voz, "_FUENTES", [])
+    monkeypatch.setattr(mazo_voz, "_CONVERTIDORES", {})
+    mazo_voz.registrar_fuente(recordatorios._voz_fuente)
+    mazo_voz.registrar_cartas("recordatorios", recordatorios._voz_carta)
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    ahora = datetime.now(UTC)
+    assert [c.crudo["scope"] for c in mazo_voz.cartas(store, ahora)] == ["dos"]
+    assert [a["s"] for a in atascos.lista(store, ahora, [])["atascadas"]] == ["dos"]
 
 
 def test_sus_conversaciones_no_siguen_con_los_permisos_de_todos(casa: Path) -> None:
