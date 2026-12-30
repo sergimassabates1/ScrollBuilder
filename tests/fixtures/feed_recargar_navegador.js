@@ -76,7 +76,7 @@ const intermediario = (retraso) => new Promise((listo) => {
 
   if (parte === "irse") {
     // «Deshacer» sigue mandando: deshecho e ido, no sale nada.
-    await caso("deshecha", async (p) => { await opcion("Pregunta 1:")(p); await p.locator(".cj-deshacer:visible").first().click(); }, "recargar");
+    await caso("deshecha", async (p) => { await opcion("Pregunta 1:")(p); await p.locator(".cj-undo:visible").first().click(); }, "recargar");
     await caso("recarga", opcion("Pregunta 2:"), "recargar");
     await caso("cierre", opcion("Pregunta 3:"), "cerrar");
     await caso("lenta", opcion("Pregunta 4:"), "recargar", `http://127.0.0.1:${lento.address().port}/`);
