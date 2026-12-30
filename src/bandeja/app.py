@@ -50,6 +50,7 @@ from bandeja import (
     automaticas_web,
     bandeja,
     barra,
+    bienvenida,
     bienvenida_web,
     brevedad_web,
     cancelar_web,
@@ -68,6 +69,7 @@ from bandeja import (
     git_tareas,
     github_estado,
     hilo,
+    hoja,
     i18n,
     limpieza_web,
     llevar,
@@ -838,6 +840,10 @@ def crear_app(
                     "modelo": modelo,
                 }
             )
+        # El logo con el que nació, si lo tiene: el mismo en el Feed y en «Proyectos».
+        for fila in out:
+            if logo := bienvenida.url_logo_aceptado(foto, cfg, fila["id"]):
+                fila["logo"] = logo
         # Los que solo están en el tablero también son proyectos: la web les pide la carpeta al
         # elegirlos.
         for sid, nombre in sin_carpeta(store, cfg).items():
@@ -1178,17 +1184,19 @@ def crear_app(
         csp = {"html": CSP_HTML, "pdf": CSP_PDF}.get(meta["clase"], CSP_VISUAL)
         if meta["tipo"] == "image/svg+xml":
             csp = CSP_SVG
-        return FileResponse(
-            meta["ruta"],
-            media_type=meta["tipo"],
-            headers={
-                "Content-Disposition": f"inline; filename*=UTF-8''{quote(meta['nombre'])}",
-                "Content-Security-Policy": csp,
-                "X-Content-Type-Options": "nosniff",
-                "Cross-Origin-Resource-Policy": "same-origin",
-                "Referrer-Policy": "no-referrer",
-            },
-        )
+        descarga = "descargar" in request.query_params
+        modo = "attachment" if descarga else "inline"
+        cabeceras = {
+            "Content-Disposition": f"{modo}; filename*=UTF-8''{quote(meta['nombre'])}",
+            "Content-Security-Policy": csp,
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Referrer-Policy": "no-referrer",
+        }
+        if meta["clase"] == "html" and not descarga:  # el fichero que se baja va tal cual
+            datos = await asyncio.to_thread(Path(meta["ruta"]).read_bytes)
+            return Response(hoja.con_tema(datos), media_type=meta["tipo"], headers=cabeceras)
+        return FileResponse(meta["ruta"], media_type=meta["tipo"], headers=cabeceras)
 
     @protegido(escribe=False)
     async def enlace_visual(request: Request) -> Response:

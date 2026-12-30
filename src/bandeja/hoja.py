@@ -87,7 +87,7 @@ progress::-webkit-progress-value{background:var(--accent);border-radius:999px}
 progress::-moz-progress-bar{background:var(--accent);border-radius:999px}
 .cifras,.comparar{display:grid;gap:16px;margin:24px 0}
 .cifras{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));font-size:14px;color:var(--muted)}
-.cifras>*{padding-top:16px;border-top:1px solid var(--line)}
+.cifras>*{padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
 .cifras b{display:block;font-size:28px;line-height:1.15;letter-spacing:-.03em;color:var(--text)}
 .comparar{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
 .comparar>*{min-width:0;padding:16px;border:1px solid var(--line);border-radius:16px;\
@@ -164,3 +164,17 @@ def vestir(datos: bytes) -> bytes:
         f"{firma()}<script>(function(f){{{guion}}})(document.currentScript.previousElementSibling)"
     )
     return datos + f"\n{cola}</script>\n".encode("ascii")
+
+
+@lru_cache(maxsize=1)
+def _tema() -> bytes:
+    """El guion de día y noche (`web/documento-tema.js`, que cuenta cómo va), sin su comentario."""
+    lineas = (_WEB / "documento-tema.js").read_text("utf-8").splitlines()
+    return "\n".join(x for x in lineas if not x.startswith("//")).encode("ascii")
+
+
+def con_tema(datos: bytes) -> bytes:
+    """El HTML con el guion de día y noche al final. Se añade al servirlo, no al guardarlo."""
+    if datos[:2] in (b"\xff\xfe", b"\xfe\xff"):  # UTF-16
+        return datos
+    return datos + b"\n<script>" + _tema() + b"</script>\n"

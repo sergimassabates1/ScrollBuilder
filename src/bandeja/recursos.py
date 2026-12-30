@@ -215,17 +215,6 @@ def leer(meminfo: Path = MEMINFO, drm: Path = DRM) -> Lectura | None:
     )
 
 
-def gpu_llena(lectura: Lectura | None, gpu_max_gb: float | None) -> bool:
-    """La memoria de la GPU en uso llegó al máximo puesto: no se lanza nada que la use.
-    Sin máximo, sin lectura o sin GPU, no frena."""
-    return (
-        lectura is not None
-        and gpu_max_gb is not None
-        and lectura.gpu_usada_gb is not None
-        and lectura.gpu_usada_gb >= gpu_max_gb
-    )
-
-
 def cupo(
     lectura: Lectura,
     *,
