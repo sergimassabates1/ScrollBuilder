@@ -972,6 +972,19 @@ def test_ver_imagen_y_video_en_linea(entorno: Any) -> None:
         assert "private" in v.headers["cache-control"] and "max-age" in v.headers["cache-control"]
 
 
+def test_un_html_lleva_el_guion_de_dia_y_noche_y_se_descarga_tal_cual(entorno: Any) -> None:
+    meta = _visual(entorno, "informe año.html", b"<style></style><p>Hola</p>")
+    c = _cliente(entorno)
+    _login(c)
+    visto = c.get(f"/api/visuales/{meta['id']}")
+    assert b"sbtema" in visto.content and "sandbox" in visto.headers["content-security-policy"]
+    baja = c.get(f"/api/visuales/{meta['id']}?descargar=1")
+    assert b"sbtema" not in baja.content and visto.content.startswith(baja.content)
+    esperado = "attachment; filename*=UTF-8''informe%20a%C3%B1o.html"
+    assert baja.headers["content-disposition"] == esperado
+    assert "sandbox" in baja.headers["content-security-policy"]
+
+
 def test_video_admite_rangos(entorno: Any) -> None:
     meta = _visual(entorno, "b.webm", b"0123456789")
     c = _cliente(entorno)

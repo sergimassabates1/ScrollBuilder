@@ -1616,11 +1616,30 @@ a.vis-medio{cursor:pointer}
 .vis-full.limpio :is(.vis-full-cab,.vis-paso,.vis-opcion),.vis-full.arrastrando :is(.vis-full-cab,.vis-full-info,.vis-paso,.vis-pagina,.vis-opcion){opacity:0;pointer-events:none}
 .vis-full:is(.limpio,.arrastrando) :is(.vis-flota,.vis-votos){pointer-events:none}
 /* Un HTML se usa: nada le flota encima. Tiene su franja arriba, que en el móvil se arrastra para cerrar (el asa). */
-.vis-full[data-clase="html"] .vis-full-mar{top:calc(max(12px,env(safe-area-inset-top)) + 52px)}
+.vis-full[data-clase="html"] .vis-full-mar{top:calc(max(6px,env(safe-area-inset-top)) + 51px)}
 .vis-full[data-clase="html"] .vis-full-cab{pointer-events:auto}
+/* Un HTML lleva cabecera: título y botones en una barra lisa, del color del documento (`data-tema`). */
+.vis-slot{display:contents}
+.vis-full[data-clase="html"] .vis-full-info{background:var(--panel)}
+a.vis-flota{color:#fff}
+.vis-flota[hidden],.vis-temas[hidden]{display:none}
+.vis-cab-t{display:none}
+.vis-temas{display:flex;gap:4px}
+.vis-temas .btn{flex:1;justify-content:center;min-height:44px}
+.vis-temas .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.vis-full[data-clase="html"] .vis-full-cab{--c-panel:var(--panel);--c-linea:var(--line);--c-texto:var(--text);--c-toque:var(--hover);align-items:center;gap:0;padding:max(6px,env(safe-area-inset-top)) 8px 6px 16px;border-bottom:1px solid var(--c-linea);background:var(--c-panel);color:var(--c-texto)}
+.vis-full[data-clase="html"][data-tema="claro"] .vis-full-cab{--c-panel:#fff;--c-linea:#e4e5ea;--c-texto:#1c1d21;--c-toque:#f0f0f4}
+.vis-full[data-clase="html"][data-tema="oscuro"] .vis-full-cab{--c-panel:#16171a;--c-linea:#25272c;--c-texto:#e7e8eb;--c-toque:#1d1f23}
+.vis-full[data-clase="html"] .vis-cab-t{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--letra-2);font-weight:600}
+.vis-full[data-clase="html"] .vis-full-cab :is(.vis-flota,.vis-votos,.vis-votos .val-voto,.vis-cuenta){background:none;color:inherit}
+.vis-full[data-clase="html"] .vis-full-cab .vis-flota:hover{background:var(--c-toque)}
+.vis-full[data-clase="html"] .vis-full-cab :is(.vis-flota,.val-voto):focus-visible{outline-color:currentColor}
+.vis-full[data-clase="html"] .vis-votos{order:1;margin:0}
+.vis-full[data-clase="html"] :is(.vis-luz,.vis-bajar,.vis-mas,.vis-cerrar){order:2}
+.vis-full[data-clase="html"] .vis-cuenta{position:static;transform:none;margin:0;padding:0 8px}
 @media not (pointer:coarse){.vis-full[data-clase="html"] .vis-paso~.vis-full-cuerpo{margin-inline:68px}}
 @media (pointer:coarse){
-.vis-full[data-clase="html"] .vis-full-cab::before{content:"";position:absolute;left:50%;top:max(3px,env(safe-area-inset-top));width:36px;height:4px;margin-left:-18px;border-radius:var(--radio-pildora);background:rgba(255,255,255,.4)}
+.vis-full[data-clase="html"] .vis-full-cab::before{content:"";position:absolute;left:50%;top:max(3px,env(safe-area-inset-top));width:36px;height:4px;margin-left:-18px;border-radius:var(--radio-pildora);background:currentColor;opacity:.3}
 .vis-full .vis-paso,.vis-full .vis-real{display:none}
 .vis-full-acts .btn{min-height:44px}
 }
