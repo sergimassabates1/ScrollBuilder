@@ -542,7 +542,21 @@
     const laminaDom = (v, partes) => (partes.length ? PZ.marco(partes, v.btnMas, "cj-lamina cj-post-detalle") : null);
     const tablaDom = (filas) => PZ.tabla(filas.map((f) => ({ ...f, v: ENL(f.v) })));
     // La foto de los objetivos (`c.metas`): la misma pieza en cualquier tarjeta que la traiga.
-    const metasDom = (c) => (c.metas ? PZ.metas(c.metas, { fecha: P.fechaCorta, color: (id) => colorDe(id).b }) : null);
+    // En una pregunta del chat cada objetivo se puede comentar: viaja con lo que se conteste, o solo con «Enviar N comentarios».
+    // La clave de una sola pregunta es la del chat: lo escrito en un sitio está en el otro.
+    const claveNotas = (c) => (c.metas && c.fuente === "chat" ? (c.parte ? c.key : c.dato.id) : null);
+    const notasDe = (c) => (claveNotas(c) ? PZ.notasDe(claveNotas(c)) : "");
+    const escribeNota = (el) => !!el && ((el.contains(document.activeElement) && document.activeElement.matches(".pz-nota")) || !!el.querySelector('.pz-nota-caja .voz-caja:not([data-voz="reposo"])'));
+    function metasDom(J, c, multiPaso) {
+      if (!c.metas) return null;
+      const aviso = c.tipo === "demostracion";
+      const notas = claveNotas(c) ? {
+        clave: claveNotas(c), dictado: E.c.dictado ? (ta) => E.c.dictado(ta, c.sesion) : null,
+        sola: aviso ? "Al enviarlos, el aviso queda visto." : "O elige una respuesta: van con ella.",
+        enviar: () => resolver(J, c, { id: aviso ? "visto" : multiPaso ? "enviar" : "otra" }, null, ""),
+      } : null;
+      return PZ.metas(c.metas, { fecha: P.fechaCorta, color: (id) => colorDe(id).b, notas });
+    }
     // Desplegar un post entero: el post y su lámina van a la vez.
     function abrirPost(v, abierto) {
       v.el.classList.toggle("abierto", abierto);
@@ -594,7 +608,9 @@
       btnMas.classList.add("cj-post-mas");
       v.btnMas = btnMas;
       const lamina = laminaDom(v, detalle); // su «Ver más» va dentro de lo que despliega
-      const metas = metasDom(c);
+      const metas = metasDom(F, c, multiPaso);
+      // desplegar o plegar un objetivo cambia lo que cabe: se vuelve a ajustar
+      if (metas) for (const ev of ["click", "focusout"]) metas.addEventListener(ev, () => requestAnimationFrame(() => ajustarPosts([v])));
       const portadas = medios.length ? portadasDom(c, medios, parejas) : null;
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
       const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
@@ -721,7 +737,7 @@
       for (const c of cartas) {
         let p = posts.get(c.key);
         const firma = firmaPost(c);
-        const abierta = !!(p && F.hoja && p.v.el.contains(F.hoja)); // con una hoja abierta (escribiendo un comentario) el post no se rehace
+        const abierta = !!(p && ((F.hoja && p.v.el.contains(F.hoja)) || escribeNota(p.v.el))); // escribiendo un comentario el post no se rehace
         if (!p || (p.v.firma !== firma && !abierta)) {
           let v;
           try { v = postDom(F, c); } catch (e) { console.warn("cartas: una carta mal formada no sale", c.key, e); continue; }
@@ -1053,7 +1069,7 @@
       J.cartas = quedan;
       J.i = k >= 0 ? k : Math.min(J.i, quedan.length - 1);
       // Si la carta que se ve ya es la misma, no se repinta (se perdería lo que se está escribiendo o marcando).
-      if (cambioDeCarta || !J.vista || J.vista.firma !== firmaCarta(J.cartas[J.i])) pintarCarta(cambioDeCarta);
+      if (cambioDeCarta || !J.vista || (J.vista.firma !== firmaCarta(J.cartas[J.i]) && !escribeNota(J.vista.el))) pintarCarta(cambioDeCarta);
       else posicion();
     }
     // La línea de «vence sola» de cada pregunta.
@@ -1150,7 +1166,7 @@
       const plegar = c.editor === "publicada";
       const masDentro = [hnd, extra, ficha].filter(Boolean);
       const mas = PZ.lamina(masDentro, plegar ? { compacta: true } : { fija: true });
-      const cara = h("div", { class: "cj-cara" }, cab, etiquetas, titulo, sub, manualDom(c), metasDom(c), mas, medio ? medio.el : null, lineaDom(c, c.pasos.find((p) => !p.informativo) || c.pasos[0]), resp, decide, cifras);
+      const cara = h("div", { class: "cj-cara" }, cab, etiquetas, titulo, sub, manualDom(c), metasDom(J, c, multiPaso), mas, medio ? medio.el : null, lineaDom(c, c.pasos.find((p) => !p.informativo) || c.pasos[0]), resp, decide, cifras);
       // el pie: el micro «Comentar» y «Abrir en vivo» siempre a la vista, la pista del gesto y la barra de acciones
       const comentar = comentarDom(J, c, st, v, multiPaso);
       const vivoUrl = vivoDe(c);
@@ -1244,7 +1260,7 @@
     const mismaCarta = (a, b) => a.key === b.key || !!(!(a.parte && b.parte) && a.fuente === b.fuente && a.dato && b.dato && a.dato.id && a.dato.id === b.dato.id);
     // ¿Falta por escribirse algo dictado en esta carta? Lo dice, y quien pregunta no contesta: saldría a medias.
     function faltaDictado(J, c) {
-      if (![J.hojaDe, ...dictando.values()].some((d) => sigueDictando(d) && mismaCarta(d.c, c))) return false;
+      if (!(claveNotas(c) && PZ.dictandoNotas(claveNotas(c))) && ![J.hojaDe, ...dictando.values()].some((d) => sigueDictando(d) && mismaCarta(d.c, c))) return false;
       avisoBreve(J, "Tu dictado aún se está escribiendo. Contesta en cuanto acabe.");
       return true;
     }
@@ -1329,7 +1345,8 @@
       abrir();
     }
     // Un comentario a la conversación: el ajuste de una imagen o la respuesta a un aviso.
-    function envioDeComentario(c, texto) {
+    function envioDeComentario(c, dicho) {
+      const texto = [dicho, notasDe(c)].filter(Boolean).join("\n"); // con lo que comentó de cada objetivo
       const x = E.c, it = c.dato;
       if (c.fuente === "visual") return { texto: "Ajuste enviado", commit: (s) => x.veredicto(it, "ajustar", texto, s) };
       const datos = (c.pasos || []).map((p) => ({ header: p.header, elegidas: [], otra: texto, nota: "" }));
@@ -1548,6 +1565,11 @@
         // «Visto» cierra con su valoración, si la hay (la misma que un resultado): primero se guarda la nota y luego se cierra la carta.
         // «No me importa» aparta sin nota, salvo que haya un comentario escrito: ese se guarda antes (`conLoEscrito`).
         const visto = r.id === "visto";
+        const deObjetivos = visto ? notasDe(c) : "";
+        if (deObjetivos) { // comentó algún objetivo: el aviso se contesta con eso
+          const a = envioDeComentario(c, String(st.ajuste || "").trim());
+          return VALORACION && st.nota ? { ...a, commit: (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), a.commit, s) } : a;
+        }
         if (visto && VALORACION && !VALORACION.opcional && !st.nota) return null;
         const valorada = (cierre) => (VALORACION ? (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), cierre, s) : cierre);
         // `opcional`: los pulgares del Feed; quien valora con estrellas las sigue viendo.
@@ -1590,6 +1612,11 @@
     const vistoDe = (c) => ({ header: c.pasos[0].header, elegidas: ["Visto"], otra: "", nota: "" });
     // Lo elegido en una carta de una sola pregunta, en el formato de la Bandeja.
     function respuestaDe(c, st, r) {
+      const d = elegidaDe(c, st, r), notas = notasDe(c);
+      if (!notas) return d;
+      return d.elegidas.length || d.otra ? { ...d, nota: notas } : { ...d, otra: notas }; // sin nada elegido, los comentarios son la respuesta
+    }
+    function elegidaDe(c, st, r) {
       const p = c.pasos[0], marcadas = st.elegidas[0] || new Set();
       const de = (ops) => ({ header: p.header, elegidas: ops.map((o) => o.texto), otra: "", nota: "" });
       if (r.id === "otra") return { ...de([]), otra: st.otra[0] || "" };
@@ -1667,6 +1694,7 @@
     // Apartar sin darlo por visto no tira lo escrito en la valoración: se guarda antes de quitar la carta y el aviso lo dice.
     // Si no se puede guardar así (`falta` dice por qué), la carta se queda.
     function conLoEscrito(J, c, a) {
+      if (notasDe(c)) { avisoBreve(J, "Has comentado objetivos: envía los comentarios o bórralos antes."); return null; }
       const st = estadoDe(J, c);
       if (c.tipo !== "demostracion" || !VALORACION || !VALORACION.escrito || !VALORACION.escrito(st)) return a;
       const falta = VALORACION.falta && VALORACION.falta(st);

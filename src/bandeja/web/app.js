@@ -1581,7 +1581,7 @@
     // En el móvil, una pregunta con contexto es una fila corta; la tarjeta entera vive en la hoja.
     if (MOVIL.matches && !it.conImagen && window.SBP.conContexto(it.questions)) return filaCorta(it, npq);
     const c = window.SBP.tarjeta({
-      id: it.id, preguntas: it.questions, colgadas: it.colgadas, total: it.colgadasTotal, dias: it.diasEsperando, objetivos: it.objetivos,
+      id: it.id, sesion: it.session, preguntas: it.questions, colgadas: it.colgadas, total: it.colgadasTotal, dias: it.diasEsperando, objetivos: it.objetivos,
       conAdjuntos: true,
       enviar: enviarChat(it, npq, chat, () => c.el),
     });
@@ -5272,7 +5272,7 @@
       const scope = ((sesion(sid) || {}).data || {}).scope || "";
       const c = window.SBP.tarjeta({
         post: { scope, nombre: nombreScope(scope), hace: this.m.createdAt ? hace(this.m.createdAt) : "" }, // en el hilo, el mismo post que en el Feed
-        id: ev.id, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando, objetivos: viva && viva.objetivos,
+        id: ev.id, sesion: sid, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando, objetivos: viva && viva.objetivos,
         conAdjuntos: true,
         enviar: (texto, respuestas, adjuntos) => responderPregunta(sid, ev.id, texto, respuestas, undefined, adjuntos),
       });
@@ -6168,7 +6168,7 @@
     esperando: esperandoDe, abrirSesion, // La pastilla «Esperando tu respuesta» del tablero
     terminadas: () => (S.chat.enMenu = terminadas()), // lo que pinta el menú, para saber si repintarlo
     montarUso, conversacion, irAConversacion, alPulsarChat, hojaChat, cerrarHoja,
-    controlAdjuntos, liberarPrevias, // El control de adjuntos del chat, también en «Otra…» de las tarjetas
+    dictado, controlAdjuntos, liberarPrevias, // El dictado y el control de adjuntos del chat, también en «Otra…» de las tarjetas
     scopeChat: () => { const s = sesion(S.chat.sesion); return s && s.data ? s.data.scope || null : null; }, // El repo de un `#123`
     alSoltar: (fn) => { S.alSoltar.add(fn); },
     listaPorRepintar: () => { S.sucioB = true; }, // tablero.js: llegaron los proyectos de /api/datos (su color y su nombre)
