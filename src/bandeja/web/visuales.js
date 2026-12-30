@@ -25,13 +25,13 @@
   function ponerTema(t) {
     tema = vale(t);
     try { if (tema) localStorage.setItem(CLAVE_TEMA, tema); else localStorage.removeItem(CLAVE_TEMA); } catch (_) { /* sin almacenamiento */ }
-    for (const f of document.querySelectorAll('iframe[src^="/api/visuales/"]')) f.contentWindow.postMessage({ sbPon: tema }, "*");
+    for (const f of document.querySelectorAll("iframe[data-visual]")) f.contentWindow.postMessage({ sbPon: tema }, "*");
   }
   // Un marco que cargó después de elegir (los de más abajo cargan tarde) aún trae el de antes: se le dice.
   window.addEventListener("message", (ev) => {
     const t = ev.data && vale(ev.data.sbTema);
     if (!t || !tema || t === tema) return;
-    for (const f of document.querySelectorAll('iframe[src^="/api/visuales/"]')) if (f.contentWindow === ev.source) f.contentWindow.postMessage({ sbPon: tema }, "*");
+    for (const f of document.querySelectorAll("iframe[data-visual]")) if (f.contentWindow === ev.source) f.contentWindow.postMessage({ sbPon: tema }, "*");
   });
   // Lo que se puede pintar: un fichero del almacén o un enlace web.
   const valido = (v) => !!v && (v.clase === "url" ? web(v.url) : !!ETIQUETA[v.clase] && !!ruta(v));
@@ -170,7 +170,7 @@
     // `frame-src 'self'` de la CSP de la bandeja (app.py), no este iframe.
     if (v.clase === "html") {
       // `aislada`: la página web de una marca, sin scripts siquiera.
-      const f = h("iframe", { src: rutaHtml(v), sandbox: v.aislada ? "" : "allow-scripts", title: v.titulo || "HTML", loading: grande ? null : "lazy", referrerpolicy: "no-referrer" });
+      const f = h("iframe", { src: rutaHtml(v), "data-visual": "", sandbox: v.aislada ? "" : "allow-scripts", title: v.titulo || "HTML", loading: grande ? null : "lazy", referrerpolicy: "no-referrer" });
       if (!grande) ajustarAltura(f);
       return f;
     }
@@ -658,8 +658,8 @@
     const bajarSlot = h("span", { class: "vis-slot" });
     const cabTitulo = h("b", { class: "vis-cab-t" }); // solo en un HTML, que lleva cabecera
     const luz = h("button", { class: "vis-flota vis-luz", type: "button", hidden: true, onclick: () => elegirTema(el.dataset.tema === "oscuro" ? "claro" : "oscuro") });
-    const temas = h("div", { class: "vis-temas", role: "group", "aria-label": "Aspecto del documento", hidden: true },
-      [["claro", "Día"], ["oscuro", "Noche"], ["", "Automático"]].map(([t, texto]) => h("button", { class: "btn sm", type: "button", "data-t": t, onclick: () => elegirTema(t) }, texto)));
+    const botonesTema = [["claro", "Día"], ["oscuro", "Noche"], ["", "Automático"]].map(([t, texto]) => [t, h("button", { class: "btn sm", type: "button", "data-t": t, onclick: () => elegirTema(t) }, texto)]);
+    const temas = h("div", { class: "vis-temas", role: "group", "aria-label": "Aspecto del documento", hidden: true }, botonesTema.map(([, b]) => b));
     const mas = h("button", { class: "vis-flota vis-mas", type: "button", "aria-label": "Detalles", "aria-expanded": "false", onclick: () => { if (!cerrarInfo()) abrirInfo(); } }, trazo(/*id*/"M5 12h.01M12 12h.01M19 12h.01", 3.5));
     const info = h("div", { class: "vis-full-info", hidden: true },
       h("div", { class: "vis-full-t" }, selloSlot, titulo, nota),
@@ -679,7 +679,7 @@
       luz.setAttribute("aria-label", noche ? "Pasar a modo día" : "Pasar a modo noche");
       luz.title = noche ? "Pasar a modo día" : "Pasar a modo noche";
       poner(luz, trazo(noche ? /*id*/"M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" : /*id*/"M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"));
-      for (const b of temas.children) b.setAttribute("aria-pressed", String(b.dataset.t === tema));
+      for (const [de, b] of botonesTema) b.setAttribute("aria-pressed", String(de === tema));
     }
     function elegirTema(t) { ponerTema(t); pintarTema(tema || el.dataset.tema); }
     const oirTema = (ev) => {
@@ -831,7 +831,7 @@
   // El HTML adjunto a una pregunta (la tarjeta del Rumbo), pintado en línea: el mismo marco aislado que
   // la tarjeta del chat, con su alto ajustado al contenido.
   function marcoHtml(id, titulo) {
-    const f = h("iframe", { class: "vis-en-linea", src: rutaHtml({ id }), sandbox: "allow-scripts", title: titulo || "Adjunto", referrerpolicy: "no-referrer" });
+    const f = h("iframe", { class: "vis-en-linea", src: rutaHtml({ id }), "data-visual": "", sandbox: "allow-scripts", title: titulo || "Adjunto", referrerpolicy: "no-referrer" });
     ajustarAltura(f);
     return f;
   }
