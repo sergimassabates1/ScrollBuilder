@@ -215,7 +215,7 @@
 .mic-con-linea:not(.mic-abierto) .mic-linea{display:flex;flex-direction:column;gap:6px;position:fixed;right:92px;bottom:24px;z-index:29;box-sizing:border-box;width:320px;max-height:45dvh;overflow-y:auto;padding:6px 6px 6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control)}
 .mic-con-linea:not(.hay-mic) .mic-linea{display:none}
 .mic-col.mic-abierto .mic-hoja{top:var(--mic-y);left:var(--mic-x);right:auto;bottom:auto;width:var(--mic-w)}
-.mic-col .mic-linea{top:calc(var(--mic-y) + 96px);left:var(--mic-x);right:auto;bottom:auto;width:var(--mic-w)}
+.mic-col.mic-con-linea:not(.mic-abierto) .mic-linea{top:calc(var(--mic-y) + 96px);left:var(--mic-x);right:auto;bottom:auto;width:var(--mic-w)}
 /* La onda o el texto, a todo el ancho; debajo, cancelar a un lado y pausar y enviar al otro. */
 .mic-hoja .mic-mandos{flex-wrap:wrap}
 .mic-hoja .mic-medio{flex:1 0 100%;order:-1}

@@ -75,6 +75,11 @@ const [base, carpeta] = process.argv.slice(3);
   out.cerrada = !(await p.locator(".mic-hoja").isVisible());
   await p.waitForTimeout(300);
   await foto("5-enviado");
+  // El dictado de antes, sin enviar, se ofrece entre el bloque y «Tus proyectos».
+  out.aviso = await p.evaluate(() => {
+    const caja = (s) => document.querySelector(s).getBoundingClientRect(), l = caja(".mic-linea"), b = caja(".pr-mic");
+    return l.height > 0 && l.top >= b.bottom && l.right <= b.right + 1 && l.bottom <= caja(".pr-lado h2").top;
+  });
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
