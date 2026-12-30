@@ -20,7 +20,9 @@ DESCRIPCION = (
     "vez que cambie). `privada` es lo normal si la web no tiene ya dónde estar: queda en "
     "`/w/<proyecto>/` de su Scroll Builder, solo la ve ella y con el ordenador apagado no se abre; "
     "los demás destinos son webs estáticas que ya tienen dónde estar. En una privada cada página "
-    "va entera (no funcionan `fetch` a ficheros suyos, `import` entre módulos ni formularios). No "
+    "va entera y no carga nada de fuera: letras y librerías van en la carpeta, no en un CDN "
+    "(tampoco "
+    "funcionan `fetch` a ficheros suyos, `import` entre módulos ni formularios). No "
     "publica: la persona pulsa en la app. No publiques por otra vía ni le pidas la clave: la pega "
     "ella en la app."
 )

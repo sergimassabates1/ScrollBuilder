@@ -41,9 +41,7 @@ def test_web_privada(tmp_path: Path) -> None:
     p.preparar("web", {"destino": {"tipo": "privada"}, "carpeta": "web"})
     p.publicar("web")
     with servidor(tmp_path, store, registro=Registro([extension(cfg)]), cfg=cfg) as url:
-        res = guion(
-            "publicar_privada_navegador.js", url, carpeta_capturas(tmp_path), timeout=90
-        )
+        res = guion("publicar_privada_navegador.js", url, carpeta_capturas(tmp_path), timeout=90)
     assert "Entra para verla" in res["sinSesion"] and res["sinMarco"] == 0
     assert res["color"] == "rgb(0, 128, 0)" and res["script"] == "si"
     assert res["titulo"] == "Mi taller"
@@ -54,3 +52,5 @@ def test_web_privada(tmp_path: Path) -> None:
     assert aislada["api"] == "TypeError"
     assert res["cookiesApi"] and not any(res["cookiesApi"])
     assert "sin sesión" in res["navegando"]
+    assert res["fuera"] == [] and res["barra"] == "/w/web/"
+    assert "evil.invalid" in res["pregunta"] and res["pestanas"] == 1

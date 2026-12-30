@@ -102,6 +102,7 @@ previo (solo la ve ella): los estados son `sin`, `listo`, `publicando`, `publica
 - En lugar de `limite`: «Con tu ordenador apagado no se abre.»
 - `publicado`: subtítulo «… · solo para ti», «Abrir mi web», «Copiar enlace», «Publicar los cambios». Sin «Retirar la aprobación».
 - «Hacer pública» no se enseña: aún no hay dónde.
+- Un enlace de fuera dentro de la web no se abre solo: el marco enseña la dirección con «Abrir» y «Cancelar».
 
 ## Piezas del DESIGN.md
 `.btn.pri` (uno por estado) y `.btn`, de 44 px de alto; caja de 1 px y radio 16 con filas de 44 px; título `--letra-5`;

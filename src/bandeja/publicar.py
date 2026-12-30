@@ -147,7 +147,15 @@ class Publicaciones:
         self._repo(pid)
         receta = validar_receta(datos)
         with self._candados[pid]:
-            self._poner(pid, receta=receta, preparada=demos._iso(self.reloj()), fallo=None)
+            cambios: dict[str, Any] = {
+                "receta": receta,
+                "preparada": demos._iso(self.reloj()),
+                "fallo": None,
+            }
+            # Mientras es privada cambia sin que nadie lo apruebe: volver a sacarla pide el sí.
+            if es_privada(receta["destino"]):
+                cambios["aprobado"] = None
+            self._poner(pid, **cambios)
         return self.estado(pid)
 
     def poner_clave(self, pid: str, clave: Any) -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -130,7 +131,7 @@ def test_se_publica_sin_aprobar_se_abre_solo_con_sesion_y_no_sale_nada(
     assert r.status_code == 200 and "<p>blog</p>" in r.text
     csp = r.headers["content-security-policy"]
     assert csp.startswith("sandbox allow-scripts;") and "allow-same-origin" not in csp
-    assert "connect-src 'none'" in csp
+    assert "connect-src 'none'" in csp and "http" not in csp  # nada de fuera
     assert r.headers["cache-control"] == "private, no-store"
     assert c.get("/w/web/_pagina?f=no-esta").status_code == 404
     assert c.get("/w/otro/_estado").status_code == 404
@@ -165,3 +166,25 @@ def test_pasar_a_un_destino_de_fuera_pide_el_si(tmp_path: Path, cfg: Config) -> 
 def test_el_destino_privado_no_lleva_direccion() -> None:
     with pytest.raises(ValueError):
         publicar.validar_receta({**PRIVADA, "destino": {"tipo": "privada", "url": "https://a.b"}})
+
+
+def test_un_css_repetitivo_o_una_direccion_rota_no_tumban_la_app(tmp_path: Path) -> None:
+    roto = "<style>" + "url(" * 100_000 + '</style><img src="//[x">'
+    _sembrar(tmp_path, {"index.html": roto})
+    antes = time.perf_counter()
+    assert '<img src="//[x">' in publicar_privada.montar(tmp_path, "index.html")
+    assert time.perf_counter() - antes < 5  # medido sin el arreglo: 39 s con 160 KB
+
+
+def test_un_si_de_antes_no_vale_tras_pasar_por_privada(tmp_path: Path, cfg: Config) -> None:
+    p = publicar.Publicaciones(Store(tmp_path / "s.db"), cfg, responde=lambda _u, _v: True)
+    servido = tmp_path / "servido"
+    fuera = {"tipo": "carpeta", "ruta": str(servido), "url": "http://127.0.0.1:1"}
+    p.preparar("web", {**PRIVADA, "destino": fuera})
+    p.aprobar("web", p.estado("web")["firma"])
+    p.publicar("web")
+    p.preparar("web", PRIVADA)
+    p.preparar("web", {**PRIVADA, "destino": fuera})
+    with pytest.raises(publicar.ErrorPublicar) as error:
+        p.publicar("web")
+    assert error.value.codigo == "aprobar"

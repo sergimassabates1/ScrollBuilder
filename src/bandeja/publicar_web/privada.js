@@ -16,6 +16,24 @@
     sitio.replaceChildren(caja);
   }
 
+  // La web no abre nada sola: la dirección va en la pantalla y sale con el toque de la persona, aquí.
+  function preguntar(u) {
+    if (document.querySelector("dialog.marco-salir")) return;
+    const d = document.createElement("dialog"), h = document.createElement("h2"), p = document.createElement("p");
+    d.className = "marco-salir";
+    h.textContent = "Abrir un enlace de fuera";
+    p.textContent = u.href.length > 160 ? `${u.href.slice(0, 160)}…` : u.href;
+    const abrir = document.createElement("a"), no = document.createElement("button");
+    abrir.className = "btn pri"; abrir.href = u.href; abrir.target = "_blank"; abrir.rel = "noopener noreferrer"; abrir.textContent = "Abrir";
+    no.className = "btn"; no.type = "button"; no.textContent = "Cancelar";
+    abrir.addEventListener("click", () => setTimeout(() => d.close()));
+    no.addEventListener("click", () => d.close());
+    d.addEventListener("close", () => d.remove());
+    d.append(h, p, abrir, no);
+    document.body.append(d);
+    d.showModal();
+  }
+
   async function ver() {
     const este = ++turno, ruta = location.pathname.slice(base.length), ancla = location.hash;
     let r = null;
@@ -40,13 +58,14 @@
     else if (d.sb === "ir") {
       // Nunca fuera de `/w/<proyecto>/`, venga lo que venga de la web.
       const u = new URL(base + String(d.ruta || "").replace(/^\/+/, ""), location.origin);
-      if (!u.pathname.startsWith(base)) return;
-      history.pushState(null, "", u.pathname + String(d.ancla || ""));
+      u.hash = String(d.ancla || "");
+      if (u.origin !== location.origin || !u.pathname.startsWith(base)) return;
+      history.pushState(null, "", u.href);
       ver();
     } else if (d.sb === "fuera") {
       let u;
       try { u = new URL(String(d.url)); } catch (_) { return; }
-      if (["https:", "http:", "mailto:", "tel:"].includes(u.protocol) && u.origin !== location.origin) window.open(u.href, "_blank", "noopener,noreferrer");
+      if (["https:", "http:", "mailto:", "tel:"].includes(u.protocol) && u.origin !== location.origin) preguntar(u);
     }
   });
   addEventListener("popstate", ver);

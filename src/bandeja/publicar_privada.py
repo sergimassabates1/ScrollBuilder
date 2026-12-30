@@ -24,13 +24,13 @@ from urllib.parse import quote, unquote, urlsplit
 
 TOPE = 40 * 1024 * 1024  # una página con todo dentro; más no abre bien en un móvil
 
-# Sin `connect-src` ni formularios. De fuera, por https, solo lo que se pinta o se ejecuta (letras,
-# librerías): una petición de la página no lleva la sesión de nadie.
+# Nada de fuera: cualquier carga (hasta una imagen) sería una vía para que la web mande lo que lleva
+# a otro. Las letras y librerías van en la carpeta.
 CSP_PAGINA = (
-    "sandbox allow-scripts; default-src 'none'; "
-    "script-src 'unsafe-inline' data: blob: https:; style-src 'unsafe-inline' data: https:; "
-    "img-src data: blob: https:; media-src data: blob: https:; font-src data: https:; "
-    "connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data: blob:; "
+    "style-src 'unsafe-inline' data:; img-src data: blob:; media-src data: blob:; font-src data:; "
+    "connect-src 'none'; form-action 'none'; base-uri 'none'; webrtc 'block'; "
+    "frame-ancestors 'self'"
 )
 # Que ningún intermediario guarde nada: ni la caché del acceso de fuera.
 CABECERAS = {
@@ -51,7 +51,7 @@ _TIPOS = {
     ".avif": "image/avif",
     ".json": "application/json",
 }
-_URL_CSS = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]+))\s*\)""", re.I)
+_URL_CSS = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^()"'\s]+))\s*\)""", re.I)
 _IMPORT_CSS = re.compile(r"""@import\s+(?:"([^"]+)"|'([^']+)')""", re.I)
 # (etiqueta, atributo) que cargan un fichero.
 _CARGAN = {
@@ -128,7 +128,10 @@ class _Caja:
 
     def rel(self, ref: str, desde: str) -> str | None:
         """El fichero de la web que nombra `ref`; `None` si es de fuera, `data:` o no está."""
-        partes = urlsplit(ref.strip())
+        try:
+            partes = urlsplit(ref.strip())
+        except ValueError:
+            return None
         if partes.scheme or partes.netloc or not partes.path:
             return None
         camino = unquote(partes.path)
@@ -140,7 +143,8 @@ class _Caja:
         """`ref` con su contenido dentro, o tal cual si no es un fichero de la web."""
         rel = self.rel(ref, desde)
         fichero = _fichero(self.carpeta, rel) if rel else None
-        if rel is None or fichero is None or rel in vistos:
+        # `vistos`: los CSS que ya se están metiendo, para no dar vueltas ni bajar sin fin.
+        if rel is None or fichero is None or rel in vistos or len(vistos) > 8:
             return ref
         hecho = self.hechos.get(rel)
         if hecho is None:
