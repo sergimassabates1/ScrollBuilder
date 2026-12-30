@@ -37,6 +37,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
       await tarjeta.getByRole("button", { name: "Otra fecha" }).click();
       return tarjeta.locator('input[type="date"]');
     }
+    await p.locator('[data-act="tkfechas"]').click(); // las fechas, tras su pastilla
     const c = p.locator(`input[data-tf="${campo}"]`);
     await c.scrollIntoViewIfNeeded();
     const caja = await c.boundingBox();

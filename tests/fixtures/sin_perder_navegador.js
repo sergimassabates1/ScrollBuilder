@@ -35,6 +35,7 @@ const tecleo = (mes, dia) => `${mes}${dia}${anio}`;
     await p.reload();
     await p.getByText("Acciones tuyas").click();
     await p.locator(`.row[data-open="${id}"]`).click({ position: { x: 5, y: 5 } });
+    await p.locator('[data-act="tkfechas"]').click(); // las fechas, tras su pastilla
     await p.locator(`input[data-tf="${campo}"]`).click({ position: { x: 8, y: 8 } });
   };
   // La ficha se cierra con `history.back()`, que tarda: recargar antes de que acabe la reabre.

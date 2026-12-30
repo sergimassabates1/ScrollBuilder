@@ -42,6 +42,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // La ficha de la tarea, con un fin ya puesto: ningún paso intermedio se guarda; al salir, una vez.
   await p.locator('.row[data-open="T-1"]').click({ position: { x: 5, y: 5 } });
+  await p.locator('[data-act="tkfechas"]').click(); // las fechas, tras su pastilla
   const fin = p.locator('input[data-tf="due"]');
   await fin.click({ position: { x: 8, y: 8 } });
   const [a2, m2, d2] = nuevoFin.split("-");

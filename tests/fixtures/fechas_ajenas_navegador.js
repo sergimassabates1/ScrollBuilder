@@ -37,6 +37,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.reload();
     await p.getByText("Acciones tuyas").click();
     await p.locator(`.row[data-open="${id}"]`).click({ position: { x: 5, y: 5 } });
+    await p.locator('[data-act="tkfechas"]').click(); // las fechas, tras su pastilla
     await p.locator('input[data-tf="due"]').click({ position: { x: 8, y: 8 } });
   };
   const cambiarDesdeOtroSitio = async (id) => {
