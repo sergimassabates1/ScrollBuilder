@@ -1,4 +1,5 @@
-"""En qué orden salen los proyectos en las listas: primero los que más tokens tienen asignados.
+"""Los tokens asignados a cada proyecto: en qué orden sale en las listas (primero los que más
+tienen) y cuáles no tienen ninguno, que están apagados y no ponen nada en el Feed.
 
 Lo asignado es el % de la semana que enseña «En directo»: el límite del proyecto o, sin él, su parte
 del reparto de las tareas automáticas. Una instalación con su propio reparto (`Directo.semana`) lo
@@ -9,10 +10,10 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
-from bandeja import automaticas, circulo, cuotas, directo
+from bandeja import automaticas, circulo, cuotas, directo, proyectos
 from bandeja.config import Config
 from bandeja.extensiones import Registro
 from bandeja.store import Store
@@ -39,6 +40,34 @@ def asignado(store: Store, cfg: Config, registro: Registro | None) -> dict[str, 
     except (AttributeError, TypeError, ValueError):
         log.warning("orden de los proyectos: lo asignado no se entiende; se deja el que había")
         return {}
+
+
+def sin_tokens(store: Store) -> Callable[[str], bool]:
+    """¿Ese proyecto no tiene tokens asignados? Con límite semanal manda el límite (0 = ninguno).
+    Sin él, cuenta el reparto que la persona eligió, haya los encendidos que haya: a 0 % o fuera de
+    él no tiene nada. Un encendido tiene la parte que enseña «En directo» (`automaticas.partes`):
+    uno recién encendido ya tiene la suya y el único encendido lo tiene todo. Sin reparto elegido,
+    nadie queda apagado, y con lo guardado ilegible tampoco: mejor una carta de más que una
+    pregunta que no llega."""
+    try:
+        limites = circulo.limites(store)
+        activos = set(automaticas.leer(store).proyectos) - proyectos.quitados_del_tablero(store)
+        suyo = cuotas.vigente(store)
+        partes = {p: _numero(v) for p, v in suyo.items()}
+        if suyo:
+            partes |= automaticas.partes(store, activos)
+    except (AttributeError, TypeError, ValueError):
+        log.warning("apagados: lo asignado no se entiende; no se apaga ningún proyecto")
+        return lambda _: False
+
+    def apagado(pid: str) -> bool:
+        if not pid:
+            return False  # lo que no es de un proyecto no depende de ninguno
+        if pid in limites:
+            return _numero(limites[pid]) <= 0
+        return bool(suyo) and partes.get(pid, 0) <= 0
+
+    return apagado
 
 
 def ordenar(filas: list[dict[str, Any]], de: Mapping[str, float]) -> list[dict[str, Any]]:
