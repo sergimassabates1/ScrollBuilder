@@ -16,14 +16,19 @@ enabled = false
 DOMINIO = "ejemplo.test" # cada web vive en <nombre>.DOMINIO y la API en api.DOMINIO
 REGISTRO = "invitacion"  # «invitacion» (de serie) · «abierto» · «cerrado»
 ABUSO_CORREO = ""        # contacto de denuncias y reclamaciones
-# Quién responde (aviso legal). Con alguno de estos vacío, o sin ABUSO_CORREO, no se publica nada.
+ORDENES_CORREO = ""      # órdenes de retirada de autoridades (Reglamento 2021/784, art. 15): con aviso al móvil
+# Quién responde (aviso legal). Con alguno de estos vacío, o sin ABUSO_CORREO u ORDENES_CORREO, no se publica nada.
 TITULAR_NOMBRE = ""
 TITULAR_NIF = ""
 TITULAR_DOMICILIO = ""
 TITULAR_CORREO = ""
 CIERRE = ""              # fecha del cierre del servicio (AAAA-MM-DD): se avisa 30 días antes
-REMITENTE = ""           # para acuses y decisiones por correo (con el secreto RESEND_CLAVE)
+REMITENTE = ""           # remitente de acuses y decisiones: de un dominio dado de alta en Email Sending
 AVISOS_A = ""            # a quién avisar de una denuncia nueva
+
+# Envío de correo de Cloudflare (plan de pago): el mismo encargado que aloja.
+[[send_email]]
+name = "CORREO"
 
 [[d1_databases]]
 binding = "DB"
@@ -38,4 +43,4 @@ jurisdiction = "eu" # los ficheros no salen de la UE
 [triggers]
 crons = ["17 3 * * *"] # limpieza: borradores a medias, borrados sin terminar y denuncias viejas
 
-# Secretos (`wrangler secret put`): ADMIN (24+ caracteres; sin él no hay /admin) y PIMIENTA (obligatorio), RESEND_CLAVE.
+# Secretos (`wrangler secret put`): ADMIN (24+ caracteres; sin él no hay /admin) y PIMIENTA (obligatorio).

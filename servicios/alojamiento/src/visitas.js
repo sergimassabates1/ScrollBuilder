@@ -65,11 +65,12 @@ export async function visitar(request, env, ctx, url, nombre, api) {
   const quiero = carpeta ? [`${ruta}index.html`] : [ruta, `${ruta}.html`, `${ruta}/index.html`];
   const todas = [...quiero, "404.html"];
   const encontradas = await filas(env.DB,
-    `SELECT s.estado, s.version, f.ruta, f.i, f.bytes, f.sha256, (SELECT valor FROM ajustes WHERE clave = 'corte') AS corte
+    `SELECT s.estado, s.version, s.reserva, f.ruta, f.i, f.bytes, f.sha256, (SELECT valor FROM ajustes WHERE clave = 'corte') AS corte
      FROM sitios s LEFT JOIN ficheros f ON f.version = s.version AND f.ruta IN (${todas.map(() => "?").join(", ")}) WHERE s.nombre = ?`,
     ...todas, nombre);
   const s = encontradas[0];
   if (s?.corte === "1") return aviso(503, "Servicio parado", "Las webs publicadas están paradas por ahora.");
+  if (s?.estado === "retirada" && s.reserva > Date.now()) return no();
   if (s?.estado === "retirada") return aviso(410, "Web retirada", "Esta web se ha retirado.");
   if (!s?.version || s.estado !== "activa") return no();
   let f = null, status = 200;

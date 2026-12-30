@@ -37,7 +37,7 @@ reclamar, plazo_dias}`. Hay que enseñárselo a quien publicó.
 
 **Antes de publicar** la app enseña las condiciones y el encargo, pide las dos casillas (mayor de 18 y aceptar) y llama a `aceptacion`. `cierre` (fecha) en `GET /v1/instalacion` o en las condiciones hay que enseñárselo a quien publica.
 
-**Errores** `{error, …}`: `credencial` 401 · `condiciones` 403 · `aceptacion` 422 · `sin_textos` 503 · `invitacion`, `registro_cerrado`, `retirada`,
+**Errores** `{error, …}`: `credencial` 401 · `no_disponible` 403 · `condiciones` 403 · `aceptacion` 422 · `sin_textos` 503 · `invitacion`, `registro_cerrado`, `retirada`,
 `instalacion_bloqueada`, `demasiadas_webs`, `demasiados_nombres` 403 · `no_existe` 404 · `nombre_ocupado`, `faltan_ficheros` (con
 `subir`), `sin_version_anterior`, `cambio_a_la_vez` 409 · `grande` 413 · `nombre`, `ruta`, `tipo`, `huella`,
 `tamano`, `sin_ficheros`, `sin_portada`, `demasiados_ficheros`, `fichero_grande`, `web_grande` 422 ·
@@ -57,13 +57,19 @@ reclamar, plazo_dias}`. Hay que enseñárselo a quien publicó.
 - `https://api.<dominio>/denunciar` (y `/_sb/denunciar` en cada web): sin cuenta, con referencia.
 - `https://api.<dominio>/admin`: retirar (vale en la siguiente visita), restaurar, bloquear una instalación,
   parar todas las webs, crear invitaciones y bajar el registro de decisiones en CSV.
-- Lo retirado se guarda 6 meses; denuncias y decisiones, 3 años (`src/limpieza.js`).
+- Lo retirado se guarda 6 meses, aunque se borre la cuenta; denuncias y decisiones, 3 años (`src/limpieza.js`).
+- Contenido terrorista (Reglamento (UE) 2021/784): las órdenes llegan a `ORDENES_CORREO` (público en
+  `/aviso-legal`) y se cumplen en 1 hora, así que ese buzón tiene que **sonar en el móvil a cualquier hora**.
+  En el panel: motivo «Contenido terrorista», «Orden de autoridad» y, si lo manda, «La autoridad prohíbe avisar».
+  El año en que haya alguna actuación, informe de transparencia antes del 1 de marzo siguiente (art. 7.2).
+- Quien publicó no puede volver a descargar lo retirado por terrorismo o abuso a menores.
 - Cada página HTML publicada termina con el enlace «Denunciar esta web» (se añade al servirla; el fichero no
   cambia). Una web puede taparlo con su CSS: se retira como cualquier otro incumplimiento.
 - `/condiciones` (con el encargo), `/privacidad` y `/aviso-legal`: textos en `src/textos.js`, con los datos del
   titular de las variables `TITULAR_*`. Borradores sin revisión de abogado.
 - Lo que una autoridad manda conservar no se borra a los 6 meses («Conservar» en el panel).
-- Correo (acuse, decisión y aviso): secreto `RESEND_CLAVE` y variables `REMITENTE` y `AVISOS_A`. Sin ellos no sale.
+- Correo (acuse, decisión y aviso): envío de Cloudflare (enlace `CORREO`) y variables `REMITENTE` y `AVISOS_A`.
+  Sin remitente no sale.
 
 ## Aislamiento entre webs
 
@@ -99,5 +105,6 @@ En una cuenta de Cloudflare solo para esto y un dominio que no sea el de la app 
 2. DNS: registro `AAAA`, nombre `*`, valor `100::`, con proxy (nube naranja).
 3. Token de API con Workers Scripts, D1, R2 y Workers Routes (editar).
 4. `CLOUDFLARE_API_TOKEN=… ./desplegar.sh <dominio>` (sin probar contra una cuenta real). En el mismo entorno:
-   `TITULAR_NOMBRE`, `TITULAR_NIF`, `TITULAR_DOMICILIO`, `TITULAR_CORREO`, `ABUSO_CORREO`, `REMITENTE` y `AVISOS_A`.
+   `TITULAR_NOMBRE`, `TITULAR_NIF`, `TITULAR_DOMICILIO`, `TITULAR_CORREO`, `ABUSO_CORREO`, `ORDENES_CORREO`, `REMITENTE` y `AVISOS_A`.
+   Antes, en el panel: Email Service → dar de alta el dominio de `REMITENTE` para enviar (plan de pago).
 5. En el panel: Workers → este Worker → Settings → Variables and Secrets → secreto `ADMIN` (24+ al azar).

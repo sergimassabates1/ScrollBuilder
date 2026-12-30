@@ -13,7 +13,7 @@ export const pagina = (titulo, cuerpo, status = 200) => new Response(
 
 export const MOTIVOS = {
   suplantacion: "Se hace pasar por otra web o persona (phishing)", estafa: "Estafa o programa malicioso", menores: "Abuso sexual a menores",
-  amenazas: "Amenazas, violencia o imágenes íntimas", ilegal: "Otro contenido ilegal", derechos: "Usa mi obra o mi marca sin permiso", otro: "Incumple las condiciones de uso",
+  amenazas: "Amenazas, violencia o imágenes íntimas", terrorismo: "Contenido terrorista", ilegal: "Otro contenido ilegal", derechos: "Usa mi obra o mi marca sin permiso", otro: "Incumple las condiciones de uso",
 };
 
 // Nombre y correo no se piden para abuso sexual a menores, así que el formulario no los exige: lo comprueba el servidor.
@@ -27,6 +27,6 @@ export const denuncia = (env, url, fallo = "") => pagina("Denunciar una web",
 <p><small>Nombre y correo son obligatorios salvo en abuso sexual a menores. Si hay peligro inmediato, llama antes al 112.</small></p>
 <p><label><input type="checkbox" name="veraz" value="1" required> Creo de buena fe que lo que cuento es cierto y está completo</label></p>
 <p><button>Enviar denuncia</button></p></form>${env.ABUSO_CORREO ? `<p>También por correo: ${esc(env.ABUSO_CORREO)}</p>` : ""}
-<p><small>Intentamos actuar en 24 horas con phishing, programas maliciosos, menores, amenazas e imágenes íntimas, y en 72 horas con lo demás. Las órdenes de una autoridad, en el plazo que digan.</small></p>
+<p><small>Intentamos actuar en 24 horas con phishing, programas maliciosos, menores, terrorismo, amenazas e imágenes íntimas, y en 72 horas con lo demás. Las órdenes de una autoridad, en el plazo que digan.</small></p>
 <p><small><a href="/condiciones">Condiciones</a> · <a href="/privacidad">Privacidad</a> · <a href="/aviso-legal">Aviso legal</a></small></p>`,
   fallo ? 400 : 200);

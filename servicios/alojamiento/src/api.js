@@ -51,16 +51,33 @@ async function quien(request, env) {
   const i = m && (await fila(env.DB, "SELECT id, revocada FROM instalaciones WHERE hash = ?", await sha(m[1])));
   if (!i) throw new Fallo(401, "credencial");
   // Bloqueada: ya no cambia nada, pero puede leer el motivo y llevarse sus ficheros.
-  if (i.revocada && request.method !== "GET") throw new Fallo(403, "instalacion_bloqueada");
+  if (i.revocada && request.method !== "GET") {
+    // Con una retirada reservada, tampoco el bloqueo la delata.
+    const callada = await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE instalacion = ? AND estado = 'retirada' AND reserva > ?", i.id, Date.now());
+    throw new Fallo(403, callada ? "no_disponible" : "instalacion_bloqueada");
+  }
   return i.id;
+}
+
+// La autoridad prohíbe decir que se ha retirado (Reglamento 2021/784, art. 11.3).
+const reservada = (s) => s.estado === "retirada" && s.reserva > Date.now();
+const estadoVisible = (s) => (reservada(s) ? "no_disponible" : s.estado);
+
+// Contenido terrorista o de abuso a menores retirado: no se vuelve a entregar, tampoco a quien lo subió.
+export const retiradaPor = (env, nombre, donde) => fila(env.DB, `SELECT 1 AS x FROM decisiones d JOIN sitios s ON s.nombre = d.sitio
+  WHERE s.nombre = ?1 AND s.estado = 'retirada' AND d.decision = 'retirada' AND (${donde})
+  AND d.rowid > COALESCE((SELECT MAX(rowid) FROM decisiones WHERE sitio = ?1 AND decision = 'restaurada'), 0)`, nombre);
+async function descargable(env, nombre) {
+  if (await retiradaPor(env, nombre, "d.categoria IN ('terrorismo', 'menores')")) throw new Fallo(403, "no_disponible");
 }
 
 // Qué se le dice a quien publicó: qué se retiró, por qué, con qué base y cómo reclamar.
 async function motivoDe(env, s) {
-  if (s.estado !== "retirada") return undefined;
+  if (s.estado !== "retirada" || reservada(s)) return undefined;
   // La que la retiró (la primera desde la última restauración): contestar después otras denuncias no la cambia.
+  // Si ha llegado una orden de autoridad, la última: quien publicó tiene derecho a conocerla y recurrirla.
   const d = await fila(env.DB, `SELECT id AS referencia, categoria, alcance, origen, hechos, base, actuada AS fecha FROM decisiones WHERE sitio = ?1 AND decision = 'retirada'
-    AND rowid > COALESCE((SELECT MAX(rowid) FROM decisiones WHERE sitio = ?1 AND decision = 'restaurada'), 0) ORDER BY rowid LIMIT 1`, s.nombre);
+    AND rowid > COALESCE((SELECT MAX(rowid) FROM decisiones WHERE sitio = ?1 AND decision = 'restaurada'), 0) ORDER BY origen != 'orden', CASE WHEN origen = 'orden' THEN -rowid ELSE rowid END LIMIT 1`, s.nombre);
   return { ...d, reclamar: env.ABUSO_CORREO || null, plazo_dias: 30 };
 }
 
@@ -99,7 +116,7 @@ async function nuevaVersion(request, env, yo, nombre, ahora, direccion) {
   const m = manifiesto(env, await cuerpoJson(request, MANIFIESTO_MAX));
   let s = await fila(env.DB, "SELECT instalacion, estado FROM sitios WHERE nombre = ?", nombre);
   if (s && s.instalacion !== yo) throw new Fallo(409, "nombre_ocupado");
-  if (s?.estado === "retirada") throw new Fallo(403, "retirada");
+  if (s?.estado === "retirada") throw new Fallo(403, (await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE nombre = ? AND reserva > ?", nombre, ahora)) ? "no_disponible" : "retirada");
   if (!(await cabe(env, "publicar", yo, t.publicacionesDia, ahora))) throw new Fallo(429, "demasiadas_publicaciones", { tope: t.publicacionesDia });
   if (!s || s.estado === "borrada") {
     // La cuenta y el alta van en la misma sentencia: dos peticiones a la vez no pasan el tope.
@@ -178,7 +195,7 @@ async function publicar(env, yo, nombre, version, ahora) {
 
 async function volver(request, env, s) {
   if (await cortado(env)) throw new Fallo(503, "parado");
-  if (s.estado !== "activa") throw new Fallo(403, s.estado);
+  if (s.estado !== "activa") throw new Fallo(403, estadoVisible(s));
   const { version } = await cuerpoJson(request);
   const lista = await versionesDe(env, s.nombre);
   const actual = lista.findIndex((v) => v.version === s.version);
@@ -205,10 +222,10 @@ export async function api(request, env, url, direccion) {
 
   if (p[0] === "instalacion") {
     if (metodo === "GET" && p.length === 1) { // exportar: todo lo que el servicio sabe de esta instalación
-      const sitios = await filas(env.DB, "SELECT nombre, estado, version, creada FROM sitios WHERE instalacion = ?", yo);
+      const sitios = await filas(env.DB, "SELECT nombre, estado, version, creada, reserva FROM sitios WHERE instalacion = ?", yo);
       const cuenta = await fila(env.DB, "SELECT id AS instalacion, creada FROM instalaciones WHERE id = ?", yo);
       const aceptaciones = await filas(env.DB, "SELECT version, fecha FROM aceptaciones WHERE instalacion = ? ORDER BY fecha", yo);
-      return json({ ...cuenta, cierre: env.CIERRE || null, aceptaciones, topes: topes(env), sitios: await Promise.all(sitios.map(async (s) => ({ ...s, direccion: direccion(s.nombre), retirada: await motivoDe(env, s), versiones: await versionesDe(env, s.nombre) }))) });
+      return json({ ...cuenta, cierre: env.CIERRE || null, aceptaciones, topes: topes(env), sitios: await Promise.all(sitios.map(async ({ reserva, ...s }) => ({ ...s, estado: estadoVisible({ ...s, reserva }), direccion: direccion(s.nombre), retirada: await motivoDe(env, { ...s, reserva }), versiones: await versionesDe(env, s.nombre) }))) });
     }
     if (metodo === "POST" && p[1] === "aceptacion") return aceptar(request, env, yo, ahora, direccion);
     if (metodo === "POST" && p[1] === "credencial") {
@@ -218,9 +235,12 @@ export async function api(request, env, url, direccion) {
     }
     if (metodo === "DELETE" && p.length === 1) {
       await borrar(env, "instalacion = ?", yo);
+      // Lo retirado sigue unido a su instalación mientras dure su plazo (datos conexos, art. 6 del Reglamento
+      // 2021/784): la cuenta queda sin clave que valga y la limpieza la borra al vencer.
       await env.DB.batch([
-        env.DB.prepare("UPDATE sitios SET instalacion = NULL WHERE instalacion = ?").bind(yo),
-        env.DB.prepare("DELETE FROM instalaciones WHERE id = ?").bind(yo),
+        env.DB.prepare("UPDATE sitios SET instalacion = NULL WHERE instalacion = ? AND estado != 'retirada'").bind(yo),
+        env.DB.prepare("DELETE FROM instalaciones WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM sitios WHERE instalacion = ?1)").bind(yo),
+        env.DB.prepare("UPDATE instalaciones SET hash = 'borrada:' || id, revocada = COALESCE(revocada, ?2) WHERE id = ?1").bind(yo, ahora),
         env.DB.prepare("UPDATE aceptaciones SET fin = ? WHERE instalacion = ?").bind(ahora, yo),
       ]);
       return json({ borrada: true });
@@ -233,9 +253,9 @@ export async function api(request, env, url, direccion) {
   const s = await miSitio(env, yo, nombre);
   const responder = (version) => json({ nombre, version, direccion: direccion(nombre) });
 
-  if (p.length === 2 && metodo === "GET") return json({ nombre, estado: s.estado, version: s.version, direccion: direccion(nombre), retirada: await motivoDe(env, s), versiones: await versionesDe(env, nombre) });
+  if (p.length === 2 && metodo === "GET") return json({ nombre, estado: estadoVisible(s), version: s.version, direccion: direccion(nombre), retirada: await motivoDe(env, s), versiones: await versionesDe(env, nombre) });
   if (p.length === 2 && metodo === "DELETE") {
-    if (s.estado === "retirada") throw new Fallo(403, "retirada");
+    if (s.estado === "retirada") throw new Fallo(403, reservada(s) ? "no_disponible" : "retirada");
     await borrar(env, "nombre = ?", nombre);
     return json({ borrada: true });
   }
@@ -244,14 +264,17 @@ export async function api(request, env, url, direccion) {
   if (p[2] === "versiones" && p[3]) {
     const version = p[3], i = Number(p[5]);
     if (p.length === 5 && p[4] === "publicar" && metodo === "POST") {
-      if (s.estado !== "activa") throw new Fallo(403, s.estado);
+      if (s.estado !== "activa") throw new Fallo(403, estadoVisible(s));
       await publicar(env, yo, nombre, version, ahora);
       return responder(version);
     }
-    if (p.length === 5 && p[4] === "zip" && metodo === "GET") return comprimido(env, nombre, version);
+    if (p.length === 5 && p[4] === "zip" && metodo === "GET") {
+      await descargable(env, nombre);
+      return comprimido(env, nombre, version);
+    }
     const esFichero = p.length === 6 && p[4] === "ficheros" && /^\d{1,4}$/.test(p[5]);
     if (esFichero && metodo === "PUT") {
-      if (s.estado !== "activa") throw new Fallo(403, s.estado);
+      if (s.estado !== "activa") throw new Fallo(403, estadoVisible(s));
       return subir(request, env, nombre, version, i);
     }
     if (p.length === 4 && metodo === "GET") { // exportar: el manifiesto de una versión
@@ -260,6 +283,7 @@ export async function api(request, env, url, direccion) {
       return json({ nombre, version, ficheros: lista });
     }
     if (esFichero && metodo === "GET") {
+      await descargable(env, nombre);
       const f = await fila(env.DB, "SELECT f.i FROM ficheros f JOIN versiones v ON v.id = f.version WHERE v.id = ? AND v.sitio = ? AND f.i = ? AND f.subido = 1", version, nombre, i);
       const o = f && (await env.WEBS.get(claveDe(version, i)));
       if (!o) throw new Fallo(404, "no_existe");

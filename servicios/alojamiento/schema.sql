@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS sitios (
   publicada INTEGER,                -- se publicó alguna vez: el nombre ya no se libera
   retirada INTEGER,                 -- cuándo se retiró; el porqué, en `decisiones`
   conservar INTEGER,                -- una autoridad manda guardar lo retirado: no se borra al vencer el plazo
+  reserva INTEGER,                  -- hasta cuándo una autoridad prohíbe avisar de la retirada
   creada INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_sitios_instalacion ON sitios (instalacion);
