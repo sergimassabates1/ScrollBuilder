@@ -46,6 +46,7 @@ from typing import Any, TextIO
 
 from bandeja import (
     bloqueo_pc,
+    cola_mcp,
     i18n,
     imaginar,
     pedir_permiso,
@@ -183,6 +184,7 @@ def _herramientas() -> list[dict[str, Any]]:
         HERRAMIENTA_CREAR_PROYECTO,
         HERRAMIENTA_QUITAR_PROYECTO,
         *plataforma_mcp.disponibles(),
+        *cola_mcp.disponibles(),
     ]
     nombres = {h["name"] for h in propias}
     for objeto in _de_extensiones():
@@ -464,6 +466,8 @@ def _llamar(params: Any) -> dict[str, Any]:
         return desde_chat.llamar(params.get("arguments"))
     if nombre == quitar_chat.HERRAMIENTA:
         return quitar_chat.llamar(params.get("arguments"))
+    if nombre == cola_mcp.HERRAMIENTA:
+        return cola_mcp.llamar(params.get("arguments"))
     if nombre in plataforma_mcp.HERRAMIENTAS:
         return plataforma_mcp.llamar(str(nombre), params.get("arguments"))
     if nombre != preguntas.HERRAMIENTA:

@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Cola de publicación (apagada de serie):** la enciendes por proyecto en «Ajustes › Por proyecto». Junta lo que otra conversación ha revisado, lo prueba en tu equipo, aparta lo que falla (te sale en el Feed) y lo sube a `main` sin PR. Linux y WSL.
 - **Lo que tiene parado un proyecto, lo primero.** En el Feed, las preguntas de un proyecto «Parado» salen arriba y lo dicen: «El proyecto espera tu respuesta para seguir».
 - **Al crear un proyecto hablando, sale su tarjeta en vez de un chat vacío:** su logo, su página web, su primer objetivo y «Empezar por aquí», que se pone con él. Si prefieres contarlo tú, escribes como siempre.
 - **El micrófono del móvil ya no tapa respuestas del Feed:** la muesca se hunde en la barra y por encima solo asoma el botón. Los botones de su línea de estado son más grandes.

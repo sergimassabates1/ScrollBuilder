@@ -57,6 +57,7 @@ from bandeja import (
     ci_web,
     circulo,
     codex,
+    cola_web,
     comprobar_web,
     dictado_log,
     directo,
@@ -2449,6 +2450,7 @@ def crear_app(
             cookie_intento=nombre_cookie(cfg, cuentas_web.COOKIE_INTENTO),
         ),
         *actualizaciones_web.rutas(protegido=protegido, leer_json=_json),
+        *cola_web.rutas(nucleo),
         # Lo de cada extensión: sus rutas y sus ficheros (las vistas los cargan de /ext/<nombre>/).
         *_rutas_de_extensiones(registro_, nucleo),
         *(

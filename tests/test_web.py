@@ -241,6 +241,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "ajustes-acceso.js",
         "ajustes-ci.css",
         "ajustes-ci.js",
+        "cola-publicacion.js",
         "ajustes-comprobar.js",
         "anillos.css",
         "anillos.js",
