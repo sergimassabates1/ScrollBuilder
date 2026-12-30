@@ -70,7 +70,7 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   const envio = p.waitForRequest((r) => r.url().endsWith("/api/valoraciones") && r.method() === "POST", { timeout: 20000 }).catch(() => null);
   await aviso.locator(".cj-menu-b").click();
   await aviso.locator('.cj-menu-l button[data-resp="nomeimporta"]').click();
-  res.aparta = await p.locator(".cj-feed-aviso .cj-aviso-t").first().textContent();
+  res.aparta = await p.locator(".cj-undo:visible").first().getAttribute("aria-label");
   await p.screenshot({ path: `${OUT}/feed-apartada.png` });
   const r = await envio;
   if (r) { await r.response(); res.guardado = r.postDataJSON(); }
