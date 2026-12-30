@@ -202,9 +202,9 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.keyboard.press("End");
   await puesto([2, 0, 100]);
   await maxi.focus();
-  await p.keyboard.press("Home"); // el máximo no baja de 1
+  await maxi.press("Home"); // el máximo no baja de 1
   await puesto([1, 0, 100]);
-  await p.keyboard.press("End"); // la línea corta crece al soltar en el final
+  await maxi.press("End"); // la línea corta crece al soltar en el final; la vista puede repintarse y quitar el foco
   await puesto([10, 0, 100]);
   await quieta();
   out.crece = await maxi.getAttribute("aria-valuemax");
