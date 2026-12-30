@@ -54,9 +54,9 @@ const marcoApp = (cuerpo) => `<div class="cab"><i></i>Tienda de ejemplo<span>Pub
 const fila = (k, v) => `<div class="f"><span class="k">${k}</span><span class="v">${v}</span></div>`;
 const app = {
   "app-condiciones": () => marcoApp(`<h1>Antes de publicar en internet</h1><p class="sub">La podrá ver cualquiera que tenga el enlace.</p>
-<div class="caja">${["Respondes tú de lo que publicas.","Podemos retirarla si incumple las condiciones o la denuncian.","Si lleva datos de otras personas, los alojamos por encargo tuyo.","Es una beta: puede cerrar. Guarda tu copia."].map((t)=>`<div class="f"><span class="v">${t}</span></div>`).join("")}</div>
+<div class="caja">${["Respondes tú de lo que publicas.","Podemos retirarla si incumple o la denuncian.","Datos de otros: los alojamos por tu encargo.","Es una beta: guarda tu copia."].map((t)=>`<div class="f"><span class="v">${t}</span></div>`).join("")}</div>
 <div class="dos"><a class="enlace" href="#">Condiciones</a><a class="enlace" href="#">Encargo de datos</a><a class="enlace" href="#">Privacidad</a></div>
-<div class="pie"><label class="acepto"><input type="checkbox">Tengo 18 años o más y acepto las condiciones y el encargo de datos</label><button class="btn pri" disabled>Aceptar y publicar</button><button class="enlace">Ahora no</button></div>`),
+<div class="pie"><label class="acepto"><input type="checkbox">Tengo 18 años o más</label><label class="acepto"><input type="checkbox">Acepto las condiciones y el encargo de datos</label><button class="btn pri" disabled>Aceptar y publicar</button><button class="enlace">Ahora no</button></div>`),
   "app-retirada": () => marcoApp(`<h1><b class="r"></b>Retirada</h1><p class="sub">Nadie puede verla desde el 3 ene.</p>
 <div class="caja">${fila("Motivo","Se hace pasar por otra web o persona")}${fila("Hechos","La página copia la de un banco y pide la clave")}${fila("Base","Condiciones de uso")}${fila("Origen","Una denuncia")}${fila("Alcance","Esta web")}${fila("Referencia",'<span style="font-family:var(--mono)">b7Qm2LxP9aTd</span>')}</div>
 <p class="lim">Se decidió sin medios automáticos. Puedes reclamar hasta el 2 feb escribiendo a denuncias@example.com, o acudir a los tribunales.</p>
@@ -76,7 +76,7 @@ h1 b{width:10px;height:10px;border-radius:50%;background:var(--urgent);flex:none
 .f{display:flex;align-items:center;gap:var(--e2);min-height:44px;padding:var(--e1) var(--e3);border-top:1px solid var(--line)}.f:first-child{border-top:0}
 .f .k{flex:none;width:76px;color:var(--muted);font-size:var(--letra-1)}.f .v{flex:1;min-width:0}
 .pie{margin-top:auto;display:flex;flex-direction:column;gap:var(--e2)}.pie .btn{justify-content:center;min-height:44px;font-size:var(--letra-2);text-decoration:none}
-.acepto{display:flex;gap:var(--e2);align-items:flex-start;min-height:44px}.acepto input{width:20px;height:20px;margin:0;flex:none}
+.acepto{display:flex;gap:var(--e2);align-items:center;min-height:44px}.acepto input{width:20px;height:20px;margin:0;flex:none}
 .dos{display:flex;justify-content:center;gap:var(--e4)}.enlace{min-height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--accent);font-size:var(--letra-2)}
 .lim{margin:0;font-size:var(--letra-1);color:var(--muted)}
 nav{flex:none;height:56px;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);font-size:var(--letra-1);text-align:center;color:var(--muted);align-items:center}

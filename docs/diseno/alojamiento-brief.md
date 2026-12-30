@@ -36,13 +36,14 @@ escribir). Claro y oscuro según el sistema. Sin scripts ni recursos externos: l
 
 ## Las dos pantallas de la app (dentro de «Publicar», tabla de `publicar-brief.md`)
 Solo para el destino «alojamiento de Scroll Builder», **que el motor aún no tiene**. Piezas: las de «Publicar», y una
-casilla de 20 px (la de «Lista con casillas»).
+casillas de 20 px (las de «Lista con casillas»).
 
 - **`app-condiciones`** sale al pulsar «Aprobar y publicar», no antes: la persona ya ha visto qué sale y a dónde (APR-1).
-  La API responde 403 `condiciones` con `version`, los enlaces y `cierre`. Casilla **sin marcar**; el botón, apagado hasta
-  marcarla. Envía `POST /v1/instalacion/aceptacion` `{version, mayor_de_edad: true}` y publica sin más toques. Con 422
-  (cambió la versión): vuelve a pedir `GET /v1/condiciones`, se desmarca y dice «Han cambiado las condiciones». Con
-  `cierre`, una línea: «El servicio cierra el D: guarda tu copia».
+  La API responde 403 `condiciones` con `version`, los enlaces y `cierre`. **Dos casillas sin marcar** (mayor de 18; acepto las condiciones y el encargo),
+  como pide el README del servicio; el botón, apagado hasta marcar las dos. Envía `POST /v1/instalacion/aceptacion` `{version, mayor_de_edad: true}` y publica sin más toques. Con 422
+  (cambió la versión): vuelve a pedir `GET /v1/condiciones`, se desmarcan y dice «Han cambiado las condiciones». 
+- **Cierre:** con `cierre` (en `GET /v1/instalacion` o en las condiciones), la línea «El servicio cierra el D: guarda tu
+  copia» sale en `app-condiciones` **y en todos los estados de «Publicar»** de este destino, también para quien ya aceptó.
 - **`app-retirada`** gana a todos los estados de «Publicar» salvo `sinred`. Pinta `retirada` de `GET /v1/sitios/<nombre>`:
 
 | Fila | Campo | Cómo se dice |
@@ -73,7 +74,7 @@ Segundo acento, sombras, degradados; la lima fuera del logo; decir el motivo de 
 premarcadas; iconos de advertencia grandes; prometer un correo que no se puede enviar.
 
 ## Antes de construir
-El texto de las cuatro líneas y de la casilla de `app-condiciones`, y lo que se enseña de una retirada, los da por buenos
+El texto de las cuatro líneas y de las casillas de `app-condiciones`, y lo que se enseña de una retirada, los da por buenos
 Legal (SB-687 revisa los textos publicados, no estos). Si Legal pide que algo se lea antes de aceptar, va a la vista.
 
 ## Cómo sabremos que funciona
