@@ -101,8 +101,15 @@ def test_proyectos_en_el_ordenador_y_en_el_movil(
     assert res["bloques"] == 8 and res["lado_fuera_del_feed"] == 0
     assert res["tramos"] == [5, 3]
     assert res["avance"] == "60 %"
-    nombres = ["Brand", "Work", "Finance", "Content"] if en else None
-    nombres = nombres or ["Marca", "Trabajo", "Finanzas", "Contenido"]
+    nombres = ["Goals", "Brand", "Content", "Work", "Finance", "Lessons"] if en else None
+    nombres = nombres or [
+        "Objetivos",
+        "Marca",
+        "Contenido",
+        "Trabajo",
+        "Finanzas",
+        "Aprendizajes",
+    ]
     assert [p.rstrip("\u203a") for p in res["puertas"]] == nombres
     assert res["medida"].startswith("3 of 5 steps done" if en else "3 de 5 pasos hechos")
     assert res["te_espera"] == "¿Abro ya las reservas?"

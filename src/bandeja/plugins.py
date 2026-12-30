@@ -2516,6 +2516,13 @@ class Plugins:
             raise ErrorPlugin(404, "no_existe", i18n.t("no hay ningún «{0}»").format(nombre))
         return MEDIOS[ruta.suffix], ruta
 
+    def medios(self, id_: object) -> tuple[str, dict[str, str]]:
+        """El sello de la instalación y sus ficheros (nombre → versión), para que la app los
+        enseñe fuera de la pantalla del plugin."""
+        id_, entrada = self._utilizable(id_)
+        lista = self._medios(self._carpeta_medios(id_, entrada))
+        return sello(entrada), {m["nombre"]: m["version"] for m in lista}
+
     def datos(self, id_: object) -> dict[str, Any]:
         """Lo guardado y lo entregado, para que la terminal lo lea antes de entregar algo más: con
         el plugin cerrado, lo último entregado aún no está en lo guardado."""
