@@ -6,7 +6,8 @@
 (function () {
   const { api, h, avisoBreve } = BandejaExt;
   const dentro = () => !window.SBN || typeof window.SBN.dentro !== "function" || window.SBN.dentro();
-  const S = { crea: false, modo: "encendido", scopes: new Set(), proyectos: [], nodo: null, pide: null, guardando: false, abierto: false, boton: null };
+  const S = { crea: false, modo: "encendido", scopes: new Set(), proyectos: [], nodo: null, pide: null, guardando: false, abierto: false, boton: null, frenos: 0, ultimo: null };
+  const LIMITE_MS = 20000; // sin respuesta no se queda esperando sin decir nada
 
   const MODOS = [
     { id: "encendido", texto: "Encendido", ayuda: "Las tareas listas empiezan solas.", ayudaCrea: "Se crean y empiezan tareas solas." },
@@ -39,11 +40,21 @@
     })());
   }
   async function ponerModo(id) {
-    if (S.guardando || (id === S.modo && id !== "total")) return; // «total» se puede repetir: para lo que se resistió
+    // «total» es el freno: no espera a lo que esté viajando, y se puede repetir para lo que se resistió
+    if (id !== "total" && (S.guardando || id === S.modo)) return;
     if (id === "total" && !window.confirm("¿Apagado total? Se para cualquier tarea automática, esté como esté. Al encender se retoman.")) return;
+    if (id === "total") S.frenos += 1;
+    const frenos = S.frenos;
+    S.ultimo = id;
     S.guardando = true; pintar();
     try {
-      const d = await api("/api/directo/apagado", { metodo: "POST", cuerpo: { modo: id } });
+      const mandar = () => api("/api/directo/apagado", { metodo: "POST", limiteMs: LIMITE_MS, cuerpo: { modo: id } });
+      // Se pulsó el freno mientras esto viajaba y después se pidió otra cosa (la red puede entregarlos al revés): se
+      // vuelve a mandar lo último pedido, haya contestado bien o mal.
+      const pisado = () => S.frenos !== frenos && S.ultimo !== id;
+      let d;
+      try { d = await mandar(); } catch (e) { if (!pisado()) throw e; }
+      while (pisado()) { id = S.ultimo; d = await mandar(); }
       aplicar(d);
       const hecho = (d && d.hecho) || {};
       if (hecho.fallidas && hecho.fallidas.length) avisoBreve(`No se pudo reanudar: ${hecho.fallidas.join(", ")}. Sigue apagado; vuelve a probar`);
@@ -81,7 +92,7 @@
     const seg = h("div", { class: `dx-ap-seg m-${S.modo}`, role: "radiogroup", "aria-label": "Automode" },
       ...MODOS.map((m) => {
         const b = h("button", { class: `dx-ap-b${m.id === S.modo ? " on" : ""}`, type: "button", role: "radio", "aria-checked": String(m.id === S.modo),
-          "data-modo": m.id, title: (S.crea && m.ayudaCrea) || m.ayuda, disabled: S.guardando || null }, h("i", { "aria-hidden": "true" }), m.texto);
+          "data-modo": m.id, title: (S.crea && m.ayudaCrea) || m.ayuda, disabled: (S.guardando && m.id !== "total") || null }, h("i", { "aria-hidden": "true" }), m.texto);
         b.addEventListener("click", () => ponerModo(m.id));
         return b;
       }));

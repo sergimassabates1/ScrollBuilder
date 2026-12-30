@@ -130,9 +130,7 @@
     const montar = SBAJ.montar;
     SBAJ.montar = (donde) => {
       montar.call(SBAJ, donde);
-      // Detrás de «Tareas automáticas», que es de lo que habla
-      const au = SBAJ.nodo.querySelector(".au");
-      if (!nodo.isConnected) { if (au) au.after(nodo); else SBAJ.nodo.append(nodo); }
+      if (!nodo.isConnected) SBAJ.nodo.append(nodo);
       cargar();
     };
   }
