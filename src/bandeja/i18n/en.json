@@ -5697,6 +5697,7 @@
  "alias de prefijo no vale: {0} -> {1}": "prefix alias is not valid: {0} -> {1}",
  "apagado": "off",
  "apagado total": "full off",
+ "apagados: lo asignado no se entiende; no se apaga ningún proyecto": null,
  "aparcada": "parked",
  "aparcadas": "parked",
  "aplicando un método": "applying a method",

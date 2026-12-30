@@ -7,6 +7,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 - **Webs privadas en «Publicar».** Tu web puede quedarse en tu equipo y abrirse en tu Scroll Builder, en `/w/<proyecto>/`, solo con tu sesión; con el ordenador apagado no se abre. La web corre aislada: no puede leer tu sesión ni tus proyectos (un código suyo sí podría mandar fuera lo que la propia web lleva). Cada página viaja entera, así que no carga nada de fuera (letras o librerías de internet) ni funcionan los formularios.
 - **Con la cola de publicación encendida, las tareas que hace una persona del equipo (CTO, CPO…) ya pueden publicar y revisar.** Antes no les llegaba la herramienta.
+- **Un proyecto sin tokens asignados ya no pone nada en tu Feed.** Si le pusiste límite 0, o elegiste un reparto y le dejaste a 0 % o fuera de él, sus preguntas y avisos se guardan y vuelven al darle tokens: enciéndelo en el reparto o ponle un límite. Sin reparto elegido no cambia nada.
 - **Lo que pides en el chat de un proyecto sale con el nombre de ese proyecto.** Si Claude no lo apuntaba al crear la tarea, el «Resultado» salía como «Para todos» y la tarea no estaba en la lista del proyecto.
 - **El botón principal se sigue leyendo con el puntero encima.** En tema claro se aclaraba y el texto blanco quedaba flojo; ahora se oscurece.
 - **Si sigues `main`, un cambio sin probar encima ya no frena la actualización:** se instala el último que sí pasó las pruebas.

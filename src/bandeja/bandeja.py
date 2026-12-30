@@ -1321,10 +1321,14 @@ def items(
     # Sin las que ya salen en una pregunta (también de otra conversación), y el tope al final: lo
     # apartado no quita sitio
     fuera = proyectos.quitados_del_tablero(store)
+    from bandeja import orden_proyectos  # aquí: importa este módulo
+
+    apagado = orden_proyectos.sin_tokens(store)
     en_chat = {
         o["id"]
         for p in chat
-        if p["scope"] not in fuera  # su pregunta no se ve: no tapa la imagen de otro proyecto
+        # Su pregunta no se ve: no tapa la imagen de otro proyecto
+        if p["scope"] not in fuera and not apagado(p["scope"])
         for o in _imagenes_de_preguntas(p["questions"])
     }
     from bandeja import resultados  # aquí: importa medio núcleo
@@ -1358,8 +1362,27 @@ def items(
     # Lo de un proyecto quitado espera con él: no se puede contestar hasta que se recupera.
     if registro and propios:
         out = {**out, **registro.items_bandeja(store, scope, ahora)}
-    out = sin_lo_de(out, fuera)  # antes de editar: el editor no redacta lo que no se va a ver
-    return sin_lo_de(registro.editar_bandeja(store, out, ahora), fuera) if registro else out
+    # Antes de editar: el editor no redacta lo que no se va a ver
+    out = sin_apagados(store, sin_lo_de(out, fuera))
+    if not registro:
+        return out
+    return sin_apagados(store, sin_lo_de(registro.editar_bandeja(store, out, ahora), fuera))
+
+
+def sin_apagados(store: Store, items: dict[str, Any]) -> dict[str, Any]:
+    """Las cartas del Feed sin las de los proyectos sin tokens (`orden_proyectos.sin_tokens`). Solo
+    dejan de verse: nada se borra ni se contesta, y vuelven al darles tokens. Las demás listas
+    (lo que está en marcha, lo pospuesto) no son el Feed y no cambian."""
+    from bandeja import avisos_feed, orden_proyectos  # aquí: los dos importan este módulo
+
+    apagado = orden_proyectos.sin_tokens(store)
+    return items | {
+        clave: [
+            i for i in valor if not (isinstance(i, dict) and apagado(str(i.get("scope") or "")))
+        ]
+        for clave, valor in items.items()
+        if clave in avisos_feed.CLAVES and isinstance(valor, list)
+    }
 
 
 def sin_lo_de(items: dict[str, Any], fuera: set[str]) -> dict[str, Any]:
