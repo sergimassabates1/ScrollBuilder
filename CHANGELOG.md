@@ -6,6 +6,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **El Feed cuenta las imágenes por juzgar** en «N decisiones». Y pasar de «Modelos» a «Permisos» desde «Más» ya no deja un «atrás» que no hace nada.
+- **Un chat cortado se sigue reanudando solo con el equipo muy cargado.** Si el turno tardaba en cerrarse más que la espera, el reintento se perdía y quedaba solo el botón.
+- **La cola de publicación instala y comprueba Scroll Builder antes de guardar en `main`**: no lo hacía si la dirección del repositorio estaba escrita con otras mayúsculas. Si hay algo abierto que un reinicio cortaría, no se queda parada: el cambio sale como «en main, sin instalar» hasta que la app instalada lo lleve.
 - **Lo que pides en el chat y no se acaba allí, queda apuntado.** Si algo sigue en marcha, es para después, se queda a medias o espera algo tuyo, Claude lo convierte en tarea y vuelve a tu Feed.
 - **Webs privadas en «Publicar».** Tu web puede quedarse en tu equipo y abrirse en tu Scroll Builder, en `/w/<proyecto>/`, solo con tu sesión; con el ordenador apagado no se abre. La web corre aislada: no puede leer tu sesión ni tus proyectos (un código suyo sí podría mandar fuera lo que la propia web lleva). Cada página viaja entera, así que no carga nada de fuera (letras o librerías de internet) ni funcionan los formularios.
 - **Con la cola de publicación encendida, las tareas que hace una persona del equipo de Claude ya pueden publicar y revisar.** Antes no les llegaba la herramienta.

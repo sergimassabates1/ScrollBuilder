@@ -521,20 +521,32 @@ def pasada(
         return que
 
 
+def _repo_normal(url: str) -> str:
+    """La misma dirección escrita de una sola forma. GitHub no distingue mayúsculas."""
+    github = r"^(git@github\.com:|ssh://git@github\.com/|https?://([^/@]+@)?github\.com/)"
+    url = re.sub(github, "https://github.com/", url.strip(), flags=re.I).removesuffix("/")
+    if url.startswith("https://github.com/"):
+        url = url.lower()
+    return url.removesuffix(".git")
+
+
+def es_la_app(origen: str) -> bool:
+    """Ese repositorio es del que salen las versiones de esta copia."""
+    return bool(origen) and _repo_normal(origen) == _repo_normal(act.repositorio())
+
+
 def instalar_probada(
     fuente: Path, commit: str, cfg: Config, *, ruta: Callable[[], Path | None] | None = None
 ) -> tuple[str, str]:
     """La entrada de la cola de publicación (`bandeja.cola`): instala y comprueba un commit ya
     probado **antes** de que llegue a `main`. `fuente` es su copia del repositorio en ese commit.
-    Devuelve `(instalada | sin_instalar | fallo, motivo)`; `Aplazada` de la cola si ahora no."""
+    Devuelve `(instalada | sin_instalar | fallo, motivo)`; `Aplazada` de la cola si ahora no.
+
+    Con algo abierto no se reinicia, pero tampoco se frena la cola: ya probado el arranque contra
+    una copia, es `sin_instalar` y la pone `pasada` cuando haya hueco."""
     from bandeja.cola import Aplazada as DeLaCola
 
-    def repo(url: str) -> str:
-        url = re.sub(r"^(git@github\.com:|ssh://git@github\.com/)", "https://github.com/", url)
-        return url.removesuffix("/").removesuffix(".git")
-
-    origen = _git("remote", "get-url", "origin", cwd=fuente).strip()
-    if repo(origen) != repo(act.repositorio()):
+    if not es_la_app(_git("remote", "get-url", "origin", cwd=fuente).strip()):
         return "sin_instalar", ""  # otro proyecto: no es la app
     estado = act.leer_estado()
     actual = act.dir_versiones() / "actual"
@@ -555,18 +567,18 @@ def instalar_probada(
             )  # una pasada cortada ya la puso: ni reinicio ni perder la anterior
         try:
             nueva = construir(fuente, commit, list(estado.get("extras", [])))
-            if (salud(puerto) or {}).get("ocupada"):
-                motivo = _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
-                raise DeLaCola(motivo)
-            probar(nueva, actual.resolve(), cfg, config, commit)
+            ahora = actual.resolve()
+            if estado.get("probada") != [commit, str(ahora)]:
+                probar(nueva, ahora, cfg, config, commit)
+                act.guardar_estado(probada=[commit, str(ahora)])
         except Aplazada as e:
             raise DeLaCola(str(e)) from None
         except Fallo as e:
             return "fallo", str(e)
         # La prueba tarda minutos: algo abierto o un «No» dado entretanto mandan.
         if (salud(puerto) or {}).get("ocupada"):
-            motivo = _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
-            raise DeLaCola(motivo)
+            log.info(_t("hay algo abierto que un reinicio cortaría: en la próxima pasada"))
+            return "sin_instalar", ""
         if act.leer_estado().get("consentimiento") != "si":
             return "sin_instalar", _t("guardado sin instalar: la actualización sola está apagada")
         # Hasta que `main` lo tenga, la pasada del actualizador no vuelve a la versión anterior.

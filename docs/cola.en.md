@@ -14,7 +14,10 @@ to `main`, without pull requests. **Off by default**; you turn it on per project
 - **On a red run** it repeats only the failed pytest tests to find the culprit, sets it aside with its reason
   (it shows in your Feed) and runs the whole suite once at the end. If `main` already fails, it stops and says so.
 - **Scroll Builder is installed before saving to `main`** if automatic updates are on; if it does not start,
-  `main` does not change. Without them it saves to `main` and says so.
+  `main` does not change. Without them it saves to `main` and says so. With a call, a dictation or a terminal
+  open it neither restarts nor waits: it checks that the new version starts against a copy of your data, saves
+  to `main`, and automatic updates install it later. Until then the change shows as «en main, sin instalar»,
+  not as «en producción».
 - **After pushing** it runs `./tras-publicar.sh` if the published commit has it (projects with a remote). If it
   fails, what was published stays and it shows in your Feed. Scroll Builder uses it to tag a new version.
 - One timer per project (`scrollbuilder-cola@<id>`); no conversation needs to be open.

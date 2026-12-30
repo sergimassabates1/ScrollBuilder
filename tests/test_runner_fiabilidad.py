@@ -541,6 +541,22 @@ def test_un_corte_de_red_se_sigue_reintentando(
     assert mod.fallo_de_instalacion(runs[-1]) is None
 
 
+def test_un_turno_que_tarda_en_cerrarse_no_pierde_la_reanudacion(
+    cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Con el equipo cargado, la espera vence con el turno anterior aún cerrándose."""
+    monkeypatch.setenv("FAKE_CLAUDE_API_ERROR", "API Error: Connection error (ECONNRESET)")
+    _auto(cfg)
+    runner, sid = _runner(cfg, store, tmp_path)
+
+    async def foto_lenta(session_id: str, tipo: str) -> None:
+        if tipo == "turno":
+            await asyncio.sleep(0.5)
+
+    monkeypatch.setattr(runner, "_foto", foto_lenta)
+    assert len(asyncio.run(_con_auto(runner, sid, 15))) == 3
+
+
 def test_auto_reanudar_max_cero_la_apaga(
     cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

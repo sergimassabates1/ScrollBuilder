@@ -14,7 +14,10 @@ Necesita Linux o WSL con systemd de usuario.
 - **Con un rojo** repite solo las pruebas de pytest que fallaron para hallar al culpable, lo aparta con su
   motivo (sale en tu Feed) y pasa la batería entera una vez al final. Si `main` ya falla, para y lo dice.
 - **Scroll Builder se instala antes de guardar en `main`** si tiene encendida la actualización sola; si no
-  arranca, `main` no cambia. Sin ella, guarda en `main` y lo dice.
+  arranca, `main` no cambia. Sin ella, guarda en `main` y lo dice. Con una llamada, un dictado o una
+  terminal abiertos no reinicia ni se queda esperando: comprueba que arranca contra una copia de tus datos,
+  guarda en `main` y la actualización sola la pone después. Hasta entonces el cambio sale como
+  «en main, sin instalar», no como «en producción».
 - **Después de subir** corre `./tras-publicar.sh` si el commit publicado lo trae (con un origen remoto). Si
   falla, lo publicado se queda y sale en tu Feed. Scroll Builder lo usa para etiquetar la versión nueva.
 - Un temporizador por proyecto (`scrollbuilder-cola@<id>`); no hace falta ninguna conversación abierta.

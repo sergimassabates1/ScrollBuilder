@@ -484,7 +484,7 @@ def test_la_app_se_instala_con_el_actualizador_antes_de_main(
     m = Mundo(tmp_path, origen=True)
     clon, cfg = tmp_path / "clon", config(tmp_path, "demo")
     subprocess.run(["git", "clone", "-q", str(m.origen), str(clon)], check=True)
-    monkeypatch.setenv("BANDEJA_DATA_DIR", str(tmp_path / "datos"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
     def pedir() -> tuple[str, str]:
         return actualizador.instalar_probada(clon, "c" * 40, cfg, ruta=lambda: None)
@@ -499,9 +499,13 @@ def test_la_app_se_instala_con_el_actualizador_antes_de_main(
     monkeypatch.setattr(actualizador, "construir", lambda *a: tmp_path / "nueva")
     monkeypatch.setattr(actualizador, "salud", lambda puerto: ocupada)
     monkeypatch.setattr(actualizador, "podar", lambda: None)
-    with pytest.raises(cola.Aplazada, match="reinicio"):
-        pedir()
+    probadas: list[str] = []
+    monkeypatch.setattr(actualizador, "probar", lambda *a: probadas.append(a[-1]))
+    # Ocupada: probado el arranque, no frena ni reinicia; la pone después el actualizador.
+    assert pedir() == ("sin_instalar", "") and pedir() == ("sin_instalar", "")
+    assert probadas == ["c" * 40] and "de_la_cola" not in act.leer_estado()
     ocupada.clear()
+    act.guardar_estado(probada=None)
 
     def mala(*a: Any) -> None:
         raise actualizador.Fallo("no arranca")
@@ -693,6 +697,69 @@ def test_volver_a_probar_no_cuela_lo_apartado_que_lleva_debajo_un_no(tmp_path: P
     m.cola.reintentar("demo")
     m.cola.pasada("demo")
     assert m.main() == ["base"]
+
+
+@pytest.mark.parametrize(
+    "clonado",
+    [
+        "https://github.com/Ana/Demo-App.git",
+        "git@GitHub.com:ana/DEMO-APP",
+        "ssh://git@github.com/Ana/demo-app.git/",
+    ],
+)
+def test_la_app_se_reconoce_con_otras_mayusculas(
+    clonado: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bandeja import actualizacion as act
+    from bandeja import actualizador
+
+    monkeypatch.setattr(act, "repositorio", lambda: "https://github.com/ana/demo-app")
+    assert actualizador.es_la_app(clonado)
+    assert not actualizador.es_la_app("https://github.com/ana/otra")
+    assert not actualizador.es_la_app("")
+    monkeypatch.setattr(act, "repositorio", lambda: "/srv/Repo")
+    assert not actualizador.es_la_app("/srv/repo")  # una carpeta sí las distingue
+
+
+def test_con_la_app_ocupada_entra_en_main_y_no_dice_en_produccion_hasta_instalarla(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bandeja import actualizacion as act
+    from bandeja import actualizador
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    m = Mundo(tmp_path, origen=True)
+    monkeypatch.setattr(act, "repositorio", lambda: str(m.origen))
+    puesta = act.dir_versiones() / "actual"
+    puesta.mkdir(parents=True)
+    vieja = git(m.repo, "rev-parse", "HEAD")
+    (puesta / act.MARCA_COMMIT).write_text(vieja)
+    act.guardar_estado(consentimiento="si")
+    monkeypatch.setattr(actualizador, "construir", lambda *a: tmp_path / "nueva")
+    monkeypatch.setattr(actualizador, "probar", lambda *a: None)
+    monkeypatch.setattr(actualizador, "salud", lambda puerto: {"ocupada": True})
+
+    def instalar(clon: Path, sha: str, c: Config) -> tuple[str, str]:
+        return actualizador.instalar_probada(clon, sha, c, ruta=lambda: None)
+
+    m.montar(config(tmp_path, "demo"), instalar=instalar)
+    m.entra("a", {"a.txt": "a"})
+    assert m.cola.pasada("demo") == "hecho"
+    assert m.main() == ["cambio a", "base"] and m.cola.estado("demo")["aviso"] == ""
+    [c] = m.cola.estado("demo")["cambios"]
+    assert c["estado"] == cola.SIN_INSTALAR and "nada abierto" in c["motivo"]
+    act.guardar_estado(consentimiento="no")
+    assert "apagada" in m.cola.estado("demo")["cambios"][0]["motivo"]
+
+    # El actualizador pone una versión posterior que lo contiene.
+    otra = tmp_path / "otra"
+    subprocess.run(["git", "clone", "-q", str(m.origen), str(otra)], check=True)
+    nueva = commit(otra, {"mas.txt": "x"}, "posterior")
+    git(otra, "push", "-q", "origin", "main")
+    (puesta / act.MARCA_COMMIT).write_text(nueva)
+    assert m.estados() == {"cambio a": cola.DENTRO}
+    (puesta / act.MARCA_COMMIT).write_text(vieja)  # vuelta atrás
+    assert m.estados() == {"cambio a": cola.SIN_INSTALAR}
 
 
 @pytest.mark.parametrize("sale", [0, 1])
