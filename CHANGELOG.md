@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Las tareas automáticas tienen menos opciones.** Desaparecen «Repartir el límite en la semana» (y por horas), «Parar lo que está en marcha al llegar al límite», «Tope por tarea», «Si una tarea falla, reintentar con Opus» y la memoria de GPU máxima. Ahora siempre es así: no se arranca nada al llegar a tu límite semanal, lo que ya está en marcha termina, no hay tope de gasto ni de GPU por tarea y cada tarea va con su modelo de Ajustes (o el que fijes en su ficha). **Al actualizar:** si tenías alguna encendida, deja de aplicarse, y lo que esos frenos dejaron en pausa sigue solo.
+- **En el móvil, la pantalla de elegir carpeta ya no se corta al escribir solo un nombre:** el título, las carpetas y «Crear la carpeta» se ven enteros.
 - **Deshacer, solo con el ↶ de arriba.** Ya no sale abajo la barra con «Deshacer» que tapaba la pantalla.
 - **El dictado vuelve a funcionar en instalaciones nuevas.** El modelo de voz se volvió a publicar el 25-12 con otros ficheros y la descarga fallaba. Si ya lo tenías, no se baja nada. Además, los números dictados ya no salen pegados a la palabra de antes («vender20»), y al dictar un proyecto nuevo en el móvil se lee lo dicho a todo el ancho.
 - Una tarea cuyo cambio ya está fusionado e instalado se entrega sola y pasa a revisión, sin esperar a que la conversación lo apunte.
