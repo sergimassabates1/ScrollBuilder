@@ -110,6 +110,7 @@ MODULOS = (
     "entrada_viva",
     "equipo",
     "errores",
+    "esperan",
     "esperas",
     "estrellas",
     "extensiones",

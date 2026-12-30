@@ -81,6 +81,9 @@
   // --- DOM ---------------------------------------------------------------------------------------
   const { api, h } = root.BandejaExt;
   const REFRESCO_MS = 30000;
+  // Una petición que se queda colgada (móvil dormido, cambio de red) no puede dejar las cifras congeladas: sin tope,
+  // `S.pide` no se soltaba nunca y no se volvía a pedir hasta recargar.
+  const LIMITE_MS = 20000;
   const ESPERA_MAX_MS = 5000; // sin respuesta pasado esto, la vista se pinta igual (sin saber quién corre)
   const movil = () => typeof root.matchMedia === "function" && root.matchMedia("(max-width:700px)").matches;
   const S = { subs: new Set(), vistos: new Set(), nuevas: 0, nodo: null, ctx: null, datos: null, error: "", ultimo: 0, pide: null, todas: false, timer: null, firma: "", listo: false, inicio: 0, avisa: null };
@@ -90,7 +93,7 @@
 
   async function cargar() {
     try {
-      const r = await api("/api/directo/runs");
+      const r = await api("/api/directo/runs", { limiteMs: LIMITE_MS });
       S.datos = r && typeof r === "object" ? r : null; S.error = ""; S.ultimo = Date.now();
     } catch (e) { S.error = "No llega lo que está en marcha."; }
   }
