@@ -51,7 +51,10 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await dormir(400);
     await p.click(".bb-mic");
     await grabando(p);
-    await dormir(2600);
+    // El micro de pruebas pita a ratos: se apunta lo que marca la onda entre pitidos y en ellos.
+    const oido = [];
+    for (let i = 0; i < 52; i++) { await dormir(50); oido.push(Number(await nivel(p))); }
+    m.rango = [Math.min(...oido), Math.max(...oido)];
     await foto("3-grabando");
     Object.assign(m, await p.evaluate(() => {
       const caja = (s) => document.querySelector(s).getBoundingClientRect();
