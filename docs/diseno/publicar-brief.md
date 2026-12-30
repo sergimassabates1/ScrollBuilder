@@ -95,6 +95,14 @@ El 409 de un `POST` se resuelve pidiendo `GET` y aplicando la tabla.
   con su valor de `GET /api/cola/{id}`; si da 404, la fila no sale. El bloque de la cola se titula hoy «Publicar lo
   aprobado» y se confunde con esta pantalla: renombrarlo a «Subir cambios solo».
 
+## Web privada (SB-870)
+Destino `privada`: no sale del equipo; se abre en `/w/<proyecto>/` de su Scroll Builder, solo con su sesión. No pide el sí
+previo (solo la ve ella): los estados son `sin`, `listo`, `publicando`, `publicado`, `vuelta`, `fallo` y `bloqueo`.
+- «A dónde» pasa a ser «Enlace»: la dirección desde la que se está mirando + `/w/<proyecto>/`, y «Solo se abre con tu sesión».
+- En lugar de `limite`: «Con tu ordenador apagado no se abre.»
+- `publicado`: subtítulo «… · solo para ti», «Abrir mi web», «Copiar enlace», «Publicar los cambios». Sin «Retirar la aprobación».
+- «Hacer pública» no se enseña: aún no hay dónde.
+
 ## Piezas del DESIGN.md
 `.btn.pri` (uno por estado) y `.btn`, de 44 px de alto; caja de 1 px y radio 16 con filas de 44 px; título `--letra-5`;
 punto de estado `--ok`, `--s-prog` o `--urgent`, siempre con su palabra; `.loading.local` si la carga se nota; la hoja

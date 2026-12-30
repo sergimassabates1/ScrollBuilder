@@ -14,11 +14,15 @@ ACCIONES = ("estado", "preparar")
 DESCRIPCION = (
     "La publicación de la web de un proyecto. `accion`: `estado` o `preparar`, que guarda la "
     "receta: "
-    "`destino` ({tipo: carpeta, ruta, url} | {tipo: servidor, servidor, ruta, url} | {tipo: "
-    "cloudflare, proyecto, cuenta, url}), `carpeta` (la que sale, dentro del proyecto y ya "
-    "lista: la app no construye nada; si la web se construye, hazlo tú antes, cada vez que "
-    "cambie). Solo webs estáticas que ya tengan dónde estar. No publica: la persona lo aprueba una "
-    "vez y pulsa en la app. No publiques por otra vía ni le pidas la clave: la pega ella en la app."
+    "`destino` ({tipo: privada} | {tipo: carpeta, ruta, url} | {tipo: servidor, servidor, ruta, "
+    "url} | {tipo: cloudflare, proyecto, cuenta, url}), `carpeta` (la que sale, dentro del "
+    "proyecto y ya lista: la app no construye nada; si la web se construye, hazlo tú antes, cada "
+    "vez que cambie). `privada` es lo normal si la web no tiene ya dónde estar: queda en "
+    "`/w/<proyecto>/` de su Scroll Builder, solo la ve ella y con el ordenador apagado no se abre; "
+    "los demás destinos son webs estáticas que ya tienen dónde estar. En una privada cada página "
+    "va entera (no funcionan `fetch` a ficheros suyos, `import` entre módulos ni formularios). No "
+    "publica: la persona pulsa en la app. No publiques por otra vía ni le pidas la clave: la pega "
+    "ella en la app."
 )
 
 ESQUEMA: dict[str, Any] = {
@@ -40,8 +44,11 @@ def _resumen(f: dict[str, Any]) -> str:
     if not f["receta"]:
         return i18n.t("{0}: sin preparar.").format(f["nombre"])
     lineas = [i18n.t("{0}: receta {1}").format(f["nombre"], f["receta"])]
+    privada = publicar.es_privada(f["receta"]["destino"])
     lineas.append(
-        i18n.t("Aprobada: la persona puede publicar en la app.")
+        i18n.t("Privada: la persona la publica en la app y se abre en /w/{0}/.").format(f["id"])
+        if privada
+        else i18n.t("Aprobada: la persona puede publicar en la app.")
         if f["aprobada"]
         else i18n.t("Falta que la persona la apruebe en la app (solo la primera vez).")
     )

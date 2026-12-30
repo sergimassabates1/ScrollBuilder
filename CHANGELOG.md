@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Webs privadas en «Publicar».** Tu web puede quedarse en tu equipo y abrirse en tu Scroll Builder, en `/w/<proyecto>/`, solo con tu sesión; con el ordenador apagado no se abre. La web corre aislada: no puede leer tu sesión ni tus proyectos. Cada página viaja entera, así que no funcionan los formularios ni lo que la web pida mientras está abierta.
 - **Cuando la cola de publicación aparta un cambio, dice qué prueba falla** también en proyectos con varios paquetes; antes podía poner solo «falla la comprobación». Y el aviso «main ya falla» se quita en cuanto vuelve a pasar.
 - **El micrófono no cambia nada sin decirlo.** Con una llamada en marcha, «Enviar» ya no queda tapado; si quitas el proyecto de un borrador, te pide elegir otro; descartar un texto se puede deshacer; y lo que tecleas mientras un dictado espera no se pierde al recargar.
 - **Claude aplica más método en cada área.** En Producto, cuánto prueba cada cosa que has visto y qué preguntas de entrevista sirven; antes de algo caro, ataca la propuesta; en derecho español, lee el BOE vigente; en código, comprueba que los tests fallan cuando deben. Y si le dices qué va primero, lo apunta en tus objetivos.
