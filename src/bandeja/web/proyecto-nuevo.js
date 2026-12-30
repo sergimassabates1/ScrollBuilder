@@ -761,7 +761,7 @@
   // `para`: «carpeta» (la del proyecto ya empezado) o «madre» (dónde se crea uno de cero).
   function abrirHoja(para) {
     const panel = h("div", { class: "pn-hoja" });
-    V.hoja = { para, panel, lista: null, error: "", ruta: "" };
+    V.hoja = { para, panel, lista: null, error: "", ruta: "", escribir: false };
     V.centro.hidden = true;
     V.nodo.append(panel);
     mirar(para === /*id*/"madre" ? V.b.madre : null);
@@ -782,12 +782,20 @@
     try {
       const r = await api("/api/bienvenida/carpetas", { metodo: "POST", cuerpo: ruta ? { ruta } : {}, limiteMs: ESPERA_MS });
       if (!V || V.hoja !== mia) return;
-      Object.assign(mia, { lista: r, error: "", ruta: "" });
+      Object.assign(mia, { lista: r, error: "", ruta: "", escribir: false });
     } catch (e) {
       if (!V || V.hoja !== mia) return;
       mia.error = motivoDe(e);
     }
     pintarHoja(true);
+  }
+
+  // Escribir la ruta, plegado como en la bienvenida.
+  function escribirRuta(s, escrita) {
+    const d = h("details", { class: "bv-otra", open: s.escribir }, h("summary", { "data-f": /*id*/"escribir" }, "Escribir dónde está"),
+      h("form", { class: "pn-escrita", onsubmit: (ev) => { ev.preventDefault(); if (s.ruta.trim()) usar(s.ruta.trim()); } }, escrita, h("button", { class: "btn", type: "submit" }, "Usar esta carpeta")));
+    d.addEventListener("toggle", () => { s.escribir = d.open; });
+    return d;
   }
 
   async function usar(ruta) {
@@ -810,7 +818,7 @@
           h("span", { class: "bv-p-nombre" }, h("b", {}, x.nombre), x.scope ? h("small", {}, "Ya es un proyecto") : null)),
         x.dentro && sirve ? h("button", { class: "pn-enlace", type: "button", "aria-label": /*tr*/`Ver dentro de ${x.nombre}`, onclick: () => mirar(x.ruta) }, "Ver dentro ›") : null);
     };
-    const escrita = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+    const escrita = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Dónde está la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
     escrita.value = s.ruta;
     escrita.addEventListener("input", () => { s.ruta = escrita.value; });
     poner(s.panel,
@@ -823,7 +831,7 @@
       s.error ? h("p", { class: "pn-error", role: "alert" }, s.error) : null,
       !c ? (s.error ? h("button", { class: "btn", type: "button", onclick: () => mirar(null) }, "Reintentar") : giro("Mirando tus carpetas…"))
         : c.carpetas.length ? h("ul", { class: "bv-filas pn-carpetas" }, ...c.carpetas.map(fila)) : h("p", { class: "pn-nota" }, "Aquí no hay más carpetas."),
-      h("form", { class: "pn-escrita", onsubmit: (ev) => { ev.preventDefault(); if (s.ruta.trim()) usar(s.ruta.trim()); } }, escrita, h("button", { class: "btn", type: "submit" }, "Usar esta ruta")),
+      escribirRuta(s, escrita),
       c && (madre || (c.arriba !== null && c.elegible && !c.scope))
         ? h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"usar-esta", onclick: () => usar(c.ruta) }, /*tr*/`Usar ${c.corta}`) : null);
     if (nuevo) { const v = s.panel.querySelector('[data-f="volver"]'); if (v) v.focus(); }

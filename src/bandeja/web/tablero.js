@@ -1068,7 +1068,7 @@ const NOMBRE_MODELO={haiku:"Haiku",sonnet:"Sonnet",opus:"Opus",fable:"Fable"};
 function modeloProp(t){
   const m=salidaDe(t).modelo; if(!m) return "";
   const de=k=>`<button type="button" class="${(m.elegido||"")===k?"on":""}" data-act="tmodelo" data-v="${k}" aria-pressed="${(m.elegido||"")===k}">${k?NOMBRE_MODELO[k]:"Automático"}</button>`;
-  const nota=m.elegido==="opus"||m.elegido==="fable"?"Siempre este para esta tarea. Gasta bastante más de tu suscripción.":m.elegido?"Siempre este para esta tarea.":m.sube?"La próxima vez usa Opus: no quedó cerrada.":"Según Ajustes: "+NOMBRE_MODELO[m.serie]+"."+(m.serie==="opus"||m.serie==="fable"?" Gasta bastante más de tu suscripción.":"");
+  const nota=m.elegido==="opus"||m.elegido==="fable"?"Siempre este para esta tarea. Gasta bastante más de tu suscripción.":m.elegido?"Siempre este para esta tarea.":"Según Ajustes: "+NOMBRE_MODELO[m.serie]+"."+(m.serie==="opus"||m.serie==="fable"?" Gasta bastante más de tu suscripción.":"");
   return prop("Modelo",`<div class="seg" role="group" aria-label="Modelo">${["","haiku","sonnet","opus","fable"].map(de).join("")}</div><div class="kdesc">${esc(nota)}</div>`);
 }
 async function fijarModelo(id,modelo){
