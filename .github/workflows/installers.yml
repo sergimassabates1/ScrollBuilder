@@ -84,13 +84,13 @@ jobs:
           name: proof-windows
           path: proof
 
+  # Intel decides whether the installers are published. GitHub is often short of Apple chip Macs (the
+  # job is cancelled without running), so that try reports but holds nothing back.
   try-mac:
     needs: build-mac
-    # Apple chip and Intel: GitHub is sometimes short of one of the two.
     strategy:
-      fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-latest]
+        os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -109,6 +109,26 @@ jobs:
           name: proof-mac-${{ matrix.os }}
           path: proof
 
+  try-mac-arm:
+    needs: build-mac
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac
+          path: dist
+      - name: open the .dmg, install and use it
+        run: bash .github/installers/mac.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof-mac-macos-latest
+          path: proof
+
   # Attaches the installers to the tag's release. Off until someone has tried them on a real Windows
   # and a real Mac and sets the repository variable PUBLISH_INSTALLERS to `true`.
   publish:
@@ -118,6 +138,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
@@ -127,6 +151,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: |
-          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
-          gh release upload "$TAG" dist/* --clobber
+        run: sh installers/release.sh --from dist "$TAG"
