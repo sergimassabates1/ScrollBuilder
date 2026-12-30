@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Cuando se acaba tu uso de Claude, ya no ves un error.** El chat dice cuándo se renueva y un botón, «Enviar cuando se renueve», manda tu mensaje solo a esa hora (también si reinicias). Mientras espera sale en el Feed sin sumar en el número, y al terminar te avisa. Sin tocar el botón no se envía nada; en un límite de gasto solo lo explica.
 - **Al Feed ya no te llegan tareas que puede hacer Claude.** Lo que descubre mientras trabaja solo (código, diseño, revisiones) lo hace él, dentro de tu límite semanal; antes te salía con «Que lo haga Claude» y se quedaba parado hasta que lo pulsaras. A ti te llega lo que necesita tus manos o tu decisión. Las que se están preparando esperan su turno en vez de salir a medias.
 - **Si sigues `main`, lo fusionado con las pruebas del equipo también llega:** la actualización sola acepta la nota de fusión del dueño del repositorio cuando lo probado es exactamente lo que entró.
 - **Los textos de varias líneas para copiar ya no se montan unos sobre otros.** En las tareas que te esperan, un encargo largo se lee dentro de su recuadro, que crece hasta seis líneas y se desliza.
