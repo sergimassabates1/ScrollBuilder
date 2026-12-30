@@ -46,6 +46,7 @@ SOLOS = re.compile(
 )
 _SHA = re.compile(r"[0-9a-f]{40}")
 _FALLIDA = re.compile(r"^FAILED ([\w./-]+(?:::[\w./\[\]-]+)*)", re.M)
+POR_PR = "APROBADO"  # quién revisa lo que entra por un PR
 ESPERANDO, PUBLICANDO, DENTRO, PARADO = "esperando", "publicando", "en producción", "parado"
 DEVUELTO = "devuelto"
 # El veredicto de una revisión en un PR, con la misma forma que acepta `revision.yml`.
@@ -446,7 +447,7 @@ class Cola:
                     "pr",
                     titulo,
                     pr=int(pr["number"]),
-                    revisor="APROBADO",
+                    revisor=POR_PR,
                 )
             except ErrorCola as e:
                 log.warning("%s #%s: %s", pid, pr["number"], e)
@@ -524,8 +525,9 @@ class Cola:
             }
             try:  # la config de git de la persona (`merge.ff=false`) no decide qué choca
                 git(clon, "-c", "merge.ff=true", "merge", "-q", "--squash", m["sha"], env=env)
-            except ErrorCola:
-                if not git(clon, "diff", "--name-only", "--diff-filter=U"):
+            except ErrorCola as e:
+                ajeno = "unrelated histories" in str(e)
+                if not ajeno and not git(clon, "diff", "--name-only", "--diff-filter=U"):
                     raise  # no es un choque: se dice y se reintenta, sin culpar al cambio
                 git_ok(clon, "reset", "-q", "--merge")
                 return "", i
@@ -603,9 +605,10 @@ class Cola:
                     clon = self._preparar_clon(pid, repo, rama)
                     if t["sha"] and not git_ok(clon, "cat-file", "-e", t["sha"] + "^{commit}"):
                         # El clon se rehízo y la unión ya no está: se vuelve a unir y probar.
+                        self._soltar_version(t["sha"])
                         self._hacer("UPDATE tandas SET fase='probar', sha=NULL WHERE id=?", t["id"])
                         continue
-                    ids = self._siguen(pid, repo, rama, t)
+                    ids = self._siguen(pid, repo, rama, clon, t)
                     if ids is None:
                         continue
                     fase = getattr(self, "_f_" + t["fase"])
@@ -620,22 +623,27 @@ class Cola:
                 return str(e)
         return _t("hecho")
 
-    def _siguen(self, pid: str, repo: Path, rama: str, t: sqlite3.Row) -> list[int] | None:
+    def _siguen(
+        self, pid: str, repo: Path, rama: str, clon: Path, t: sqlite3.Row
+    ) -> list[int] | None:
         """Los de la tanda que aún valen. Un «no» de la revisión, o un PR con commits nuevos o ya
         sin aprobar, la saca; entonces la tanda vuelve a probarse (None)."""
         ids: list[int] = json.loads(t["miembros"])
         gh_repo = ci.repo_de(repo, efectivo(self.cfg, self.store, pid).remote)
+        # Lo que ya está en la rama publicada no se puede retirar.
+        publicada = bool(t["sha"]) and git_ok(
+            clon, "merge-base", "--is-ancestor", t["sha"], f"origin/{rama}"
+        )
         quedan = []
         for i in ids:
             m = self._uno("SELECT * FROM cambios WHERE id=?", i)
             assert m is not None
             if m["estado"] != PUBLICANDO:
                 continue
-            if t["fase"] != "guardar" and not self._aprobado(self.ajustes(pid), m):
+            if not publicada and not self._aprobado(self.ajustes(pid), m):
                 self._hacer("UPDATE cambios SET estado=? WHERE id=?", ESPERANDO, i)
                 continue
-            # En `guardar`, lo que ya está en `main` no se puede retirar.
-            if m["pr"] and gh_repo and t["fase"] != "guardar":
+            if m["pr"] and gh_repo and not publicada:
                 try:
                     orden = ["pr", "view", str(m["pr"]), "--repo", gh_repo, "--json", _CAMPOS_PR]
                     motivo = motivo_pr(json.loads(self.gh(orden)), rama)
@@ -663,12 +671,26 @@ class Cola:
             return False
         return not ajustes["revision"] or bool(m["revisor"] and m["revisor"] != m["autor"])
 
-    def _sobre_un_devuelto(self, pid: str, sha: str) -> bool:
-        """Un commit apilado sobre uno rechazado traería también lo rechazado."""
+    def _sobre_un_devuelto(self, pid: str, m: sqlite3.Row) -> bool:
+        """Un commit apilado sobre uno rechazado traería también lo rechazado. Un `revisar`
+        favorable sobre el de arriba cubre lo que lleva debajo; un comentario en un PR, no."""
+        if m["revisor"] and m["revisor"] not in (m["autor"], POR_PR):
+            return False
         entrada = self._entrada(pid)
-        return any(
-            v["sha"] != sha and git_ok(entrada, "merge-base", "--is-ancestor", v["sha"], sha)
+        vetados = [
+            v["sha"]
             for v in self._todos("SELECT sha FROM cambios WHERE pid=? AND veto=1", pid)
+            if v["sha"] != m["sha"]
+            and git_ok(entrada, "merge-base", "--is-ancestor", v["sha"], m["sha"])
+        ]
+        if not vetados:
+            return False
+        repo = self._repo(pid)
+        rama = self._rama(pid, repo)
+        git(entrada, "fetch", "-q", self._origen(pid, repo) or str(repo), rama)
+        # Lo que alguien ya metió en la rama publicada no frena a nadie.
+        return any(
+            not git_ok(entrada, "merge-base", "--is-ancestor", v, "FETCH_HEAD") for v in vetados
         )
 
     def _formar(self, pid: str) -> bool:
@@ -677,7 +699,11 @@ class Cola:
         for m in self._todos(
             "SELECT * FROM cambios WHERE pid=? AND estado=? ORDER BY solo, id", pid, ESPERANDO
         ):
-            if not self._aprobado(a, m) or self._sobre_un_devuelto(pid, m["sha"]):
+            if not self._aprobado(a, m):
+                continue
+            if self._sobre_un_devuelto(pid, m):
+                motivo = _t("lleva debajo un cambio devuelto: que otra conversación lo revise")
+                self._hacer("UPDATE cambios SET motivo=? WHERE id=?", motivo, m["id"])
                 continue
             solo = m["solo"] or self._toca_lo_propio(pid, m["sha"])
             if solo and ids:
@@ -795,7 +821,10 @@ class Cola:
         """Si lo publicado ya falla no se culpa a nadie: se para y se dice, una vez."""
         aviso = _t("{0} ya falla: {1}", rama, ", ".join(fallos[:3]) or _t("la comprobación"))
         for i in ids:
-            self._hacer("UPDATE cambios SET estado=?, motivo=? WHERE id=?", ESPERANDO, aviso, i)
+            self._hacer(
+                "UPDATE cambios SET estado=?, motivo=? WHERE id=? AND estado=?",
+                *(ESPERANDO, aviso, i, PUBLICANDO),  # lo devuelto entretanto sigue devuelto
+            )
         self._cerrar_tanda(t["id"])
         if self.ajustes(pid)["aviso"] != aviso:
             self._avisar(pid, _t("La publicación está parada: {0}", aviso), "")
@@ -811,6 +840,7 @@ class Cola:
         ids: list[int],
     ) -> bool:
         if git(clon, "rev-parse", f"origin/{rama}") != t["base"]:
+            self._soltar_version(t["sha"])
             self._hacer("UPDATE tandas SET fase='probar' WHERE id=?", t["id"])
             return True
         self._limpiar(clon, t["sha"])

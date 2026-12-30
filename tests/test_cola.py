@@ -476,10 +476,40 @@ def test_un_no_no_lo_levanta_un_pr_ni_entra_lo_apilado_encima(
     m.cola.revisar("demo", visto, "otra", False, "no")
     m.cola.pasada("demo")
     commit(sha, {"encima.txt": "x"}, "apilado")
-    encima = m.cola.pedir("demo", sha, "autor")
-    m.cola.revisar("demo", encima["sha"], "otra", True)
+    encima = git(sha, "rev-parse", "HEAD")
+    git(sha, "push", "-q", "-f", "origin", f"{encima}:refs/pull/7/head")
+    m.cola.gh = lambda a: json.dumps([pr(encima)] if a[1] == "list" else pr(encima))
     m.cola.pasada("demo")
     assert m.main() == ["base"]
+    motivos = [c["motivo"] for c in m.cola.estado("demo")["cambios"]]
+    assert any("lleva debajo un cambio devuelto" in x for x in motivos)
+
+
+def test_el_arreglo_apilado_y_revisado_si_entra(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+    m.montar(config(tmp_path, "demo"))
+    carpeta = m.agente("a", {"a.txt": "mal"})
+    primero = m.cola.pedir("demo", carpeta, "autor")
+    m.cola.revisar("demo", primero["sha"], "otra", False, "arréglalo")
+    commit(carpeta, {"a.txt": "bien"}, "arreglo")
+    arreglo = m.cola.pedir("demo", carpeta, "autor")
+    m.cola.revisar("demo", arreglo["sha"], "otra", True)
+    m.cola.pasada("demo")
+    assert m.main() == ["arreglo", "base"]
+
+
+def test_pedir_revision_antes_de_guardar_tampoco_publica_lo_no_revisado(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+
+    def instalar(clon: Path, sha: str, c: Config) -> tuple[str, str]:
+        m.cola.poner("demo", revision=True)  # la persona la pide mientras instala
+        return "instalada", ""
+
+    m.montar(config(tmp_path, "demo"), instalar=instalar)
+    m.cola.poner("demo", revision=False)
+    m.entra("a", {"a.txt": "a"}, revisor="")
+    m.cola.pasada("demo")
+    assert m.main() == ["base"] and m.estados() == {"cambio a": cola.ESPERANDO}
 
 
 def test_pedir_revision_a_media_tanda_no_publica_lo_no_revisado(tmp_path: Path) -> None:
