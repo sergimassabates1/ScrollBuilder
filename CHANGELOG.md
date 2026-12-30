@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Si se corta la conexión al guardar las tareas automáticas, ves cómo han quedado.** «En directo» vuelve a leer: antes podía decir «no se ha guardado» y dejar un proyecto encendido, o no enseñar lo que habías cambiado en otra pantalla.
 - **Cuando se acaba tu uso de Claude, ya no ves un error.** El chat dice cuándo se renueva y un botón, «Enviar cuando se renueve», manda tu mensaje solo a esa hora (también si reinicias). Mientras espera sale en el Feed sin sumar en el número, y al terminar te avisa. Sin tocar el botón no se envía nada; en un límite de gasto solo lo explica.
 - **Al desplegar los objetivos de una pregunta del Feed, sus opciones ya no quedan tapadas** por la publicación siguiente: la tarjeta crece.
 - **Comentar cada objetivo desde la propia pregunta.** Cuando Claude te enseña cómo están los objetivos, tocas uno y ves su fecha, su medida, sus tareas y a qué sirve, con un cuadro para comentarlo por voz o por texto. Los comentarios van con tu respuesta, o solos con «Enviar 2 comentarios». Además, los nombres largos ya no se cortan en una línea.
