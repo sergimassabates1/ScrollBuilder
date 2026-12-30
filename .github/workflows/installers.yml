@@ -129,20 +129,24 @@ jobs:
           name: proof-mac-macos-latest
           path: proof
 
-  # Attaches the installers to the tag's release. Off until someone has tried them on a real Windows
-  # and a real Mac and sets the repository variable PUBLISH_INSTALLERS to `true`.
+  # Every tag gets a Release with installers: the website's buttons point at the latest one. The newly built
+  # ones only go out if both tries passed and the repository variable PUBLISH_INSTALLERS is `true` (off
+  # until someone has tried them on a real Windows and a real Mac); otherwise the previous ones are kept.
   publish:
     needs: [try-windows, try-mac]
-    if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_INSTALLERS == 'true'
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      FRESH: ${{ vars.PUBLISH_INSTALLERS == 'true' && needs.try-windows.result == 'success' && needs.try-mac.result == 'success' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.FRESH == 'true'
         with:
           path: dist
           pattern: "{windows,mac}"
@@ -151,4 +155,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: sh installers/release.sh --from dist "$TAG"
+        run: |
+          if [ "$FRESH" = true ]; then sh installers/release.sh --from dist "$TAG"
+          else sh installers/release.sh "$TAG"; fi
