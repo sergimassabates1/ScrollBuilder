@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **El Feed ya no se mueve cuando llega algo nuevo.** Arriba sale «Mostrar 3 publicaciones», con el logo de sus proyectos; al tocarlo entran y el Feed sube arriba del todo.
 - **Los objetivos cumplidos tienen su propia publicación en el Feed**, una por proyecto, y se quitan con «Visto». La tarjeta «Así están los objetivos» enseña solo lo que falta por hacer.
 - **En «Así están los objetivos», cada proyecto se abre por separado.** «Ver más» añade proyectos en vez de desplegarlo todo de golpe.
 - **Si se corta la conexión al guardar las tareas automáticas, ves cómo han quedado.** «En directo» vuelve a leer: antes podía decir «no se ha guardado» y dejar un proyecto encendido, o no enseñar lo que habías cambiado en otra pantalla.
