@@ -124,6 +124,9 @@ def _parser() -> argparse.ArgumentParser:
     versiones_web.registrar(sub)
     plugins_cli.registrar(sub)
     turno_gpu.registrar(sub)
+    co = sub.add_parser("cola", help=i18n.t("La cola de publicación (la enciendes en la app)"))
+    co.add_argument("accion", choices=["estado", "pasada"])
+    co.add_argument("proyecto", nargs="?")
     ac = sub.add_parser("actualizar", help=i18n.t("Actualizarse sola (Linux y WSL)"))
     ac.add_argument(
         "accion",
@@ -306,6 +309,30 @@ def _serve(args: argparse.Namespace) -> int:
     cfg = cargar_config(args.config)
     ruta = (args.config or ruta_config()).expanduser().resolve()
     return servir(cfg, puerto=args.port, config_ruta=ruta)
+
+
+def _cola(args: argparse.Namespace) -> int:
+    """`pasada` la llama el temporizador; no hay orden para pedir ni aprobar desde la terminal:
+    el autor y el revisor salen de la conversación."""
+    from bandeja.cola import Cola
+    from bandeja.config import cargar_config
+    from bandeja.store import Store
+
+    cfg = cargar_config(args.config)
+    i18n.fijar(cfg.idioma)
+    logging.basicConfig(level="INFO", format="%(name)s %(message)s")
+    c = Cola(cfg, Store(cfg.store_path))
+    proyectos_ = [args.proyecto] if args.proyecto else c.encendidos()
+    for pid in proyectos_:
+        if args.accion == "pasada":
+            print(f"{pid}: {c.pasada(pid)}")
+            continue
+        e = c.estado(pid)
+        como = "la cola está encendida" if e["encendida"] else "la cola está apagada"
+        print(f"{pid}: {_t(como)} {e['aviso']}".rstrip())
+        for x in e["cambios"]:
+            print(f"  {x['sha'][:9]} {x['estado']} · {x['titulo']} {x['motivo']}".rstrip())
+    return 0
 
 
 def _actualizar(args: argparse.Namespace) -> int:
@@ -518,6 +545,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         os.environ["BANDEJA_CONFIG"] = str(args.config.expanduser().resolve())
     if args.cmd == "tablero":
         return cli_tablero.main(args)
+    if args.cmd == "cola":
+        return _cola(args)
     if args.cmd == "actualizar":
         return _actualizar(args)
     if args.cmd == "gpu":

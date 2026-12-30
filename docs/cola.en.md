@@ -1,0 +1,21 @@
+# The publish queue
+
+It gathers what was reviewed, tests it on this computer, sets aside what fails and is the one that writes
+to `main`, without pull requests. **Off by default**; you turn it on per project in
+**Settings › Per project › Publish what is approved**. Needs Linux or WSL with user systemd.
+
+- **What goes in:** the exact commit a conversation left (`cola` tool, `pedir`) and **another** one
+  approved (`revisar`). A later commit does not go in. Also a pull request with `APROBADO` on its current commit, only if the project
+  allows merging (Settings › GitHub). There the comment counts, as before: who wrote it is not checked.
+  Turning the queue on takes in the open pull requests already approved.
+- **How it tests:** with the command you write in the settings. Empty: `./ci-local.sh`, or
+  `uv sync --all-packages && uv run pytest -q`, or `npm ci && npm test`.
+- **Batches** of 3 at most; anything touching the queue, the installer or the dependencies goes alone.
+- **On a red run** it repeats only the failed pytest tests to find the culprit, sets it aside with its reason
+  (it shows in your Feed) and runs the whole suite once at the end. If `main` already fails, it stops and says so.
+- **Scroll Builder is installed before saving to `main`** if automatic updates are on; if it does not start,
+  `main` does not change. Without them it saves to `main` and says so.
+- One timer per project (`scrollbuilder-cola@<id>`); no conversation needs to be open.
+  `bandeja cola estado` shows what is waiting, what went in and what was set aside.
+
+**Limit:** this is not isolation. Claude works with your same user on this computer.

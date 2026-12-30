@@ -35,6 +35,7 @@ from typing import Any
 
 from bandeja import codex, git_proyectos, pedir_permiso
 from bandeja.bloqueo_pc import NOMBRE_COMPLETO as BLOQUEO_PC
+from bandeja.cola_mcp import NOMBRE_COMPLETO as COLA
 from bandeja.config import Config, GitPermisos, carpetas_reales, dir_config
 from bandeja.pedir_permiso import NOMBRE_COMPLETO as PEDIR_PERMISO
 from bandeja.plugins import carpeta_propia
@@ -469,6 +470,7 @@ def reglas_nucleo(
     allow.append(PEDIR_PERMISO)  # pedir una regla estrecha al usuario en vez de rendirse
     allow.append(BLOQUEO_PC)  # avisar de lo que solo el usuario puede hacer en su PC
     allow.append(CREAR_PROYECTO)  # crear un proyecto cuando el usuario lo pide
+    allow.append(COLA)  # publicar por la cola, si la persona la encendió
     allow.append(QUITAR_PROYECTO)  # solo deja la tarjeta: se hace al pulsar el botón
     allow += [f"Edit({_abs(p)})" for p in carpetas_escribibles(cfg, data, repo)]
     allow += [f"Bash({c})" for c in _BASH_PERMITIDO]
@@ -486,6 +488,8 @@ def reglas_nucleo(
     # El store se lee y escribe con `bandeja tablero`, nunca abriendo el SQLite a mano (las
     # extensiones pueden guardar datos personales de terceros). De mejor esfuerzo.
     sqlite = [f"Read(**/{cfg.store_path.name}*)", f"Bash(*{cfg.store_path.name}*)"]
+    # La cola: quién aprobó qué no se lee ni se escribe a mano.
+    sqlite += ["Read(**/cola/cola.db*)", "Bash(*cola/cola.db*)"]
     # Las claves de los proveedores (voz…): ni leerlas ni copiarlas.
     claves = [
         f"Read(/{cfg.claves_path})",  # `//ruta` = absoluta

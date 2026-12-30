@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Cola de publicación (apagada de serie):** la enciendes por proyecto en «Ajustes › Por proyecto». Junta lo que otra conversación ha revisado, lo prueba en tu equipo, aparta lo que falla (te sale en el Feed) y lo sube a `main` sin PR. Linux y WSL.
 - **Al volver a un comentario del Feed mientras acaba tu dictado, lo que escribes va detrás.** Antes podía ponerse delante de lo que ya habías escrito.
 - **«Proyectos» y «Tus proyectos» enseñan arriba los que tienen tokens asignados**, de más a menos, y debajo, bajo «Sin tokens asignados», los demás. Si cambias el reparto o un límite, el orden cambia solo.
 - **Habla con Claude también desde el Feed del ordenador.** Encima de «Tus proyectos» hay un bloque para pedir hablando: lo tocas y se abre ahí mismo el panel del móvil, con la onda de tu voz, pausar y enviar (o Intro).
