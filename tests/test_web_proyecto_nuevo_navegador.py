@@ -117,6 +117,7 @@ def test_de_la_pregunta_al_proyecto(
         "cabe2e",
         "sinLogo",
         "cabe4",
+        "plegada",
     ):
         assert res[clave], clave
     assert res["sinRed"][1] == "Taller Norte" and res["sinRed"][0]
@@ -269,6 +270,29 @@ def test_lo_que_atasca_se_dice_sin_callejones(
     assert res["sinSesion"]["orden"] == "claude auth login"
     assert "`" not in res["sinSesion"]["texto"] and res["sinSesion"]["reintentar"] == 1
     assert res["cabe"]
+
+
+@pytest.mark.parametrize("idioma", ["es", "en"])
+def test_sin_sesion_con_dos_objetivos_tambien_cabe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, idioma: str
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, idioma)
+    nombre, idea, *metas = TEXTOS[idioma]
+    ficha = leido(nombre=nombre, idea=idea, colores=COLORES, objetivos=metas[:2])
+    modelo = SinSesion(store, [ficha])
+    try:
+        with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+            res = guion(
+                "proyecto_nuevo_navegador.js",
+                url,
+                carpeta_capturas(tmp_path),
+                timeout=120,
+                extra=["375", "light", idioma, "sesion"],
+            )
+    finally:
+        i18n.fijar("es")
+    assert res["errores"] == []
+    assert res["objetivos"] == 2 and res["sobra"] <= 1 and res["cabe"], res
 
 
 @pytest.mark.parametrize("ancho", [390, 375])
