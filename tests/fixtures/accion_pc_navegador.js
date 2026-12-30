@@ -19,6 +19,11 @@ const res = { errores: [], anchos: {}, altos: {} };
     respuestas: [...x.querySelectorAll(".cj-resp button")].map((r) => r.textContent), decide: !!x.querySelector(".cj-decide"),
   })));
   res.enlaces = await p.evaluate(() => [...document.querySelectorAll('.cj-post[data-tipo="accion"]')[2].querySelectorAll("a")].map((a) => [a.textContent, a.href, a.target]));
+  // lo que se selecciona a mano en el primer y el último paso del caso largo
+  res.seleccion = await p.evaluate(() => {
+    const pasos = [...document.querySelectorAll('.cj-post[data-tipo="accion"]')[2].querySelectorAll("li")];
+    return [pasos[0].querySelector("p"), pasos[pasos.length - 1].querySelector("code")].map((el) => { getSelection().selectAllChildren(el); const t = getSelection().toString(); getSelection().removeAllRanges(); return t; });
+  });
   const post = p.locator('.cj-post[data-tipo="accion"]').first();
   await post.locator(".pasos-pc-b").nth(1).click();
   await p.waitForTimeout(100);

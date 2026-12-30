@@ -11,7 +11,7 @@ description: Método del área Producto (qué construir y cómo se ve). Úsala e
 - Gradúa la prueba: una opinión o un texto de IA no valen; pesa la conducta, y más el pago.
 - Fija métrica, umbral y plazo antes de medir.
 - Lo mínimo que permita aprender.
-- En entrevistas, pregunta por hechos pasados, no por si les gustaría.
+- En entrevistas, pregunta por hechos pasados. Antes de entrevistar, graduar una prueba o dar un experimento por pasado, lee `prueba.md` (junto a esta guía).
 
 ## Antes de construir algo que se vea
 - Di en cuatro líneas para quién es, la acción principal, qué se tiene que entender en 5 segundos y cómo sabrás que funciona.

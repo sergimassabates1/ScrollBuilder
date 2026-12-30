@@ -11,6 +11,7 @@ description: Método del área Legal (normas, contratos y privacidad). Úsala en
 - Lee el texto vigente en la fuente oficial (boletín o regulador), no tu recuerdo.
 - Lo rutinario y reversible se resuelve y se anota; firmar, presentar, pagar o publicar lo decide la persona.
 - Si hay duda real o mucho en juego, dilo y recomienda un profesional.
+- Derecho español: antes de dar un plazo, tipo u obligación, lee `boe.md` (junto a esta guía).
 
 ## Antes de dar algo por hecho
 - [ ] Cada plazo, cuantía u obligación lleva norma, artículo, enlace y fecha de consulta.
