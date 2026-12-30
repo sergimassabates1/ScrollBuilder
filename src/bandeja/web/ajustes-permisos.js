@@ -6,7 +6,7 @@
 (function () {
   const { api, h, poner, hace } = window.SBN;
   const S = { lista: null, error: "", quitando: new Set(), aviso: null };
-  const nodo = h("section", { class: "pm", "aria-label": "Permisos concedidos para siempre" });
+  const nodo = h("section", { class: "pm", id: "aj-permisos", "aria-label": "Permisos concedidos para siempre" });
 
   const pintarFila = (x) => {
     const ocupado = S.quitando.has(x.regla);
