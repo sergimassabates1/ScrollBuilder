@@ -243,7 +243,7 @@ const gitCount=g=>+g.commitCount||(Array.isArray(g.commits)?g.commits.filter(Boo
 /* Sin PR: solo cuenta en tareas de código (los docs pueden ir directos a main). */
 function noPr(t,g){
   const prs=(Array.isArray(g.prs)?g.prs:[]).filter(Boolean);
-  if(prs.length||!isCode(t)||gitCount(g)<=0) return "";
+  if(prs.length||(Array.isArray(g.directos)&&g.directos.length)||!isCode(t)||gitCount(g)<=0) return "";
   const br=(Array.isArray(g.branches)?g.branches:[]).filter(Boolean);
   return br.some(b=>+b.ahead>0)?"Sin PR: la rama tiene commits que aún no se han propuesto para revisión.":"Sin PR registrado para esta tarea de código: sus commits no han pasado revisión.";
 }

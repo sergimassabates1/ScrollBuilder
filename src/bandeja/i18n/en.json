@@ -6864,6 +6864,7 @@
  "sin acceso": "no access",
  "sin actividad desde {0}": "no activity since {0}",
  "sin aprobación escrita": "no written approval",
+ "Subido directo a main e instalado (commit {0})": "Pushed straight to main and installed (commit {0})",
  "sin cambios": "no changes",
  "sin clave": "no key",
  "sin conexión": "offline",
