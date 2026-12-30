@@ -74,9 +74,10 @@
     // Cada tipo de carta, en «Qué incluye»: un punto liso de su color.
     const sello = (tipo, px) => svg("svg", { viewBox: "0 0 48 48", width: String(px), height: String(px), class: "cj-sello", "aria-hidden": "true", focusable: "false", "data-tipo": tipo },
       svg("circle", { cx: "24", cy: "24", r: "20", fill: P.TIPOS[tipo].sello }));
+    const logoDe = (scope) => (E.c && E.c.logoScope ? E.c.logoScope(scope) : P.logoProyecto(scope));
     // De qué empresa es una carta: su logo o, si no tiene, su inicial. «Para todos» lleva la marca de la app.
     function marca(scope, px) {
-      const ruta = scope === "*" ? "/static/icon.svg" : P.logoProyecto(scope);
+      const ruta = scope === "*" ? "/static/icon.svg" : logoDe(scope);
       const inicial = () => (String(E.c.nombreScope(scope) || scope || "").match(/[\p{L}\p{N}]/u) || ["·"])[0];
       const el = h("span", { class: `cj-marca${ruta ? "" : " inicial"}`, style: `--px:${px}px;${estiloProyecto(scope)}`, "data-scope": scope || "", "aria-hidden": "true" },
         ruta ? h("img", { src: ruta, alt: "", draggable: "false" }) : inicial());
@@ -295,7 +296,7 @@
       const posp = pospuestas();
       const desp = paraDespues();
       // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
-      const sig = JSON.stringify([E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, colorDe(p.scope).b, p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
+      const sig = JSON.stringify([E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, colorDe(p.scope).b, logoDe(p.scope), p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
       actualizarJuego(cartas);
       const redactando = Math.max(0, Number(E.c.b.editor && E.c.b.editor.redactando) || 0);
       for (const V of E.vistas) {
@@ -458,7 +459,7 @@
     }
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
     // El nombre y el color del proyecto pueden llegar después que las cartas: cuando llegan, el post se rehace.
-    const firmaPost = (c) => `${c.tipo}|${!!VALORACION}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}|${!!c.para}|${E.c.nombreScope(c.scope)}|${colorDe(c.scope).b}`;
+    const firmaPost = (c) => `${c.tipo}|${!!VALORACION}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}|${!!c.para}|${E.c.nombreScope(c.scope)}|${colorDe(c.scope).b}|${logoDe(c.scope)}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
     // y HTML en su marco aislado, todos con su icono de ampliar. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
