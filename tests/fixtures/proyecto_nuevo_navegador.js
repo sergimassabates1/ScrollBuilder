@@ -117,6 +117,20 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     console.log(JSON.stringify(out));
     return;
   }
+  if (modo === "sesion") { // dos objetivos y, al contar más, sin sesión en Claude
+    await enviar(es ? "Quiero montar Taller Norte, bicis hechas a mano en el barrio" : "I want to start North Workshop, handmade bikes for the neighbourhood");
+    await p.waitForSelector(".pn-nombre");
+    await enviar(es ? "y que la gente del barrio pueda reservar la revisión por la web sin tener que llamar por teléfono" : "and people in the neighbourhood should be able to book a check-up on the web without having to phone");
+    await p.waitForSelector(".pn-fallo code");
+    const sobra = () => p.locator(".pn-cuerpo").evaluate((n) => n.scrollHeight - n.clientHeight);
+    out.objetivos = await p.locator(".pn-p-objetivo").count();
+    out.sobra = await sobra();
+    out.cabe = await cabe('[data-f="reintentar"]');
+    await foto("2l-sin-sesion-objetivos");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
   if (modo === "tope") { // más objetivos de los que caben: se dice
     await enviar("Faro, un boletín con muchas metas");
     await p.waitForSelector(".pn-no-caben");
@@ -315,8 +329,12 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   out.cabeElegir = await cabe(".pn-crear");
   await p.click(".pn-elegir");
   await p.waitForSelector(".pn-carpetas");
-  out.cabeHoja = await p.locator(".pn-escrita button").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight);
+  // La ruta, plegada tras su botón: a la vista no hay nada técnico.
+  out.plegada = !(await p.locator(".pn-escrita").isVisible());
   await foto("2d-carpetas");
+  await p.click('[data-f="escribir"]');
+  out.cabeHoja = await p.locator(".pn-escrita button").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight);
+  await foto("2d-escribir");
   await p.click(`.pn-carpetas button[aria-label="${es ? "Ver dentro de" : "Look inside"} proyectos"]`);
   await boton(".pn-carpetas .bv-proyecto", "mi-tienda").click();
   await p.waitForSelector(".pn-hoja", { state: "detached" });
