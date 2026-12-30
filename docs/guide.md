@@ -222,7 +222,7 @@ Read this before installing: **this app lets Claude run commands on your compute
     git. Anything not allowed is denied without asking. Your Claude Code settings and the repo's are
     not loaded, nor hooks, other connectors (MCP) or plugins. It cannot write to `.git`.
   - **What you lose:** running tests or the app, pushing to GitHub, moving board tasks, subagents and
-    skills. Automatic tasks do not start, get reviewed or resume (Settings says why). Codex and
+    skills. Automatic tasks do not start, get reviewed or resume (“Live” says why). Codex and
     OpenCode do not answer in any chat, including chats with no project. If the project folder is
     your whole home folder (or contains it), nothing is launched.
   - **What it does not close:** chats with no project stay as they were with Claude (web,
@@ -280,7 +280,7 @@ Read this before installing: **this app lets Claude run commands on your compute
   your subscription. With `ANTHROPIC_API_KEY` set it does not run.
   Turn it off with `leer_cuota = false` in `config.toml` (then restart; there is no switch in Settings). With it off,
   the figure only arrives when Claude works and goes stale after 15 minutes: without a recent one the quota limits
-  cannot be checked and automatic tasks **do not start** (Settings and the task say so). “Stop what’s running when
+  cannot be checked and automatic tasks **do not start** (“Live” and the task say so). “Stop what’s running when
   you hit the limit” does not act on a stale figure either, and anything paused by the limit does not resume on its
   own until there is a new figure. In practice they only start
   in the 15 minutes after Claude has worked. Other things that look at the quota (cleanup, advisor, summaries) carry

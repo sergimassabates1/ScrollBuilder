@@ -5,7 +5,7 @@
 // instalación ya tiene su propio lanzador. textContent siempre.
 (function () {
   const { api, h, poner } = window.SBN;
-  const S = { datos: null, error: "", guardando: false, cola: Promise.resolve(), pendientes: 0, avisos: new Map(), borrador: {}, enviando: {}, sinRuta: false, pendiente: null, abierto: false, abiertas: new Set() };
+  const S = { datos: null, error: "", guardando: false, cola: Promise.resolve(), pendientes: 0, avisos: new Map(), borrador: {}, enviando: {}, sinRuta: false, pendiente: null, vez: 0, abierto: false, abiertas: new Set() };
   // Con otro lanzador, /api/yo no lo dice: ni se pide ni sale, falle o no la red
   const toca = () => !S.sinRuta && window.SBN.tareasDeClaude();
   const panelNodo = h("div", { class: "aut-panel", id: "aut-panel" });
@@ -282,6 +282,7 @@
       ...suyas.map((x) => h("div", { class: "au-orden" },
         h("span", { class: "au-txt" }, h("small", {}, TIPO_DE[x.tipo]), h("span", {}, x.que.join(", ") || x.id)),
         quitar(x.id))),
+      h("p", { class: "au-nota" }, "«Pausar» deja acabar lo que está en marcha; «Dejar parado» y «No tocar» lo cortan."),
       frenadas.length ? detalle(p.id, frenadas) : null);
   }
 
@@ -400,7 +401,9 @@
     S.pendientes += 1; S.guardando = true;
     S.cola = S.cola.then(async () => {
       let mal = "";
+      S.vez++; // lo leído antes de este guardado, o mientras viaja, ya es viejo
       try { mal = await enviar(); } catch (e) { mal = await fallo(e, clave, nombre); }
+      S.vez++;
       avisar(clave, mal);
       S.pendientes -= 1;
       S.guardando = S.pendientes > 0;
@@ -448,8 +451,10 @@
   }
 
   async function cargarUna() {
+    const vez = S.vez;
     try {
       const d = await api("/api/automaticas", { limiteMs: LIMITE_MS });
+      if (vez !== S.vez) return; // se guardó mientras: no pisa lo nuevo
       S.sinRuta = !d.disponible;
       S.datos = d.disponible ? d : null;
       S.error = "";
@@ -466,6 +471,7 @@
   // La usa «El hilo», que es la sección de «En directo» donde vive todo esto
   window.SBN_AUTO = {
     nodo, interruptor, mandos, proyecto,
+    fallo: () => !!(toca() && !S.datos && S.error),
     proyectos: () => (S.datos && toca() ? S.datos.proyectos : []),
     pausa: () => (S.datos && toca() ? S.datos.pausa : null),
     // Por qué no arranca nada, habiendo encendidos (con un mínimo puesto no se dice)

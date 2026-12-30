@@ -206,6 +206,69 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await cerrar(p);
   }
 
+  // Si tras el freno se vuelve a encender, un «encendido» viejo que llega tarde no vuelve a frenar
+  {
+    const { p } = await abrir(PC);
+    await desplegarModo(p);
+    await modo(p, "suave").click();
+    await p.locator('.dx-ap-b[data-modo="suave"].on').waitFor();
+    let entregar, primero = true;
+    const retenida = new Promise((ok) => { entregar = ok; });
+    await p.route("**/api/directo/apagado**", async (r) => { if (primero && r.request().postDataJSON().modo === "encendido") { primero = false; await retenida; } await r.continue(); });
+    await modo(p, "encendido").click();
+    await dormir(200);
+    await modo(p, "total").click();
+    await p.locator('.dx-ap-b[data-modo="total"].on').waitFor();
+    await modo(p, "encendido").click();
+    await p.locator('.dx-ap-b[data-modo="encendido"].on').waitFor();
+    entregar();
+    await dormir(1500);
+    caso("encender despues gana", await hasta(p, (x) => x.modo === "encendido"));
+    await quitar(p, "**/api/directo/apagado**");
+    await cerrar(p);
+  }
+
+  // Una lectura que llega después de un guardado no lo pisa; con el desplegable abierto, un cambio del tablero no lo quita
+  {
+    const { p } = await abrir(PC);
+    await p.route("**/api/automaticas", async (r) => {
+      if (r.request().method() !== "GET") return r.continue();
+      const res = await r.fetch();
+      await dormir(900);
+      await r.fulfill({ response: res }).catch(() => {});
+    });
+    const estado = (id) => p.locator(`[data-sw="${id}"]`).getAttribute("aria-checked");
+    const antes = { web: await estado("web"), blog: await estado("blog") };
+    const tocar = async (id) => {
+      await p.locator(`[data-sw="${id}"]`).click();
+      await p.waitForFunction(([i, v]) => document.querySelector(`[data-sw="${i}"]`).getAttribute("aria-checked") !== v, [id, antes[id]]);
+    };
+    await tocar("web");
+    await dormir(150);
+    await tocar("blog");
+    let pisado = false;
+    for (let i = 0; i < 30; i += 1) { await dormir(60); pisado = pisado || (await estado("blog")) === antes.blog; }
+    caso("lectura vieja", !pisado);
+    await quitar(p, "**/api/automaticas");
+    const encendido = await p.locator('[data-sw][aria-checked="true"]').first().getAttribute("data-sw");
+    await p.locator(`[data-ver="${encendido}"]`).click();
+    const sel = p.locator(`.au-sel[data-orden="${encendido}"]`);
+    await sel.focus();
+    const nodo = await sel.elementHandle();
+    await p.evaluate(() => { window.SBN_HILO.pintar(); window.SBN_AUTO.refrescar(); });
+    await dormir(1500);
+    caso("desplegable aguanta", await nodo.evaluate((e) => e.isConnected && document.activeElement === e));
+    // Como estaban, para los casos de después
+    await nodo.evaluate((e) => e.blur());
+    for (const id of ["web", "blog"]) {
+      if ((await estado(id)) === antes[id]) continue;
+      await p.locator(`[data-sw="${id}"]`).click();
+      await p.waitForFunction(([i, v]) => document.querySelector(`[data-sw="${i}"]`).getAttribute("aria-checked") === v, [id, antes[id]]);
+      await dormir(300);
+    }
+    await cerrar(p);
+  }
+
   // Vaciar un tope mientras se guarda queda «Sin guardar», junto al campo; y en el móvil el botón mide 44 px
   {
     const { p, au, max, guardar } = await abrir(MOVIL);

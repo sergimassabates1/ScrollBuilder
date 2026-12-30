@@ -117,7 +117,7 @@ def test_no_se_pierde_ningun_cambio(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert res["errores"] == []
     assert {k: v for k, v in res["casos"].items() if v is not True} == {} and len(
         res["casos"]
-    ) == 21
+    ) == 24
     assert res["repetidos"] == 0
     assert res["aviso"] == "Sin conexión con el PC: no se ha guardado lo de Tienda online"
 

@@ -69,7 +69,8 @@
   const auto = () => root.SBN_AUTO || null;
   const autos = () => (auto() ? auto().proyectos() : []);
   // Sin dato de uso todavía no hay líneas, pero los interruptores tienen que estar
-  const visible = () => hay() || autos().length > 0;
+  const falla = () => !!(auto() && auto().fallo());
+  const visible = () => hay() || autos().length > 0 || falla();
   const enPausaDe = (id) => {
     const pausa = auto() && auto().proyecto(id) ? auto().pausa() : null;
     if (pausa) return pausa.todo || pausa.scopes.includes(id);
@@ -196,10 +197,10 @@
     document.documentElement.classList.toggle("con-hilo", hay());
     if (!visible() || S.mano) return;
     const a = S.nodo.contains(document.activeElement) ? document.activeElement : null;
-    // Con el desplegable de foco o veto abierto no se rehace debajo de él: al soltarlo
-    if (a && a.tagName === "SELECT" && !a.disabled) { a.addEventListener("blur", () => setTimeout(pintar, 0), { once: true }); return; }
+    // Con el desplegable de foco o veto abierto, o un toque a medias, no se rehace debajo: al soltarlo
+    if (root.SBN && root.SBN.aplazar && root.SBN.aplazar(S.nodo, pintar)) return;
     const vuelve = a && marca(a);
-    S.nodo.classList.toggle("cerrado", !hay() && !S.todos);
+    S.nodo.classList.toggle("cerrado", !hay() && !S.todos && !falla());
     S.filas.replaceChildren(cabecera(), cuerpo());
     if (vuelve) foco(vuelve);
   }
@@ -314,7 +315,7 @@
       if (!donde) return;
       if (!S.nodo) {
         S.filas = h("div", {});
-        S.nodo = h("section", { class: "hilo", "aria-label": "La suscripción por proyecto", hidden: true }, S.filas);
+        S.nodo = h("section", { class: "hilo", "aria-label": "La suscripción por proyecto", "data-sin-repintar": "", hidden: true }, S.filas);
         S.nodo.addEventListener("pointerdown", alBajar);
         S.nodo.addEventListener("keydown", alTeclado);
         // La vista se rehace entera al repintarse: el foco vuelve a donde estaba, si no se fue a otro sitio.

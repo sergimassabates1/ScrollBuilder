@@ -6,7 +6,7 @@
 (function () {
   const { api, h, avisoBreve } = BandejaExt;
   const dentro = () => !window.SBN || typeof window.SBN.dentro !== "function" || window.SBN.dentro();
-  const S = { crea: false, modo: "encendido", scopes: new Set(), proyectos: [], nodo: null, pide: null, guardando: false, abierto: false, boton: null, frenos: 0 };
+  const S = { crea: false, modo: "encendido", scopes: new Set(), proyectos: [], nodo: null, pide: null, guardando: false, abierto: false, boton: null, frenos: 0, ultimo: null };
   const LIMITE_MS = 20000; // sin respuesta no se queda esperando sin decir nada
 
   const MODOS = [
@@ -45,11 +45,16 @@
     if (id === "total" && !window.confirm("¿Apagado total? Se para cualquier tarea automática, esté como esté. Al encender se retoman.")) return;
     if (id === "total") S.frenos += 1;
     const frenos = S.frenos;
+    S.ultimo = id;
     S.guardando = true; pintar();
     try {
-      let d = await api("/api/directo/apagado", { metodo: "POST", limiteMs: LIMITE_MS, cuerpo: { modo: id } });
-      // Se pulsó el freno mientras esto viajaba (la red puede entregarlos al revés): se vuelve a frenar
-      if (S.frenos !== frenos) { id = "total"; d = await api("/api/directo/apagado", { metodo: "POST", limiteMs: LIMITE_MS, cuerpo: { modo: id } }); }
+      const mandar = () => api("/api/directo/apagado", { metodo: "POST", limiteMs: LIMITE_MS, cuerpo: { modo: id } });
+      // Se pulsó el freno mientras esto viajaba y sigue siendo lo último pedido (la red puede entregarlos al revés): se
+      // vuelve a frenar, haya contestado bien o mal. Si después se volvió a encender, no.
+      const pisado = () => id !== "total" && S.frenos !== frenos && S.ultimo === "total";
+      let d;
+      try { d = await mandar(); } catch (e) { if (!pisado()) throw e; }
+      if (pisado()) { id = "total"; d = await mandar(); }
       aplicar(d);
       const hecho = (d && d.hecho) || {};
       if (hecho.fallidas && hecho.fallidas.length) avisoBreve(`No se pudo reanudar: ${hecho.fallidas.join(", ")}. Sigue apagado; vuelve a probar`);

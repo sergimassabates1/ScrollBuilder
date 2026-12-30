@@ -143,7 +143,7 @@ recordatorios no se dan.
   otro se quedan todos los encendidos a 0 %, no arranca nada y «Más ajustes» lo dice. Con un solo proyecto
   encendido el reparto no se aplica. «Preguntármelo cada semana» (apagado
   de serie) saca una carta en el Feed para validarlo o cambiarlo; no gasta suscripción.
-- **Por qué no pasa nada:** Ajustes lista, por proyecto, las tareas que no arrancan y su motivo; «En
+- **Por qué no pasa nada:** al abrir la fila de un proyecto en «En directo» salen las tareas que no arrancan y su motivo; «En
   directo» dice el freno o, sin ninguna lista, cuántas hay de cada causa; la ficha de una entrega sin
   revisar dice por qué («Sin revisar. …»).
 - **Repartir el límite en la semana** (apagado de serie): encendido, tampoco arranca nada si ya llevas
@@ -156,7 +156,7 @@ recordatorios no se dan.
   pregunta.
 - Tras un intento fallido, la tarea espera 10 minutos y va detrás de las demás.
 - Si falla la instalación (sin sesión, sin Claude, límite de uso o error del núcleo), no arranca nada
-  durante 15, 30 y hasta 60 minutos, hasta que algo acabe bien. Ajustes dice por qué está parado.
+  durante 15, 30 y hasta 60 minutos, hasta que algo acabe bien. «En directo» dice por qué está parado.
 - Nada se queda «en marcha» sin nadie: a los 10 minutos vuelve a la cola. Si después del último run
   automático la retoma otro (un chat, una terminal), se respeta mientras su latido tenga menos de
   24 horas.
@@ -176,8 +176,8 @@ recordatorios no se dan.
 - Un veto («No tocar») o un objetivo parado («Dejar parado») puesto mientras Claude trabaja la tarea
   la corta: queda en pausa a medias y la ficha dice por qué. Quita la orden y pulsa **Reanudar** para
   que siga en la misma conversación. No se corta lo ya entregado ni una tarea en la que tienes un
-  mensaje en marcha. «Pausar» (un proyecto o todo) no corta nada por sí solo; tras «Pausar todo»,
-  **Parar también eso** sí corta las tareas y revisiones automáticas en curso, y **Reanudar todo** las
+  mensaje en marcha. «Pausar» un proyecto y el «Apagado suave» del Automode no cortan nada;
+  el **Apagado total** sí corta las tareas y revisiones automáticas en curso, y **Encendido** las
   retoma.
 - Apagar un proyecto no corta lo que está en marcha: termina de revisarlo.
 - Cada conversación tiene los mismos permisos que una tuya, incluido lo de GitHub y los «Sí,

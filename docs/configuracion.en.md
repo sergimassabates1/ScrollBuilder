@@ -134,7 +134,7 @@ reminders are not handed over.
   Without a choice, equal parts. If one has nothing ready, its share is used by the others; at 0 % nothing of its starts, and one just turned on gets an equal share anyway.
   0 % always applies: if turning off another leaves all the turned-on ones at 0 %, nothing starts and “More settings” says so. With only one project turned on, the share does not apply. “Ask me every week” (off by default)
   puts a card in the Feed to confirm or change it; it uses no subscription.
-- **Why nothing happens:** Settings lists, per project, the tasks that do not start and their reason; “Live” says the brake or, with no list, how many there are of each cause; the card of a delivery not yet reviewed says why (“Not reviewed. …”).
+- **Why nothing happens:** opening a project's row in “Live” lists the tasks that do not start and their reason; “Live” says the brake or, with no list, how many there are of each cause; the card of a delivery not yet reviewed says why (“Not reviewed. …”).
 - **Spread the limit over the week** (off by default): when on, it also starts nothing if you have already
   used the share of the limit that corresponds to that point of the week (on the first day, one seventh).
   It needs to know when your week renews; without that date it starts nothing.
@@ -145,7 +145,7 @@ reminders are not handed over.
   asks you.
 - After a failed attempt, the task waits 10 minutes and goes behind the others.
 - If the installation fails (no session, no Claude, usage limit or a core error), it starts nothing
-  for 15, 30 and up to 60 minutes, until something finishes well. Settings says why it is stopped.
+  for 15, 30 and up to 60 minutes, until something finishes well. “Live” says why it is stopped.
 - Nothing stays “in progress” with no one on it: after 10 minutes it goes back to the queue. If someone else (a chat, a terminal)
   picks it up after the last automatic run, that is respected as long as its heartbeat is less than
   24 hours old.
@@ -162,8 +162,8 @@ reminders are not handed over.
   enough. On macOS and without systemd only the variable counts. It is not isolation: whoever runs code
   on your computer can get around it.
 - An “Off-limits” or “Put on hold” set while Claude is working on the task stops it: it is left half-paused and the card says why. Remove the order and press **Resume** so that it carries on in the same conversation. Nothing already delivered is cut, nor a task where you have a
-  message in progress. “Pause” (a project or everything) cuts nothing by itself; after **Pause everything**,
-  **Stop that too** does cut the automatic tasks and reviews in progress, and **Resume everything** brings them back.
+  message in progress. “Pause” on a project and the Automode's **Soft off** cut nothing;
+  **Full off** does cut the automatic tasks and reviews in progress, and **On** brings them back.
 - Turning a project off does not cut what is in progress: it finishes reviewing it.
 - Each conversation has the same permissions as one of yours, including the GitHub ones and the “Yes,
   always” answers you have given. On old installs without the `git` line, push, PR and merge are

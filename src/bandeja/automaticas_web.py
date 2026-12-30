@@ -207,7 +207,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
             isinstance(a, str) and a in areas.AREAS for a in pedidas
         ):
             raise ValueError(i18n.t("área desconocida"))
-        datos.setdefault("cita", i18n.t("Puesto en En directo"))
+        datos.setdefault("cita", i18n.t("Puesto en «En directo»"))
         directivas.crear(nucleo.store, datos, ahora(), "yo")
         return JSONResponse(await vista())
 
@@ -215,7 +215,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
     async def retirar(request: Request) -> Response:
         solo_sin_otro_lanzador()
         directivas.retirar(
-            nucleo.store, request.path_params["id"], i18n.t("retirada en En directo"), ahora(), "yo"
+            nucleo.store, request.path_params["id"], i18n.t("retirada en «En directo»"), ahora(), "yo"
         )
         return JSONResponse(await vista())
 
