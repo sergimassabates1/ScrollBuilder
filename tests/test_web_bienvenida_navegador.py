@@ -100,14 +100,14 @@ class Modelo(RunnerFalso):
         return self.respuestas.pop(0) if len(self.respuestas) > 1 else self.respuestas[0]
 
 
-def _agentes(monkeypatch: pytest.MonkeyPatch, claude: bool = True) -> None:
+def _agentes(monkeypatch: pytest.MonkeyPatch, claude: bool = True, plan: str = "Max") -> None:
     lista = [
         {
             "id": "claude",
             "nombre": "Claude Code",
             "instalado": claude,
             "sesion": claude,
-            **({"plan": "Max"} if claude else {}),
+            **({"plan": plan} if claude else {}),
         },
         {"id": "codex", "nombre": "Codex", "instalado": True, "sesion": True},
     ]
@@ -346,6 +346,7 @@ def test_sin_proyectos_y_saltarla(
     # Un solo botón, que sigue a lo escrito; sin rojo ni rótulos al lado.
     assert res["alEscribir"] == [res["ofrece"], 0]
     assert res["sinRinas"] == [0, 0, False]
+    assert res["corregida"] == [0, 0, 0]
     assert res["coste"].startswith("No es un pago nuevo" if es else "It is not a new payment")
     assert "Max" in res["coste"]
     assert res["sueltoBusca"] == [True, 0, True, True]
@@ -378,6 +379,24 @@ def test_sin_proyectos_y_saltarla(
     assert res["escrita"] == res["tituloAviso"]
     assert res["guia"] == 1  # la guía, después
     assert res["otraVez"] == 0 and res["conEnlace"] == 1
+
+
+def test_con_un_plan_que_cobra_por_uso_no_se_dice_que_va_incluido(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "sin-claude"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
+    for repo in casa.rglob(".git"):
+        repo.rmdir()
+    for nombre in ("recibos", "tienda", "trabajo", "ventas", "viajes"):
+        (casa / nombre).mkdir()
+        (casa / "proyectos" / nombre).mkdir()
+    _agentes(monkeypatch, plan="Enterprise")
+    _casa(monkeypatch, casa)
+    modelo = Modelo(store, [None], 0)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "vacio", 375, marca=Path("es"))
+    assert res["coste"] == "Cuenta como cualquier otro uso de Claude."
 
 
 @pytest.mark.parametrize("recarga", ["sigue", "recarga"])

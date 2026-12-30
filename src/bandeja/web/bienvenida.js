@@ -704,10 +704,15 @@
     const fallo = error(V.errorRuta);
     const d = h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "¿No ves tu carpeta?"),
       h("div", { class: "bv-carpeta" }, caja, ayuda, fallo));
-    const ajustar = () => { const suelto = !!nombreSuelto(); ayuda.hidden = !suelto; if (fallo) fallo.hidden = suelto; d.classList.toggle(/*id*/"bv-suelto", suelto); };
+    const ajustar = () => { const suelto = !!nombreSuelto(); ayuda.hidden = !suelto; if (fallo) fallo.hidden = suelto || !V.errorRuta; d.classList.toggle(/*id*/"bv-suelto", suelto); };
     ajustar();
     // Quien escribe la tiene abierta: el aviso de «toggle» puede llegar después de la primera letra.
-    caja.addEventListener("input", () => { V.ruta = caja.value; V.abiertos.add("otra"); ajustar(); ponerPrincipal(); });
+    caja.addEventListener("input", () => {
+      const era = !!nombreSuelto();
+      V.ruta = caja.value;
+      if (!era || !nombreSuelto()) V.errorRuta = ""; // el aviso era de lo de antes: corregir no lo trae en rojo
+      V.abiertos.add("otra"); ajustar(); ponerPrincipal();
+    });
     d.addEventListener("toggle", () => {
       if (!V) return;
       if (!d.open) { V.abiertos.delete("otra"); ponerPrincipal(); return; }
@@ -796,10 +801,11 @@
 
   // --- 3. el permiso ---------------------------------------------------------------------------
 
-  // Que nadie lo lea como un cobro. «Dentro de tu plan», solo si el PC dice cuál tiene: con clave de API se paga por uso.
+  // Que nadie lo lea como un cobro. «Dentro de tu plan», solo si el PC dice cuál tiene y ese plan incluye uso: con clave
+  // de API y en Enterprise se paga por lo que se usa.
   function coste() {
     const c = claude();
-    return h("p", { class: "bv-legal" }, c && c.plan ? /*tr*/`No es un pago nuevo: va dentro de tu plan ${c.plan}, como cuando usas Claude.` : "Cuenta como cualquier otro uso de Claude.");
+    return h("p", { class: "bv-legal" }, c && c.plan && c.plan !== "Enterprise" ? /*tr*/`No es un pago nuevo: va dentro de tu plan ${c.plan}, como cuando usas Claude.` : "Cuenta como cualquier otro uso de Claude.");
   }
 
   // Vacía no hay nada que leer: se dice lo único que sale, sin el aviso de código y claves.

@@ -478,6 +478,21 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.suelto = [await titulo(), await ayuda.innerText(), await p.locator('[data-f="analizar"]').count()];
     out.sinRinas = [await p.locator(".bv-error:visible").count(), await p.locator('[data-f="usar"]').count(), await p.locator('[data-f="otra"]').isVisible()];
     out.ofrece = await p.locator('[data-f="crear-suelto"]').innerText();
+    // Al corregir no vuelve ningún rojo: ni de un nombre a una ruta, ni tras una ruta mala.
+    const rojos = () => p.locator(".bv-otra .bv-error:visible").count();
+    const ruta = p.locator('[data-f="ruta"]');
+    await ruta.fill("~/proyectos");
+    out.corregida = [await rojos()];
+    await ruta.fill("/no/existe");
+    await ruta.press("Enter");
+    await p.locator(".bv-otra .bv-error").waitFor();
+    await ruta.fill("/no/exist");
+    out.corregida.push(await rojos());
+    await ruta.fill("");
+    out.corregida.push(await rojos());
+    await ruta.fill("sock shop");
+    await ruta.press("Enter");
+    await p.locator('.bv-otra [role="status"]').waitFor();
     out.principalSuelto = await boton(); // crearla es el botón principal, no un texto suelto
     // Buscando con el aviso puesto: el recuento se ve, y al borrar el buscador sigue ahí.
     const cabe = async () => [await sobra(), await aLaVista(".bv h1")];
@@ -487,6 +502,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.plegado = await filtro.isVisible();
     await filtro.fill("zzz");
     await p.locator('[data-f="ruta"]').fill("sock shop");
+    await p.locator('[data-f="ruta"]').press("Enter");
+    await p.locator('.bv-otra [role="status"]').waitFor();
     out.sueltoBusca.push(await p.locator(".bv-cuantos").isVisible(), ...(await cabe()));
     await filtro.fill("");
     out.sueltoBusca.push(await filtro.isVisible());
