@@ -841,6 +841,7 @@ def mensajes(
                 "reanudar": r.get("reanudar"),
                 # Un modelo cayó a mitad: con cuál seguir, con un toque.
                 **({"seguir": r["seguir"]} if r.get("seguir") else {}),
+                **({"limite": r["limite"]} if r.get("limite") else {}),
                 # Espera una plaza del tope global de runs (se explica).
                 "esperaPlaza": r.get("esperaPlaza") if r.get("status") == "queued" else None,
                 "esperaMotor": r.get("esperaMotor") if r.get("status") == "queued" else None,

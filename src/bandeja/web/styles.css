@@ -1892,6 +1892,13 @@ a.vis-flota{color:#fff}
 }
 /* Tareas de fondo cortadas al cerrarse el proceso.*/
 .t-cortadas{flex-basis:100%;color:var(--peligro-texto);overflow-wrap:anywhere}
+/* Aviso de límite de uso: una espera con hora, no un error. */
+.t-lim{flex-basis:100%;border:1px solid var(--line);border-radius:var(--radio-tarjeta);padding:var(--e3);display:flex;flex-direction:column;gap:var(--e2);font-size:var(--letra-2);color:var(--muted)}
+.t-lim h3{margin:0;font-size:var(--letra-3);font-weight:600;line-height:1.3;color:var(--text)}
+.t-lim h3 .nv-logo{display:inline-block;margin-right:var(--e2);vertical-align:-1px}
+.t-lim p{margin:0}
+.t-lim .btn{justify-content:center;min-height:44px}
+.t-lim-vieja{flex-basis:100%;display:flex;gap:var(--e2);justify-content:center}
 
 /* Origen de una imagen y veredicto: la etiqueta dice si es generada, captura o dibujo; el
    veredicto (Esta / Ajustar / Descartar) la hace servir para elegir rumbo. Estilo: plano, 4 px.*/
