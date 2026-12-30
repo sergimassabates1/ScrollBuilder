@@ -135,8 +135,7 @@ desde el Feed.
 **Después, lo primero:** que la pregunta que para un proyecto lo diga («espera tu respuesta para seguir») y vaya la primera.
 Sin el resumen en el móvil, es lo que hace que se vea al entrar. Necesita las piezas 2 y 3 juntas. *Prueba:* con dos preguntas, la
 que para un proyecto sale antes aunque sea más nueva, y al contestarla se quita la frase.
-**Después:** «Feed · 3 decisiones» y «Nada que decidir. Claude sigue»; «Todas» pasa a «Tareas»; «Modelos» y «Permisos» como
-entradas de «Avanzado»; la caja de pedir en el ordenador (con el micrófono ya hecho), el aviso del plan y separar Ajustes en dos.
+**Después:** la caja de pedir en el ordenador (con el micrófono ya hecho), el aviso del plan y separar Ajustes en dos.
 
 **Oráculo de lo construido:** los mismos 5 encargos sobre la app real, con jueces nuevos y el mismo umbral, antes de publicar la versión que lo lleva (las instalaciones nuevas bajan la última versión publicada, no `main`); y, en cuanto se
 pueda, 3 personas que no programen. Esa es la prueba que cuenta.

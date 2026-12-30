@@ -136,7 +136,7 @@
       // En la pestaña Mazo, el botón «Llamar» (llamada.js) va encima de los montones; en el feed, dentro de la barra.
       const llamar = propia ? h("div", { class: "ll-franja" }) : null;
       V.llamar = llamar;
-      V.num = propia ? h("span", { class: "cj-num-feed", "aria-hidden": "true" }) : null;
+      V.num = propia ? h("span", { class: "cj-num-feed" }) : null;
       // «⋯» de la barra del feed: lo que no se usa a cada rato (para después, pospuestas, la voz de la llamada).
       V.menu = propia ? menuDom("Más opciones del Feed", "cj-menu-cab") : null;
       V.menuVoz = propia ? h("div", { class: "ll-franja cj-menu-voz" }) : null;
@@ -196,7 +196,7 @@
     // El «⋯» de la barra solo se ve si tiene algo dentro.
     const verMenu = (V) => { if (V.menu) V.menu.caja.hidden = V.btnDesp.hidden && V.btnPosp.hidden && !V.menuVoz.childElementCount; };
 
-    // La barra del feed es una sola línea: «Mazo 4 … Llamar ⋯». Sin feed, los mismos botones van sueltos en la cabecera.
+    // La barra del feed es una sola línea: «Feed · 3 decisiones … Llamar ⋯». Sin feed, los mismos botones van sueltos en la cabecera.
     function colocarBarra(V, enFeed) {
       if (!V.propia) return;
       const cab = V.spacer.parentNode;
@@ -296,7 +296,10 @@
       const posp = pospuestas();
       const desp = paraDespues();
       // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
-      const sig = JSON.stringify([E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, colorDe(p.scope).b, logoDe(p.scope), p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
+      const enMarcha = !!(window.SBN.hayEnMarcha && window.SBN.hayEnMarcha());
+      const decisiones = cartas.filter((c) => c.tipo !== "demostracion").length; // un aviso para leer no es una decisión
+      E.enMarcha = enMarcha;
+      const sig = JSON.stringify([enMarcha, E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, colorDe(p.scope).b, logoDe(p.scope), p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
       actualizarJuego(cartas);
       const redactando = Math.max(0, Number(E.c.b.editor && E.c.b.editor.redactando) || 0);
       for (const V of E.vistas) {
@@ -314,7 +317,7 @@
         if (enFeed && !V.raiz.classList.contains("modo-feed")) V.porMedir = true;
         V.raiz.classList.toggle("modo-feed", enFeed);
         colocarBarra(V, enFeed);
-        if (V.num) V.num.textContent = g.total ? String(g.total) : "";
+        if (V.num) V.num.textContent = !decisiones ? "" : decisiones === 1 ? "· 1 decisión" : `· ${decisiones} decisiones`;
         if (V.menu) V.menu.boton.classList.toggle("aviso", !!(posp.length || desp.length)); // hay algo apartado: un punto en el «⋯»
         V.top.hidden = V.bloques.hidden = enFeed;
         if (V.feed) V.feed.hidden = !enFeed;
@@ -750,7 +753,12 @@
         previo = p.v.el;
       }
       // se añade, sin vaciar la lista: la última carta aún puede estar saliendo
-      if (!cartas.length) { if (!V.feedLista.querySelector(".cj-feed-vacio")) V.feedLista.append(h("p", { class: "cj-vacio cj-feed-vacio" }, "No queda nada por contestar. Lo que llegue aparece aquí.")); }
+      if (!cartas.length) {
+        const texto = E.enMarcha ? "Nada que decidir. Claude sigue" : "No queda nada por contestar. Lo que llegue aparece aquí.";
+        let nada = V.feedLista.querySelector(".cj-feed-vacio");
+        if (!nada) V.feedLista.append((nada = h("p", { class: "cj-vacio cj-feed-vacio" })));
+        nada.textContent = texto;
+      }
       else V.feedLista.querySelectorAll(".cj-feed-vacio").forEach((x) => x.remove());
       const todos = medirFeed(V) || V.porMedir; // otro alto: se ajustan todos, no solo los nuevos
       V.porMedir = false;

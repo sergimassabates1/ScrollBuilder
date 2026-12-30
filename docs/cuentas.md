@@ -28,9 +28,8 @@ y tu IP como en cualquier conexión). **Después de vincular**, la app consulta 
 una vez por hora, o una vez al día si el servicio no ofrece ese acceso— si se acerca el tope de consumo del acceso
 web; no envía proyectos ni conversaciones en esa consulta.
 
-La cuenta también se puede crear desde el móvil en `https://scrollbuilder.dev/start/` (con la versión nueva
-de `/start` publicada): al terminar entras en la app de tu cuenta, aunque todavía no tengas un ordenador
-vinculado.
+La cuenta también se puede crear desde el móvil, en [scrollbuilder.dev](https://scrollbuilder.dev): entras en
+`app.scrollbuilder.dev`, que mientras no haya ningún ordenador vinculado es la app vacía y te pide conectar uno.
 
 ## Vincular tu equipo
 1. Ajustes → **Cuenta** → «Vincular este equipo» y entra con tu cuenta.

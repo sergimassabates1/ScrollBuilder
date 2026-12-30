@@ -928,6 +928,8 @@
     const b = S.bandeja;
     return { n: b && Number.isInteger(b.en_marcha_n) ? b.en_marcha_n : null, objetivo: b && Number.isInteger(b.objetivo) ? b.objetivo : 0 };
   };
+  // ¿Hay algo que Claude esté haciendo ahora, una tarea o una conversación? Lo dice el Feed vacío.
+  const hayEnMarcha = () => (enMarcha().n || 0) > 0 || S.chat.sesiones.some(enCurso);
   const firmaTablero = () => `${pendientes()}|${enElFeed()}|${enMarcha().n}|${JSON.stringify((S.bandeja && S.bandeja.esperando) || {})}`;
 
   // --- avisos del navegador ---------------------------------------------------
@@ -1930,10 +1932,12 @@
   }
 
   async function cargarSesiones() {
+    const trabajaba = hayEnMarcha();
     S.chat.sesiones = await api("/api/sesiones");
     S.chat.cargadas = true;
     subirVistosDeAntes();
     pintarBarra();
+    if (S.bandeja && hayEnMarcha() !== trabajaba) avisarVistas();
     if (S.listo && terminadas() !== S.chat.enMenu) repintarTablero(); // el contador del menú
   }
   const sesion = (id) => S.chat.sesiones.find((s) => s.id === id) || null;
@@ -2281,6 +2285,23 @@
     S.chat.nueva.scope = scope;
     pintarNueva();
     if (window.SBT) SBT.setView("chat", { reemplazar: true });
+  }
+
+  // Las entradas «Modelos» y «Permisos» de «Más»: Ajustes, ya en ese sitio. Los dos van en la sección de modelos y lo de
+  // encima llega del PC a ratos, así que se vuelve a colocar hasta que la persona toque algo.
+  function irAAjustes(sitio, como) {
+    if (window.SBAJ) SBAJ.ir("modelos");
+    if (window.SBT) SBT.setView("ajustes", como);
+    let suyo = false;
+    for (const ev of ["pointerdown", "wheel", "keydown"]) window.addEventListener(ev, () => { suyo = true; }, { once: true, capture: true, passive: true });
+    const hasta = Date.now() + 4000;
+    const colocar = () => {
+      if (suyo || Date.now() > hasta) return;
+      const n = sitio === "permisos" ? document.getElementById("aj-permisos") : window.SBAJ && SBAJ.nodo;
+      if (n && n.getClientRects().length) n.scrollIntoView({ block: "start" });
+      setTimeout(colocar, 100);
+    };
+    colocar();
   }
 
   // Ajustes, en su sección de acceso. Lo de encima carga después: se vuelve a colocar un par de veces.
@@ -6005,6 +6026,8 @@
     valorador: (opts) => (EXT.valorador ? EXT.valorador(opts) : null), // Lo da la extensión (`BandejaExt.valorador`)
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
+    hayEnMarcha, // () -> bool: una tarea o una conversación en marcha
+    irAAjustes, // ("modelos" | "permisos", opciones de setView)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
     asignadoDe: (id) => (S.scopes.find((s) => s.id === id) || {}).asignado || 0, // tablero.js: el orden de los proyectos
     esProyecto: (id) => S.scopes.some((s) => s.id === id),
