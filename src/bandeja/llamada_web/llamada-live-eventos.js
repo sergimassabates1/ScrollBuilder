@@ -106,7 +106,7 @@
     const programar = deps.programar || ((fn, ms) => setInterval(fn, ms));
     const cancelar = deps.cancelar || ((id) => clearInterval(id));
     const permitir = deps.permitir || permitirEvento;
-    const est = { seq: null, cola: [], consultas: [], vistos: new Set(), ultimoAviso: 0, ultimaVozPersona: 0, ultimaVozIA: 0, tmSondeo: 0, tmTick: 0, sondeando: false, activo: false, dichos: 0, ultimaConsulta: -Infinity, fraseElla: 0, recordada: 0, ocupadaHasta: 0, recordadoAt: -Infinity };
+    const est = { seq: null, cola: [], consultas: [], vistos: new Set(), ultimoAviso: 0, ultimaVozPersona: 0, ultimaVozIA: 0, tmSondeo: 0, tmTick: 0, sondeando: false, activo: false, dichos: 0, ultimaConsulta: -Infinity, fraseElla: 0, recordada: 0, ocupadaHasta: 0, habloHasta: -Infinity, recordadoAt: -Infinity };
 
     function encolar(eventos) {
       for (const ev of eventos || []) {
@@ -134,7 +134,7 @@
     /** Recuerda a la voz, una vez por frase, que tiene a la persona esperando. */
     function sinRespuesta(t) {
       if (!est.fraseElla || est.fraseElla === est.recordada || !deps.turnoAbierto() || (deps.listo && !deps.listo())) return false;
-      const desde = Math.max(est.fraseElla, est.ocupadaHasta);
+      const desde = Math.max(est.fraseElla, est.ocupadaHasta, est.ultimaConsulta, est.ultimoAviso); // tras otro aviso, la voz tiene su plazo
       const callada = t - desde;
       if (callada < CFG.SIN_RESPUESTA_MS || (t - est.ultimaVozPersona < CFG.PAUSA_MS && callada < CFG.SIN_RESPUESTA_TOPE_MS)) return false;
       if (!deps.mandar(mensajeSinRespuesta(deps.persona ? deps.persona() : ""))) return false;
@@ -148,6 +148,7 @@
     function paso() {
       const t = ahora();
       if (deps.hablandoIA()) est.ultimaVozIA = t;
+      if (deps.hablandoIA() || (deps.ocupada && deps.ocupada())) est.habloHasta = t;
       if (deps.hablandoIA() || (deps.ocupada && deps.ocupada()) || (deps.enHerramienta && deps.enHerramienta())) est.ocupadaHasta = t;
       else sinRespuesta(t);
       // Recién recordado: nada más se cuela por delante de la respuesta que se le debe.
@@ -182,7 +183,7 @@
       /** Arranca el sondeo: la primera respuesta es la foto de partida (sin eventos). */
       iniciar() {
         this.parar();
-        Object.assign(est, { seq: null, cola: [], consultas: [], vistos: new Set(), ultimoAviso: 0, ultimaVozPersona: 0, ultimaVozIA: 0, activo: true, dichos: 0, ultimaConsulta: -Infinity, fraseElla: 0, recordada: 0, ocupadaHasta: 0, recordadoAt: -Infinity });
+        Object.assign(est, { seq: null, cola: [], consultas: [], vistos: new Set(), ultimoAviso: 0, ultimaVozPersona: 0, ultimaVozIA: 0, activo: true, dichos: 0, ultimaConsulta: -Infinity, fraseElla: 0, recordada: 0, ocupadaHasta: 0, habloHasta: -Infinity, recordadoAt: -Infinity });
         sondear();
         est.tmSondeo = programar(sondear, CFG.SONDEO_MS);
         est.tmTick = programar(paso, CFG.TICK_MS);
@@ -198,7 +199,13 @@
       /** Encola lo consultado que llegó tarde; `ms`: lo que tardó. */
       contar(texto, ms) { est.consultas.push({ texto, ms, recibido: ahora() }); },
       /** la persona está hablando (o acaba de hablar). */
-      notaVozPersona() { est.ultimaVozPersona = est.fraseElla = ahora(); },
+      notaVozPersona() {
+        est.ultimaVozPersona = est.fraseElla = ahora();
+        // La transcripción puede llegar después de la respuesta: con la voz recién hablando no se da por sin contestar.
+        if (est.fraseElla - est.habloHasta < CFG.PAUSA_MS) est.recordada = est.fraseElla;
+      },
+      /** La sesión de voz es otra (reconexión): no sabe qué se le dijo, así que no se le reclama. */
+      olvidarTurno() { est.recordada = est.fraseElla; },
       /** Un trozo del micro con su volumen (RMS 0-1): si suena a voz, la persona está hablando. */
       notaMicro(rms) { if (rms >= CFG.RMS_VOZ) est.ultimaVozPersona = ahora(); },
       sondear, paso, encolar,

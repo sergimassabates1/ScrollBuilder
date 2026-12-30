@@ -964,7 +964,7 @@
       S.fase = "activa";
       S.estado = "escuchando";
       if (!S.inicio) S.inicio = Date.now();
-      if (S.avisarReconexion) { S.nota = "Reconectado"; S.avisarReconexion = false; }
+      if (S.avisarReconexion) { S.nota = "Reconectado"; S.avisarReconexion = false; if (EV) EV.olvidarTurno(); }
       iniciarGrabacion();
       S.descartar = false; S.generando = false;
       iniciarEventosStore();
@@ -1072,7 +1072,7 @@
       else resultado = `No conozco la herramienta ${nombre}.`;
     } catch (e) {
       resultado = `Error: ${(e && e.message) || e}`;
-    } finally { S.enHerramienta--; }
+    } finally { if (gen === S.gen) S.enHerramienta--; } // una llamada nueva empieza su cuenta en 0
     if (gen !== S.gen || S.ws !== ws) return;
     const enviada = mandar(P.toolResponse(id, nombre, resultado));
     anadirEvento("herramienta", { nombre, args, resultado, ms: Date.now() - t0, enviada });

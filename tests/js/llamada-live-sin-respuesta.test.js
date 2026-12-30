@@ -70,3 +70,35 @@ test("«siguiente» con lo anterior retenido y la pantalla sin terminar de recar
   assert.ok(Date.now() - t0 < 6000);
   assert.deepEqual(pedidas.map((x) => x.accion), ["aceptar", "aceptar", "siguiente"]);
 });
+
+test("ni tras reconectar ni con la transcripción por detrás de la respuesta se le reclama", () => {
+  const c = montar();
+  c.dice(); c.ev.olvidarTurno(); c.pasan(8000);
+  c.habla = true; c.pasan(800); c.habla = false; c.dice(); c.pasan(8000);
+  assert.equal(c.mandados.length, 0);
+});
+
+test("el recordatorio no sale pegado a otro aviso", () => {
+  const c = montar();
+  c.ev.contar("una", 7000);
+  c.pasan(4400); c.dice(); c.pasan(14000);
+  assert.equal(c.mandados.length, 2);
+  assert.ok(c.mandados[1][0] - c.mandados[0][0] >= E.CFG.SIN_RESPUESTA_MS);
+});
+
+test("con la recarga lenta, la carta contestada no se suelta hasta que la recarga llega", async () => {
+  let llega, suelta = false;
+  const h = H.crear({
+    api: async (ruta, o) => (o.cuerpo.ejecutar ? { ok: true, key: "c:uno", texto: "Respondida." }
+      : { ok: true, plan: true, key: "c:uno", espera_s: 0, compromiso: { accion: "aceptar", key: "c:uno" }, texto: "Entendido." }),
+    evento: () => {},
+    cartas: () => ({ estado: () => ({ actual: "c:uno" }), abrir: () => true, resuelta: async (k, o) => { await o.despues(); suelta = true; return true; } }),
+    ext: () => ({ irA: () => {}, cargarBandeja: () => new Promise((ok) => { llega = ok; }), avisoBreve: () => {} }),
+    timer: { set: () => 1, clear: () => {} },
+  });
+  await h.atender("mazo", { accion: "aceptar" });
+  assert.equal(suelta, false);
+  llega();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(suelta, true);
+});
