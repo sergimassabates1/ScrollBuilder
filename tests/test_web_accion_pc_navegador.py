@@ -21,6 +21,11 @@ COMANDOS = [
 ]
 
 
+# La misma hora para todas: el Feed pone lo más nuevo arriba y el montón lo más viejo, y a igualdad
+# los dos van por clave (s1, s2…). Con la hora de cada una, cambiar de segundo entre dos las reordenaba.
+AT = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
 def _accion(
     store: Store, sid: str, accion: str, pasos: Any, visual: dict[str, str] | None = None
 ) -> None:
@@ -39,8 +44,7 @@ def _accion(
     store.set("runs", f"r-{sid}", {"session": sid, "status": "done", "steps": [paso]}, None)
     doc = store.get("sessions", sid)
     assert doc is not None
-    at = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
-    pend = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": at}
+    pend = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": AT}
     store.update("sessions", sid, {"preguntaPendiente": pend}, doc["version"])
 
 

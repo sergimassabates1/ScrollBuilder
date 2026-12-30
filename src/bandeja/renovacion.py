@@ -214,6 +214,10 @@ class AlRenovar:
             raise NoSePuede(i18n.t("este mensaje no se puede enviar al renovarse el límite"))
         if (sesion["data"].get("lastRun") or {}).get("id") != run_id:
             raise NoSePuede(i18n.t("la conversación ya ha seguido"))
+        if (ya := self._pendiente(session_id)) is not None and ya.get("run") == run_id:
+            if session_id not in self.esperas:
+                self._esperar(session_id)
+            return ya
         al = {"run": run_id, "hasta": lim["hasta"], "tipo": lim.get("tipo", "")}
         al["desde"] = _ahora()
         self.runner._actualizar(
