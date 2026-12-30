@@ -44,8 +44,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from bandeja import actualizacion, i18n, voz_parakeet, voz_vocabulario
 from bandeja import equipo as equipo_mod
-from bandeja import i18n, voz_parakeet, voz_vocabulario
 from bandeja.claves import Claves, validar
 from bandeja.extensiones import Proveedor, Registro
 from bandeja.store import Doc, Store, VersionConflict
@@ -127,10 +127,28 @@ def _requisito(r: Mapping[str, Any]) -> str | None:
     return f"{nombre} @ {url}"
 
 
+def _curl_voz(repo: str, version: str = "") -> str:
+    crudo = f"https://raw.githubusercontent.com/{repo}/main/install.sh"
+    entorno = f"BANDEJA_VERSION={version} " if version else ""
+    return f"curl -LsSf {crudo} | {entorno}sh -s -- --voice"
+
+
+def _orden_voz_actualizada() -> str | None:
+    """Una versión que puso el actualizador no tiene recibo de uv. Solo se activa sin paquetes
+    propios, así que vale el instalador; en el canal `main`, sin bajar a la última etiqueta."""
+    m = re.search(r"github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?$", actualizacion.repositorio())
+    if not m:
+        return None
+    main = actualizacion.leer_estado().get("canal") == "main"
+    return _curl_voz(m[1], "main" if main else "")
+
+
 def orden_voz() -> str | None:
     """El comando que añade el dictado local a ESTA instalación sin perder nada de ella. Desde
     GitHub y sin paquetes propios, el instalador de ese repositorio; si no, `uv tool install`
     repitiendo el origen, los extras y cada `--with`. None si algo no se puede repetir."""
+    if _recibo() is None and (Path(sys.prefix) / actualizacion.MARCA_COMMIT).is_file():
+        return _orden_voz_actualizada()
     try:
         tool = tomllib.loads(_recibo() or "")["tool"]
         reqs: list[dict[str, Any]] = tool["requirements"]
@@ -155,8 +173,7 @@ def orden_voz() -> str | None:
             and not otros
             and re.fullmatch(r"((tag|rev)=v\d[\w.]*)?", git.query)
         ):
-            crudo = f"https://raw.githubusercontent.com/{repo[1]}/main/install.sh"
-            return f"curl -LsSf {crudo} | sh -s -- --voice"
+            return _curl_voz(repo[1])
         extras = sorted({*base.get("extras", []), "voz"})
         orden = ["uv", "tool", "install", "--force"]
         if python := tool.get("python"):

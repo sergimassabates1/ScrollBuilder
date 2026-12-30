@@ -228,6 +228,9 @@ pasa nada.
   cuenta, y GitHub solo admite 60 consultas por hora.
 - **Desactivar** deja de buscar versiones y se queda en la que corre; no vuelve a la anterior.
 - No es un aislamiento: quien corra con tu usuario puede cambiar estos ficheros.
+- Antes de reinstalar a mano con `uv tool install` (para pasar a un clon, por ejemplo), ejecuta
+  `scrollbuilder actualizar soltar`: si no, seguirá corriendo la versión que puso el actualizador, aunque
+  repitas `scrollbuilder init`. El instalador ya lo hace.
 
 En un Mac, sin systemd o con paquetes tuyos en la instalación, se actualiza repitiendo el instalador.
 

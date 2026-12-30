@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import equipo, voz_config
+from bandeja import actualizacion, equipo, voz_config
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.claves import Claves, enmascarar
@@ -634,3 +634,23 @@ def test_la_orden_para_anadir_la_voz_repite_como_se_instalo(
     recibo = f'[tool]\nrequirements = [{requisitos}]\npython = "3.13"\n'
     monkeypatch.setattr(voz_config, "_recibo", lambda: recibo)
     assert voz_config.orden_voz() == orden
+
+
+@pytest.mark.parametrize(
+    ("canal", "repo", "orden"),
+    [
+        ("publicadas", "https://github.com/a/b.git", "| sh -s -- --voice"),
+        ("main", "https://github.com/a/b", "| BANDEJA_VERSION=main sh -s -- --voice"),
+        ("publicadas", "https://git.example/a/b", None),
+    ],
+)
+def test_en_una_version_del_actualizador_tambien_hay_orden_para_la_voz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, canal: str, repo: str, orden: str | None
+) -> None:
+    """Ese entorno no tiene recibo de uv."""
+    monkeypatch.setenv("BANDEJA_BASE", str(tmp_path / "base"))
+    (tmp_path / actualizacion.MARCA_COMMIT).write_text("a" * 40)
+    monkeypatch.setattr(voz_config.sys, "prefix", str(tmp_path))
+    actualizacion.guardar_estado(canal=canal, repo=repo)
+    crudo = "curl -LsSf https://raw.githubusercontent.com/a/b/main/install.sh "
+    assert voz_config.orden_voz() == (None if orden is None else crudo + orden)

@@ -192,6 +192,9 @@ class Mundo:
         Store(self.cfg.store_path).set("tasks", "T-1", {"title": "una"}, if_version=None)
         act.apuntar(act.dir_versiones() / "actual", self.vieja)
         act.guardar_estado(consentimiento="si", canal="main", repo="https://github.com/x/y")
+        self.unidad = instalar.ruta_unidad()
+        self.unidad.parent.mkdir(parents=True)
+        self.unidad.write_text(f"[Service]\nExecStart={act.lanzador()} serve\n")
         self.falla = self.ocupada = self.pierde = False
         self.reinicios = 0
         monkeypatch.setattr(actualizador, "ESPERA_ARRANQUE_S", 0.2)
@@ -278,6 +281,60 @@ def test_un_no_dado_durante_la_pasada_la_para(
     monkeypatch.setattr(actualizador, "probar", decir_que_no)
     mundo.pasada()
     assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
+
+
+def test_un_no_mientras_se_copia_la_base_tambien_la_para(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copiar = actualizador.copiar_base
+
+    def copiar_y_decir_que_no(*a: Any) -> None:
+        copiar(*a)
+        act.guardar_estado(consentimiento="no")
+
+    monkeypatch.setattr(actualizador, "copiar_base", copiar_y_decir_que_no)
+    mundo.pasada()
+    assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
+
+
+@pytest.mark.parametrize("quien", ["_quitar_temporizador", "soltar"])
+def test_el_no_queda_escrito_antes_de_tocar_el_servicio(
+    mundo: Mundo, quien: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if quien == "_quitar_temporizador":  # ya actualizada
+        nueva = act.dir_versiones() / ("a" * 12)
+        nueva.mkdir()
+        act.apuntar(act.dir_versiones() / "actual", nueva)
+    visto: list[str] = []
+    monkeypatch.setattr(act, quien, lambda ejec: visto.append(act.leer_estado()["consentimiento"]))
+    act.decidir(False)
+    assert visto == ["no"]
+
+
+@pytest.mark.parametrize("cuando", ["probando", "arrancando", "rearrancado"])
+def test_repetir_el_instalador_durante_la_pasada_no_da_la_version_por_mala(
+    mundo: Mundo, cuando: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def soltar(*a: Any) -> None:
+        mundo.unidad.write_text("[Service]\nExecStart=/x/bin/bandeja serve\n")
+
+    def reiniciar() -> None:
+        mundo.reinicios += 1
+        mundo.falla = True  # quien responde ya no es la nueva
+        if cuando == "arrancando":
+            soltar()
+        else:  # la app del instalador ya volvió a preparar el enlace
+            act.apuntar(act.dir_versiones() / "actual", mundo.vieja)
+
+    if cuando == "probando":
+        monkeypatch.setattr(actualizador, "probar", soltar)
+    else:
+        monkeypatch.setattr(actualizador, "reiniciar", reiniciar)
+    mundo.pasada()
+    assert mundo.puesta() == mundo.vieja.resolve()
+    assert mundo.reinicios == (0 if cuando == "probando" else 1)
+    estado = act.leer_estado()
+    assert not estado.get("malas") and "en_curso" not in estado and "ultimo" not in estado
 
 
 def test_repetir_init_tras_actualizarse_no_se_sale_del_lanzador() -> None:

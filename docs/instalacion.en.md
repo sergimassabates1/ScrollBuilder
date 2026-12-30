@@ -227,6 +227,9 @@ With the systemd automatic start, Scroll Builder can update itself. It asks once
   account, and GitHub only allows 60 requests an hour.
 - **Turning it off** stops looking for versions and stays on the one that is running; it does not go back.
 - It is not a sandbox: whoever runs as your user can change these files.
+- Before reinstalling by hand with `uv tool install` (to move to a clone, say), run
+  `scrollbuilder actualizar soltar`: otherwise the version the updater installed keeps running, even if you
+  repeat `scrollbuilder init`. The installer already does it.
 
 On a Mac, without systemd, or with your own packages in the install, update by running the installer.
 

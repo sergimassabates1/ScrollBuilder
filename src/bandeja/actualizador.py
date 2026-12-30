@@ -51,6 +51,11 @@ class Aplazada(Exception):
     """Ahora no se puede (red, CI en marcha, falta una firma): se reintenta más tarde."""
 
 
+class Retirada(Exception):
+    """Mientras tanto llegó un «No», o el instalador soltó el servicio: no se cambia ni se apunta
+    la versión como mala."""
+
+
 @dataclass(frozen=True)
 class Candidata:
     id: str  # `v1.2.3` o el sha del commit
@@ -375,6 +380,14 @@ def _volver(en_curso: dict[str, Any], puerto: int, huella: str, motivo: str) -> 
     log.error(_t("vuelta atrás desde {0}: {1}", en_curso["id"], motivo))
 
 
+def _sin_permiso() -> bool:
+    return act.leer_estado().get("consentimiento") != "si"
+
+
+def _soltado() -> Retirada:
+    return Retirada(_t("el servicio ya no arranca por el actualizador: no se cambia"))
+
+
 def cambiar(nueva: Path, c_id: str, commit: str, cfg: Config, puerto: int) -> bool:
     """Cambia el enlace, reinicia y comprueba. Si no responde con la versión nueva, vuelve."""
     actual = act.dir_versiones() / "actual"
@@ -383,11 +396,22 @@ def cambiar(nueva: Path, c_id: str, commit: str, cfg: Config, puerto: int) -> bo
     antes = contar(cfg.store_path) if hay_base else {}
     if hay_base:  # por si alguien necesita mirar cómo estaban: nunca se restaura sola
         copiar_base(cfg.store_path, act.dir_versiones() / "antes-del-ultimo-cambio.db")
+    # Lo último antes de mover el enlace: bajar, probar y copiar tardan.
+    if _sin_permiso():
+        raise Retirada(_t("sin permiso: no sale nada"))
+    if not act.por_lanzador():
+        raise _soltado()
     en_curso = {"id": c_id, "desde": str(actual.resolve()), "hacia": str(nueva), "commit": commit}
     act.guardar_estado(en_curso=en_curso)
     act.apuntar(actual, nueva)
     reiniciar()
     if not esperar_version(puerto, huella, commit):
+        # Repetir el instalador a la vez reinicia con su versión: el fallo no es de la nueva.
+        if not act.por_lanzador() or actual.resolve() != nueva.resolve():
+            if actual.resolve() == nueva.resolve():
+                act.apuntar(actual, Path(en_curso["desde"]))
+            act.guardar_estado(en_curso=None)
+            raise _soltado()
         _volver(en_curso, puerto, huella, _t("no responde con la versión nueva"))
         return False
     if antes and any(contar(cfg.store_path)[k] < n for k, n in antes.items()):
@@ -479,6 +503,8 @@ def pasada(
             log.warning("%s", e)
             _apuntar_resultado("aplazada", "", str(e))
             que = str(e)
+        except Retirada as e:
+            que = str(e)
         act.guardar_estado(mirado={"at": _momento(), "que": que})  # para «Ver detalle»
         return que
 
@@ -529,11 +555,19 @@ def instalar_probada(
         if (salud(puerto) or {}).get("ocupada"):
             motivo = _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
             raise DeLaCola(motivo)
-        if act.leer_estado().get("consentimiento") != "si":
-            return "sin_instalar", _t("guardado sin instalar: la actualización sola está apagada")
+        apagada = _t("guardado sin instalar: la actualización sola está apagada")
+        if _sin_permiso():
+            return "sin_instalar", apagada
         # Hasta que `main` lo tenga, la pasada del actualizador no vuelve a la versión anterior.
         act.guardar_estado(de_la_cola=commit)
-        if not cambiar(nueva, commit, commit, cfg, puerto):
+        try:
+            puesta = cambiar(nueva, commit, commit, cfg, puerto)
+        except Retirada as e:
+            act.guardar_estado(de_la_cola=None)
+            if _sin_permiso():
+                return "sin_instalar", apagada
+            raise DeLaCola(str(e)) from None
+        if not puesta:
             act.guardar_estado(de_la_cola=None)
             return "fallo", _t("no arrancó")
         podar()
@@ -581,9 +615,6 @@ def _actualizar(
         return _t("{0} no pasa la prueba", c.id)
     if (salud(puerto) or {}).get("ocupada"):
         return _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
-    # Bajar y probar tarda minutos: un «No» dado entretanto manda.
-    if act.leer_estado().get("consentimiento") != "si":
-        return _t("sin permiso: no sale nada")
     if not cambiar(nueva, c.id, commit, cfg, puerto):
         return _t("{0} falló: vuelta a la anterior", c.id)
     podar()
