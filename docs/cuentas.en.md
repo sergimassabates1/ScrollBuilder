@@ -26,8 +26,8 @@ the permission screen (it carries this computer's name and address, and your IP 
 linking**, the app also checks in the background, at most once an hour (or once a day if the service does not offer
 that access), whether the web access is near its usage limit; it sends no projects or conversations in that check.
 
-You can also create the account from your phone at `https://scrollbuilder.dev/start/`: at the end you go into your
-account's app, even if you have no computer linked yet.
+You can also create the account from your phone, at [scrollbuilder.dev](https://scrollbuilder.dev): you go into
+`app.scrollbuilder.dev`, which is the empty app asking you to connect a computer until one is linked.
 
 ## Link your computer
 1. Settings → **Account** → “Link this computer” and sign in with your account.
