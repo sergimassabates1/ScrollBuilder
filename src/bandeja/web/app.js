@@ -2013,7 +2013,7 @@
         requestAnimationFrame(poner);
         setTimeout(() => { if (turnosC.isConnected && turnosC.scrollTop === 0 && (S.chat.alFondo || S.chat.scroll > 200)) poner(); }, 300); // las imágenes aún cargan
       }
-    } else pintarNueva();
+    } else pintarNueva(enSitio === true);
     refrescarBajar();
   }
 
@@ -2729,16 +2729,17 @@
   }
   ANCHO.addEventListener("change", () => { if (nodoC.isConnected) pintarListaSesiones(); });
   const textoNueva = (scope, modelo) => (scope && (motorDe(modelo) === "codex" || (!modelo && S.codexPorDefecto))
-    ? `Codex trabajará en el repo de ${nombreScope(scope)}. ${LIMITES_CODEX}`
+    ? `Codex trabajará en ${nombreScope(scope)}. ${LIMITES_CODEX}`
     : !scope && (motorDe(modelo) === "codex" || (!modelo && S.codexPorDefecto))
     ? "Codex contestará sin cargar ningún proyecto: solo lee lo que adjuntes; no cambia ficheros ni usa internet."
     : scope && motorDe(modelo) === "opencode"
-    ? /*tr*/`${modeloYProveedor(modelo)} trabajará en el repo de ${nombreScope(scope)}, con su contexto y sus reglas.`
+    ? /*tr*/`${modeloYProveedor(modelo)} trabajará en ${nombreScope(scope)}, con su contexto y sus reglas.`
     : scope
-    ? `Claude trabajará en el repo de ${nombreScope(scope)}, con su contexto y sus reglas.`
+    ? `Claude trabajará en ${nombreScope(scope)}, con su contexto y sus reglas.`
     : "Para preguntar algo suelto. Claude no carga ningún proyecto ni reglas: busca en la web y lee lo que adjuntes, y gasta mucho menos.");
-  function pintarNueva() {
+  function pintarNueva(enSitio) { // `enSitio`: el chat no ha salido de la página
     const n = S.chat.nueva;
+    if (n && enSitio && mantenerRecien(n)) return;
     turnosC.replaceChildren();
     if (!n) {
       cabecera("Chat");
@@ -2781,6 +2782,47 @@
     enviar.fijar = () => ({ ...n });
     componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", enviar, null, undefined, () => ({ scope: n.scope }));
     pintarBarra();
+    pintarRecien(n);
+  }
+
+  // La app se repinta sola cada poco: con la tarjeta ya puesta se deja donde está (su página no se recarga, el foco no se
+  // pierde y un envío en marcha sigue siendo uno) y solo se pone al día lo de alrededor. Al volver de otra vista se pide otra vez.
+  const conConversacion = (scope) => misSesiones().some((s) => s.data.scope === scope);
+  let recien = null; // {n, scope, nodo}
+  function mantenerRecien(n) {
+    if (!recien || recien.n !== n || recien.scope !== n.scope || !turnosC.contains(recien.nodo) || zonaComponer.dataset.clave !== "nueva" || conConversacion(n.scope)) return false;
+    const op = zonaComponer.querySelector(".c-opciones");
+    if (op && !op.open && !op.contains(document.activeElement)) op.replaceWith(opcionesChat());
+    pintarAyuda();
+    pintarBarra();
+    return true;
+  }
+
+  // Cambia el modelo en el mismo proyecto: cambia el texto; la tarjeta, si está, se queda.
+  function retocarTexto(n, vacio) {
+    if (!vacio || vacio.querySelector(".pn-tarjeta")) return;
+    vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+    pintarRecien(n);
+  }
+
+  // Un proyecto creado hablando y aún sin conversaciones: su tarjeta (proyecto-nuevo.js) en el sitio del texto.
+  async function pintarRecien(n) {
+    const vacio = turnosC.querySelector(":scope>.empty"), scope = n.scope;
+    if (!vacio || n.tarea || n.clave || !scope || !window.SBPN || conConversacion(scope)) return;
+    vacio.textContent = ""; // que el texto no asome antes que la tarjeta
+    const tarjeta = await window.SBPN.tarjeta(scope, {
+      async alEmpezar(mensaje) {
+        const c = compositores.get(zonaComponer.dataset.clave);
+        if (c.btn.disabled) return false;
+        c.btn.disabled = true;
+        try { await c.alEnviar(mensaje, [], c.alEnviar.fijar()); return true; }
+        catch (e) { avisoBreve(e.message || "No se pudo enviar."); return false; }
+        finally { c.btn.disabled = false; }
+      },
+      alContar() { const ta = zonaComponer.querySelector("textarea"); if (ta) ta.focus(); },
+    }).catch(() => null);
+    if (S.chat.nueva !== n || n.scope !== scope || !vacio.isConnected || vacio.textContent) return;
+    if (tarjeta) { vacio.replaceChildren(tarjeta); recien = { n, scope, nodo: tarjeta }; } else vacio.textContent = textoNueva(scope, n.model || deNivel(n));
   }
 
   // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los que más tokens tienen asignados, «Ver más» y «+».
@@ -2923,6 +2965,7 @@
     pintarBarra();
     const vacio = turnosC.querySelector(".empty");
     if (vacio) vacio.textContent = textoNueva(id, n.model || deNivel(n));
+    pintarRecien(n);
     pintarAyuda();
     const op = zonaComponer.querySelector(".c-opciones"); // los modelos que valen dependen del proyecto
     if (op) op.replaceWith(opcionesChat());
@@ -3710,7 +3753,7 @@
   function repintarNueva() {
     const n = S.chat.nueva, vacio = turnosC.querySelector(".empty");
     if (!n || S.chat.sesion || n.tarea || n.ext || !nivelGuardado()) return;
-    if (vacio) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+    retocarTexto(n, vacio);
     pintarAyuda();
   }
   // Con un nivel recordado, las cuotas no pueden ser de hace horas ni faltar al enviar.
@@ -3804,7 +3847,7 @@
         n.model = m;
         n.esfuerzo = esfuerzo;
         const vacio = turnosC.querySelector(".empty");
-        if (vacio && !n.tarea) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+        if (!n.tarea) retocarTexto(n, vacio);
         pintarAyuda();
       }
       pintar();
