@@ -147,7 +147,6 @@
       respuestasDe: (c) => (c.dato.ayuda && c.dato.ayuda.quien === "claude" ? [] : [{ id: "hecho", label: "Hecho", primaria: true }]).concat(deClaude(c) ? [{ id: "claude", label: "Enviar tarea a la IA" }] : []),
       ui: {
         sinComentar: true, // va al pie, con las otras dos
-        detalleTrasBoton: true,
         etiquetas: { descartar: "No ahora" },
         dom: (ctx, J, c, st, v) => {
           const falta = ayuda(c) && ayuda(c).falta;

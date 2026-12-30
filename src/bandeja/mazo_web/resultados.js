@@ -51,7 +51,6 @@
       ui: {
         sinInverso: true,
         nombreVivo: "Probar",
-        detalleTrasBoton: true,
         etiquetas: { tarde: "No lo vi", descartar: "Abandonar encargo", gestoIzq: "Con el botón", tituloTarde: "No lo has visto: ¿cuándo te la vuelvo a enseñar?" },
         izquierda: "Abandonar un encargo se hace con su botón.",
         vivo: (c) => (c.dato && c.dato.enlace) || "",
