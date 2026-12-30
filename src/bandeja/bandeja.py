@@ -876,20 +876,18 @@ def sin_conceptos_superados(fichas: list[dict[str, Any]]) -> list[dict[str, Any]
     return [f for i, f in enumerate(fichas) if i > ultima or f.get("origen") != "generada"]
 
 
-def versiones_viejas(fichas: list[dict[str, Any]]) -> set[str]:
-    """Los ids de lo que se volvió a enseñar después, en la misma conversación, con el mismo
-    título: solo cuenta lo último, que sale arriba. También si lo último ya se juzgó: la versión de
-    antes no vuelve. Ni las pruebas (no salen en el Feed) ni las alternativas de una elección."""
-    ultima: dict[str, str] = {}
-    viejas: set[str] = set()
+def versiones_viejas(fichas: list[dict[str, Any]], de_run: dict[str, str]) -> set[str]:
+    """Los ids de lo que otro turno posterior de la misma conversación volvió a enseñar: mismo
+    título, misma clase y mismo origen. Solo cuenta lo último, que sale arriba. También si lo último
+    ya se juzgó: la versión de antes no vuelve. Dos con el mismo título en un mismo turno son dos
+    cosas. Ni las pruebas (no salen en el Feed) ni las alternativas de una elección."""
+    iguales: dict[tuple[Any, ...], list[str]] = {}
     for f in fichas:
         titulo = " ".join(str(f.get("titulo") or "").casefold().split())
-        if not titulo or f.get("grupo") or f.get("para") == "prueba":
-            continue
-        if titulo in ultima:
-            viejas.add(ultima[titulo])
-        ultima[titulo] = f["id"]
-    return viejas
+        if titulo and not f.get("grupo") and f.get("para") != "prueba" and f["id"] in de_run:
+            clave = (titulo, f.get("clase"), f.get("origen"))
+            iguales.setdefault(clave, []).append(f["id"])
+    return {v for ids in iguales.values() for v in ids if de_run[v] != de_run[ids[-1]]}
 
 
 def ya_construida(
@@ -1083,7 +1081,8 @@ def ensenado_por_juzgar(
             resueltos |= {str(d["data"]["respondeA"]) for d in suyos if d["data"].get("respondeA")}
         quedan = Counter(f.get("grupo") for f in todas.values() if f["id"] not in juzgados)
         vigentes = {f["id"] for f in sin_conceptos_superados(list(ensenadas.values()))}
-        vigentes -= versiones_viejas(list(ensenadas.values()))
+        # Solo entre las que siguen vigentes: una que ya no sale no puede sustituir a otra
+        vigentes -= versiones_viejas([f for f in ensenadas.values() if f["id"] in vigentes], de_run)
         fichas = [
             f for f in todas.values() if f.get("grupo") not in resueltos and f["id"] in vigentes
         ]
@@ -1325,10 +1324,8 @@ def items(
     from bandeja import resultados  # aquí: importa medio núcleo
 
     # Ni las de una carta «Resultado»: una entrega se contesta una sola vez
-    en_carta = en_chat | (
-        resultados.imagenes_en_resultado(store, ficha_de, fuera)
-        if por_juzgar and ficha_de
-        else set()
+    en_carta = en_chat | resultados.imagenes_en_resultado(
+        store, ficha_de, {v["id"] for v in por_juzgar}, scope, fuera
     )
     imagenes = [
         v
