@@ -190,7 +190,8 @@ def test_un_proyecto_quitado_no_sale_en_los_chips(micro: dict[str, Any]) -> None
     """Si a un proyecto quitado se le sigue ofreciendo pedir, o el borrador se queda con él."""
     assert "Taller Ruiz" not in micro["quitado"]["chips"]
     assert "Taller Ruiz" not in micro["quitado"]["pide"]
-    assert micro["quitado"]["marcados"] == 1  # y se envía a uno de los que se ven
+    # Con borrador, nadie elige por la persona: ningún chip marcado y la hoja lo pregunta (SB-668).
+    assert micro["quitado"]["marcados"] == 0 and micro["quitado"]["pide"] == "¿A quién se lo pides?"
 
 
 def test_un_doble_toque_no_envia_el_borrador(micro: dict[str, Any]) -> None:

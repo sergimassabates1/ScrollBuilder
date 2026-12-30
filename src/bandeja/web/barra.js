@@ -113,7 +113,9 @@ const existe=p=>p===""||window.SBT.proyectos().some(s=>s.id===p);
 /* Lo escrito en un cuadro que aún espera su dictado solo vive en la pantalla: se apunta en el móvil, y si la app se
    recarga vuelve como borrador sin enviar. */
 const KB="sb-micro-escrito";
+let sesionCerrada=false;
 function respaldar(){
+  if(sesionCerrada) return;
   const escrito=[...cuadros].filter(c=>c.voz.vivo()&&!c.ids.length&&c.fase!=="enviando"&&c.campo.value.trim())
     .map(c=>({texto:c.campo.value.trim(),a:c.proyecto,nombre:c.nombre}));
   try{ if(escrito.length) localStorage.setItem(KB,JSON.stringify(escrito)); else localStorage.removeItem(KB); }catch(e){}
@@ -434,6 +436,8 @@ window.addEventListener("pagehide",()=>{ if(hoja){ respaldar(); voz.cortar(); } 
 /* Lo que estaba por abrir el micro se anula: al volver a la app no se pone a grabar sola. */
 document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityState==="hidden"){apertura++;voz.cortar();} });
 window.addEventListener("sb-cola",pintarAparte);
+/* Cerrada la sesión, lo escrito no se queda en un dispositivo que se deja. */
+window.addEventListener("sb-olvidar",()=>{ sesionCerrada=true; try{localStorage.removeItem(KB);}catch(e){} });
 estrecho.addEventListener("change",()=>{ if(!estrecho.matches&&abierta()) ocultar(); mirarOferta(); });
 /* El hueco del botón sube el contenido sin cambiar el tamaño de nada: se apunta en <html>, que es lo que mira la tira de
    «Pendiente de enviar» para recolocarse sobre el cuadro. */
