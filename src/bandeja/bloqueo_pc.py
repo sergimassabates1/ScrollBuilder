@@ -314,7 +314,8 @@ _VOLVER = (
     # «…si algo va mal» detrás, sí lo es
     r"(?:para|cómo) (?:volver atrás|"
     r"(?!revertir (?:la|las) migraci\w{2,4} pendientes?\b"
-    r"(?![^.\n\0]{0,40}?\b(?:si|if)\b[^.\n\0]{0,40}?\b(?:fall|mal\b|fail|wrong|break)))"
+    r"(?![^.\n\0]{0,40}?\b(?:en caso de|in case of|"
+    r"(?:si|if)\b[^.\n\0]{0,40}?\b(?:fall|mal\b|fail|wrong|break))))"
     r"(?:deshacer|revertir)\w{0,4})|"
     r"en caso de|in case of|"
     r"(?:cuando|por si) [^.\n\0]{0,30}\bfall\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|"

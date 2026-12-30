@@ -253,7 +253,7 @@
  "%s: no se pudo mirar si su encargo se cortó": null,
  "%s: no se pudo revisar": "%s: couldn't review",
  "&desde={0}": null,
- "(?:(?:para|cómo) (?:volver atrás|(?!revertir (?:la|las) migraci\\w{2,4} pendientes?\\b(?![^.\\n\\0]{0,40}?\\b(?:si|if)\\b[^.\\n\\0]{0,40}?\\b(?:fall|mal\\b|fail|wrong|break)))(?:deshacer|revertir)\\w{0,4})|en caso de|in case of|(?:cuando|por si) [^.\\n\\0]{0,30}\\bfall\\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|(?:rollback|undo|deshacer|(?:vuelta|marcha) atrás)(?=[*_ \\t]{0,4}(?:[.:,\\n]|\\Z)))": null,
+ "(?:(?:para|cómo) (?:volver atrás|(?!revertir (?:la|las) migraci\\w{2,4} pendientes?\\b(?![^.\\n\\0]{0,40}?\\b(?:en caso de|in case of|(?:si|if)\\b[^.\\n\\0]{0,40}?\\b(?:fall|mal\\b|fail|wrong|break))))(?:deshacer|revertir)\\w{0,4})|en caso de|in case of|(?:cuando|por si) [^.\\n\\0]{0,30}\\bfall\\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|(?:rollback|undo|deshacer|(?:vuelta|marcha) atrás)(?=[*_ \\t]{0,4}(?:[.:,\\n]|\\Z)))": null,
  "(?:(?:para|cómo) (?:volver atrás|(?:deshacer|revertir)\\w{0,4})|en caso de|in case of|(?:cuando|por si) [^.\\n\\0]{0,30}\\bfall\\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|(?:rollback|undo|deshacer|(?:vuelta|marcha) atrás)(?=[*_ \\t]{0,4}(?:[.:,\\n]|\\Z)))": null,
  "(?:\\b(?:no|sin|aún|todavía|falta|not|yet)\\b|n['\\u2019]t\\b)(?:\\s+\\w+){0,3}\\s+": null,
  "(?:^|[.:;,!)][*_]{0,3}[ \\t]{1,4}|\\b(?:y|and|then|luego|después|ahora|solo|sólo|please) )[*_ \\t]{0,8}(?:": null,
