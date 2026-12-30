@@ -195,7 +195,7 @@ def _cuando(valor: Any) -> datetime | None:
     return cuando.replace(tzinfo=UTC) if cuando and not cuando.tzinfo else cuando
 
 
-def _terminada(t: Mapping[str, Any]) -> datetime | None:
+def terminada(t: Mapping[str, Any]) -> datetime | None:
     """Cuándo se cerró una tarea hecha: `doneAt`; con solo `doneOn`, el final de ese día (hora del
     equipo); sin ninguno, `updatedAt`. `lastAction` no: colgarla de un objetivo no es avanzar."""
     if cuando := _cuando(t.get("doneAt")):
@@ -342,7 +342,7 @@ def como_van(
             (
                 (cuando, t)
                 for t in arbol.tasks.values()
-                if estado_tarea(t) == "done" and (cuando := _terminada(t))
+                if estado_tarea(t) == "done" and (cuando := terminada(t))
             ),
             key=lambda x: (x[0], x[1]["id"]),
             reverse=True,
