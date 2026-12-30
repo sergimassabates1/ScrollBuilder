@@ -93,6 +93,34 @@ const ir = async (p, tipo) => {
   await p.waitForSelector('.cj-bloque[data-scope="demo"]', { timeout: 20000 });
   res.fuera.tras = await montones();
   res.fuera.guardadas = await p.evaluate(() => window.SBN.api("/api/mazo/preferencias").then((d) => d.no_preguntar || (d.preferencias || {}).no_preguntar));
+  // 7) el botón principal de una carta se lee con el puntero encima (WCAG), en claro y en oscuro. Con ratón: en táctil no hay «encima».
+  const raton = await b.newContext({ viewport: { width: 1280, height: 800 }, storageState: await ctx.storageState() });
+  await raton.addInitScript(() => { window.__sbMazoMontones = true; });
+  const q = await raton.newPage();
+  q.on("pageerror", (e) => res.errores.push(e.message));
+  res.contrasteEncima = {};
+  for (const tema of ["light", "dark"]) {
+    await q.emulateMedia({ colorScheme: tema });
+    await q.goto(URL);
+    await q.click('.cj-bloque[data-scope="demo"]');
+    // ninguna de estas tareas trae recomendada: el botón principal se pone en la fila de respuestas de la carta
+    await q.locator(".cj-carta:not([data-viejo]) .cj-resp").evaluate((n) => { const x = document.createElement("button"); x.className = "cj-r pri sonda"; x.textContent = "Visto"; n.append(x); });
+    await q.hover(".sonda");
+    await q.waitForTimeout(400);
+    // El lienzo traduce cualquier color de CSS a RGB.
+    res.contrasteEncima[tema] = await q.locator(".sonda").evaluate((n) => {
+      const x = document.createElement("canvas").getContext("2d");
+      const luz = (color) => {
+        x.fillStyle = color; x.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const e = getComputedStyle(n), [alta, baja] = [luz(e.color), luz(e.backgroundColor)].sort((a, b) => b - a);
+      // Un filtro cambiaría lo que se ve sin que lo digan los colores.
+      return e.filter === "none" && n.matches(":hover") ? (alta + 0.05) / (baja + 0.05) : 0;
+    });
+    await q.screenshot({ path: `${OUT}/mazo-encima-${tema}.png` });
+  }
   await b.close();
   console.log(JSON.stringify(res));
 })().catch((e) => { console.error(e); process.exit(1); });
