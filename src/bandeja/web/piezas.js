@@ -26,6 +26,25 @@
     return [0, 1, 2].flatMap((n) => metas.filter((m) => parte(m) === n));
   };
 
+  // --- lo que la persona comenta de cada objetivo ------------------------------------------------------------------------
+  // `clave` es la pregunta. Vive aquí, fuera de la tarjeta: aguanta un repintado y es lo mismo en el Feed y a pantalla completa.
+  const NOTAS = new Map(); // clave → Map(id del objetivo → { nombre, texto })
+  const VISTAS = new Map(); // clave → las fotos pintadas, para ponerlas al día: [{ el, alDia }]
+  const VOCES = new Map(); // clave → los dictados de sus cuadros
+  const escritas = (clave) => [...(NOTAS.get(clave) || new Map()).values()].filter((n) => n.texto.trim());
+  function anotar(clave, id, nombre, texto) {
+    if (!NOTAS.has(clave)) NOTAS.set(clave, new Map());
+    NOTAS.get(clave).set(id, { nombre, texto });
+    const vivas = (VISTAS.get(clave) || []).filter((v) => v.el.isConnected);
+    VISTAS.set(clave, vivas);
+    for (const v of vivas) v.alDia();
+  }
+  // Los comentarios como los recibe Claude, uno por línea; "" si no hay ninguno.
+  const notasDe = (clave) => { const l = escritas(clave); return l.length ? [/*tr*/"Sobre los objetivos:", ...l.map((n) => `· «${n.nombre}»: ${n.texto.trim().replace(/\s*\n\s*/g, " ")}`)].join("\n  ") : ""; };
+  const olvidarNotas = (clave) => { for (const m of [NOTAS, VISTAS, VOCES]) m.delete(clave); };
+  // ¿Falta por escribirse algo dictado? Quien contesta espera: saldría a medias.
+  const dictandoNotas = (clave) => (VOCES.get(clave) || []).some((v) => v.activo() || v.vivo());
+
   // --- la lámina y su «Ver más» ------------------------------------------------------------------------------------------
   // `clave` dice qué despliega (única en su tarjeta): por ella lo encuentra `recordar`, aunque cambie de sitio.
   function verMas(alAlternar, clave) {
@@ -38,7 +57,7 @@
   function marco(partes, btn, clase) {
     const el = h("div", { class: `pz-lamina${clase ? ` ${clase}` : ""}` }, ...partes, btn);
     el.addEventListener("click", (ev) => {
-      if (ev.target.closest("a, button") || btn.hidden || btn.getAttribute("aria-expanded") === "true" || String(root.getSelection())) return;
+      if (ev.target.closest("a, button, textarea, .pz-meta-d") || btn.hidden || btn.getAttribute("aria-expanded") === "true" || String(root.getSelection())) return;
       btn.click();
     });
     return el;
@@ -70,8 +89,8 @@
   // Al rehacer una tarjeta porque cambió un dato, lo desplegado y el foco siguen donde estaban: `const poner = recordar(viejo)`
   // antes de quitarla y `poner(nuevo)` con la nueva ya en su sitio.
   function recordar(viejo) {
-    const deClave = (raiz, clave) => raiz.querySelector(`button.pz-mas[data-mas="${CSS.escape(clave)}"]`);
-    const abiertos = [...viejo.querySelectorAll('button.pz-mas[aria-expanded="true"]')].map((b) => b.dataset.mas);
+    const deClave = (raiz, clave) => raiz.querySelector(`button[data-mas="${CSS.escape(clave)}"]`);
+    const abiertos = [...viejo.querySelectorAll('button[data-mas][aria-expanded="true"]')].map((b) => b.dataset.mas);
     const foco = viejo.contains(document.activeElement) ? document.activeElement : null;
     const dato = foco && ["mas", "resp"].find((d) => foco.dataset[d]);
     const marca = dato ? `[data-${dato}="${CSS.escape(foco.dataset[dato])}"]` : "";
@@ -141,8 +160,10 @@
   // Con un proyecto se ven sus primeros objetivos. Con varios, plegada, una línea por proyecto (su anillo y sus cambios en titulares)
   // para que la decisión quede a la vista; los objetivos salen con «Ver más».
   // `foto`: `{ titulo?, proyectos: [{ id, nombre, color, metas: [{ titulo, estado, hechas, total, due, vencido, cambio }] }] }`.
+  // Con `detalle`, cada objetivo se despliega en su sitio. `notas`: `{ clave, dictado?, enviar?, sola }` pone ahí un cuadro para
+  // comentarlo; lo escrito viaja con la respuesta (`notasDe`) o, con `enviar`, solo. `sola` es la frase de al lado del botón.
   // `fecha(iso)` la escribe corta y `color(id)` da el del proyecto que no trae uno.
-  function metas(foto, { fecha = String, color = () => "" } = {}) {
+  function metas(foto, { fecha = String, color = () => "", notas = null } = {}) {
     const proyectos = ((foto && foto.proyectos) || []).filter((p) => p && (p.metas || []).length);
     if (!proyectos.length) return null;
     const varios = proyectos.length > 1;
@@ -150,13 +171,64 @@
       const pct = pctDe(m), sinDato = m.estado !== "logrado" && !(m.total > 0);
       return anillo(pct, nivel(m), m.estado === "logrado" ? "✓" : sinDato ? "–" : pct === 100 ? "100" : `${pct}%`);
     };
-    const fila = (m, k) => {
-      const cambio = cambioDe(m, fecha);
-      return h("li", { class: `pz-meta${!varios && k >= METAS_VISTA ? " pz-extra" : ""}`, "data-estado": m.estado },
-        anilloDe(m),
-        h("span", { class: "pz-meta-t" }, m.titulo),
-        cambio ? h("span", { class: `pz-cambio ${vencida(m) ? "vencido" : m.cambio}` }, cambio) : null);
+    const alDia = []; // lo que cambia al escribir un comentario
+    function comentario(m, p) {
+      const nombre = varios ? `${p.nombre} · ${m.titulo}` : m.titulo;
+      const dicho = () => { const n = (NOTAS.get(notas.clave) || new Map()).get(m.id); return n ? n.texto : ""; };
+      const ta = h("textarea", { class: "pz-nota", rows: "1", placeholder: "Comentar", "aria-label": /*tr*/`Comentario sobre «${m.titulo}»` });
+      ta.value = dicho();
+      const crecer = () => { if (!ta.clientWidth) return; ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
+      ta.addEventListener("input", () => { anotar(notas.clave, m.id, nombre, ta.value); crecer(); });
+      const voz = notas.dictado ? notas.dictado(ta) : null;
+      if (voz) VOCES.set(notas.clave, [...(VOCES.get(notas.clave) || []).filter((v) => v.caja.isConnected || v.activo() || v.vivo()), voz]);
+      alDia.push(() => { if (ta.value !== dicho()) { ta.value = dicho(); crecer(); } });
+      return { el: h("div", { class: "pz-nota-caja" }, voz ? voz.caja : ta), dicho, crecer };
+    }
+    const fila = (p) => (m, k) => {
+      const cambio = cambioDe(m, fecha), d = m.detalle;
+      const clase = `pz-meta${!varios && k >= METAS_VISTA ? " pz-extra" : ""}`;
+      const nombre = h("span", { class: "pz-meta-t" }, m.titulo);
+      const cara = [anilloDe(m), nombre, cambio ? h("span", { class: `pz-cambio ${vencida(m) ? "vencido" : m.cambio}` }, cambio) : null];
+      if (!d) return h("li", { class: clase, "data-estado": m.estado }, h("div", { class: "pz-meta-b" }, ...cara));
+      const nota = notas ? comentario(m, p) : null;
+      const filas = [
+        d.entero ? { k: "Objetivo", v: d.entero } : null,
+        m.due ? { k: "Para el", v: fecha(m.due) } : null,
+        d.medida ? { k: "Medida", v: d.medida } : null,
+        m.total > 0 ? { k: "Tareas", v: /*tr*/`${m.hechas} de ${m.total} hechas` } : null,
+        d.tareas ? { k: "Lo siguiente", v: d.tareas.map((t) => h("span", { class: "pz-linea-t" }, t)) } : null,
+        d.sirve ? { k: "Sirve a", v: d.sirve } : null,
+      ].filter(Boolean);
+      const caja = h("div", { class: "pz-meta-d", hidden: true }, tabla(filas.length ? filas : [{ k: "Detalle", v: "Aún no tiene fecha, medida ni tareas.", vacio: true }]), nota ? nota.el : null);
+      const btn = h("button", { class: "pz-meta-b", type: "button", "data-mas": `meta:${m.id}`, "aria-expanded": "false" }, ...cara, h("span", { class: "pz-flecha", "aria-hidden": "true" }));
+      btn.addEventListener("click", () => {
+        caja.hidden = !caja.hidden;
+        btn.setAttribute("aria-expanded", String(!caja.hidden));
+        if (nota && !caja.hidden) nota.crecer();
+      });
+      if (nota) {
+        const marca = h("small", { class: "pz-comentado" });
+        nombre.append(marca);
+        const poner = () => { marca.textContent = nota.dicho().trim() ? "Comentado" : ""; };
+        alDia.push(poner);
+        poner();
+      }
+      return h("li", { class: clase, "data-estado": m.estado }, btn, caja);
     };
+    // El pie: cuántos comentarios hay y cómo salen
+    function pieNotas() {
+      if (!notas) return null;
+      const btn = notas.enviar ? h("button", { class: "btn pri pz-enviar", type: "button", onclick: () => notas.enviar() }) : null;
+      const pie = h("div", { class: "pz-notas-pie" }, btn, h("small", {}, notas.sola));
+      const poner = () => {
+        const n = escritas(notas.clave).length;
+        pie.hidden = !n;
+        if (btn) btn.textContent = n === 1 ? /*tr*/"Enviar 1 comentario" : /*tr*/`Enviar ${n} comentarios`;
+      };
+      alDia.push(poner);
+      poner();
+      return pie;
+    }
     const titulares = (ms) => {
       const con = ordenMetas(ms).filter((m) => cambioDe(m, fecha));
       return con.length ? con.flatMap((m, i) => [i ? " · " : null, h("b", {}, cambioDe(m, fecha)), ` ${m.titulo}`]).filter(Boolean) : [resumen(ms)];
@@ -165,11 +237,16 @@
     const bloque = (p) => h("section", { class: "pz-proy", style: /^#[0-9a-f]{3,8}$/i.test(p.color || color(p.id) || "") ? `--pz-c:${p.color || color(p.id)}` : "" },
       varios ? linea(p) : null,
       h("header", { class: varios ? "pz-extra" : "" }, h("i", { "aria-hidden": "true" }), h("b", {}, p.nombre), h("small", {}, resumen(p.metas))),
-      h("ul", { class: varios ? "pz-extra" : "" }, ...ordenMetas(p.metas).map(fila)));
-    return lamina([foto.titulo ? h("h3", { class: "pz-metas-t" }, foto.titulo) : null, ...proyectos.map(bloque)], { clase: "pz-metas", clave: "metas" });
+      h("ul", { class: varios ? "pz-extra" : "" }, ...ordenMetas(p.metas).map(fila(p))));
+    const el = lamina([foto.titulo ? h("h3", { class: "pz-metas-t" }, foto.titulo) : null, ...proyectos.map(bloque)], { clase: "pz-metas", clave: "metas" });
+    if (notas) {
+      el.append(pieNotas());
+      VISTAS.set(notas.clave, [...(VISTAS.get(notas.clave) || []).filter((v) => v.el.isConnected), { el, alDia: () => alDia.forEach((f) => f()) }]);
+    }
+    return el;
   }
 
-  const API = { pctDe, nivel, ordenMetas, conjunto, verMas, marco, lamina, recordar, tabla, estrella, opcion, anillo, metas };
+  const API = { pctDe, nivel, ordenMetas, conjunto, verMas, marco, lamina, recordar, tabla, estrella, opcion, anillo, metas, anotar, notasDe, olvidarNotas, dictandoNotas };
   root.SBPIEZAS = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

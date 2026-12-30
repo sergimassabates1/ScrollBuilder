@@ -6074,7 +6074,7 @@
     esperando: esperandoDe, abrirSesion, // La pastilla «Esperando tu respuesta» del tablero
     terminadas: () => (S.chat.enMenu = terminadas()), // lo que pinta el menú, para saber si repintarlo
     montarUso, conversacion, irAConversacion, alPulsarChat, hojaChat, cerrarHoja,
-    controlAdjuntos, liberarPrevias, // El control de adjuntos del chat, también en «Otra…» de las tarjetas
+    dictado, controlAdjuntos, liberarPrevias, // El dictado y el control de adjuntos del chat, también en «Otra…» de las tarjetas
     scopeChat: () => { const s = sesion(S.chat.sesion); return s && s.data ? s.data.scope || null : null; }, // El repo de un `#123`
     alSoltar: (fn) => { S.alSoltar.add(fn); },
     listaPorRepintar: () => { S.sucioB = true; }, // tablero.js: llegaron los proyectos de /api/datos (su color y su nombre)

@@ -146,3 +146,38 @@ def test_con_varios_proyectos_la_decision_sigue_a_la_vista(tmp_path: Path) -> No
     assert res["tras_cambio"] == {"abierta": True, "post": False, "foco": True}
     assert res["chat"] == 1 and res["chat_recargado"] == 1
     assert res["vencidos"] == 1  # lo vencido se dice con palabras, no solo con el color
+
+
+def test_cada_objetivo_se_despliega_y_se_comenta_con_la_respuesta_o_solo(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    base = {"scope": "demo", "horizon": "semana"}
+    dentro = (datetime.now() + timedelta(days=9)).strftime("%Y-%m-%d")
+    kpi = {"value": 3, "target": 10, "unit": "ventas"}
+    _objetivo(store, "g0", 30, title="Publicar la web", order=0, **base)
+    _objetivo(store, "g1", 30, title="Que se vea bien", order=1, **base)
+    _objetivo(store, "g2", 30, title="Medir las visitas", order=2, **base)
+    _objetivo(store, "g3", 30, title="Primeras ventas", order=3, due=dentro, kpi=kpi, **base)
+    for n in range(4):
+        estado = "done" if n == 0 else "frontier"
+        tarea = {"title": f"Paso {n}", "scope": "demo", "status": estado, "goal": "g3"}
+        store.set("tasks", f"T-{n}", tarea, None)
+    at = datetime.now(UTC)
+    for n, sid in enumerate(("s1", "s2", "s3")):
+        _pendiente(store, sid, [_pregunta(f"¿Seguimos {n}?", objetivos=True)], at)
+    cfg = config(tmp_path)
+    registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        guion_js = "feed_objetivos_comentar_navegador.js"
+        res: dict[str, Any] = guion(guion_js, url, carpeta_capturas(tmp_path), timeout=120)
+    assert res["errores"] == []
+    for dato in ("3 de 10 ventas", "1 de 4 hechas", "Paso 1"):
+        assert dato in res["detalle"]
+    assert res["pie_vacio"] is False and res["comentado"] is True
+    assert res["foco"] is True and res["desborda"] is False
+    assert res["boton"] == "Enviar 1 comentario"
+    assert res["solapa_abierta"] is False and res["solapa"] is False  # las opciones se tocan
+    feed, solo, con = (m["respuestas"][0] for m in res["mensajes"])
+    assert feed["elegidas"] == ["Cerrarlo"]
+    assert "«Primeras ventas»: Mejor 5 ventas que 10" in feed["nota"]
+    assert solo["elegidas"] == [] and "«Publicar la web»: Comentario 1" in solo["otra"]
+    assert con["elegidas"] == ["Cerrarlo"] and "Comentario 2" in con["nota"]

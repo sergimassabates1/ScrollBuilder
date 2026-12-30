@@ -13,7 +13,7 @@
 // cuelgan de la decisión y los días que llevan paradas los pone el servidor (`colgadas`, `dias`),
 // no el modelo. Una pregunta antigua sin esos campos se pinta como siempre.
 (function () {
-  const { h, controlAdjuntos } = window.SBN;
+  const { h, controlAdjuntos, dictado } = window.SBN;
   const enl = (t) => (window.SBL && typeof t === "string" ? window.SBL.nodos(t) : t); // URLs, tareas y PRs clicables (enlaces.js)
 
   // «Azul (Recomendada)»: la marca va al final del label; se enseña como etiqueta, no en el texto.
@@ -357,7 +357,14 @@
   function tarjeta({ id, preguntas, enviar, colgadas, total, dias, objetivos, hoja, conAdjuntos, post }) {
     const uid = ++contador;
     // La foto de los objetivos, como en el Feed: una vez, encima de las preguntas (`objetivos` la calcula el servidor)
-    const fotoDe = (o) => (o && !hoja && PURO() ? window.SBPIEZAS.metas({ titulo: /*tr*/"Así están los objetivos", ...o }, { fecha: PURO().fechaCorta, color: (s) => PURO().colorProyecto(s).a }) : null);
+    const fotoDe = (o) => (o && !hoja && PURO() ? window.SBPIEZAS.metas({ titulo: /*tr*/"Así están los objetivos", ...o }, { fecha: PURO().fechaCorta, color: (s) => PURO().colorProyecto(s).a, notas: notasDe() }) : null);
+    // Lo que se comente de cada objetivo va con la respuesta; con una sola pregunta también puede ir solo.
+    const claveNotas = id ? `chat:${id}` : null;
+    let soloNotas = false;
+    const notasDe = () => (claveNotas ? {
+      clave: claveNotas, dictado: dictado ? (ta) => dictado(ta) : null, sola: (preguntas || []).length > 1 ? "Van con tu respuesta." : "O elige una respuesta: van con ella.",
+      enviar: (preguntas || []).length > 1 ? null : () => { soloNotas = true; boton.click(); soloNotas = false; },
+    } : null);
     let foto = fotoDe(objetivos);
     const adjs = (id && ADJUNTOS.get(id)) || [];
     if (id) ADJUNTOS.set(id, adjs);
@@ -469,7 +476,7 @@
     // Marca la tarjeta como respondida con lo que se eligió (`respuestas`, del servidor) o, si no
     // se sabe, con el texto del mensaje que la contestó.
     function marcar(respuestas, texto) {
-      if (id) { BORRADORES.delete(id); PASOS.delete(id); ADJUNTOS.delete(id); }
+      if (id) { BORRADORES.delete(id); PASOS.delete(id); ADJUNTOS.delete(id); window.SBPIEZAS.olvidarNotas(claveNotas); }
       const lista = Array.isArray(respuestas) ? respuestas : [];
       bloques.forEach((b, i) => {
         const r = lista[i] && lista[i].header === b.q.header ? lista[i] : lista.find((x) => x.header === b.q.header);
@@ -494,6 +501,17 @@
     boton.addEventListener("click", async () => {
       if (siguiente()) { aviso.textContent = ""; irA(idx + 1, true); return; }
       const datos = bloques.map((b) => b.leer());
+      if (claveNotas && window.SBPIEZAS.dictandoNotas(claveNotas)) {
+        aviso.className = "dc-estado pq-aviso mal";
+        aviso.textContent = "Tu dictado aún se está escribiendo. Contesta en cuanto acabe.";
+        return;
+      }
+      const notas = claveNotas ? window.SBPIEZAS.notasDe(claveNotas) : "";
+      if (notas) {
+        const d = datos[0];
+        if (soloNotas && !d.elegidas.length && !d.otra && !d.adjuntos.length) d.otra = notas;
+        else d.nota = [d.nota, notas].filter(Boolean).join("\n");
+      }
       for (const [k, d] of datos.entries()) {
         const falta = b_esperando() ? "Espera a que acaben de subirse las imágenes."
           : d.usaOtra && !d.otra && !d.adjuntos.length ? `Escribe tu respuesta en «${d.header}».`

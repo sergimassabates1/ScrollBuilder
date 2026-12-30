@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Al desplegar los objetivos de una pregunta del Feed, sus opciones ya no quedan tapadas** por la publicación siguiente: la tarjeta crece.
+- **Comentar cada objetivo desde la propia pregunta.** Cuando Claude te enseña cómo están los objetivos, tocas uno y ves su fecha, su medida, sus tareas y a qué sirve, con un cuadro para comentarlo por voz o por texto. Los comentarios van con tu respuesta, o solos con «Enviar 2 comentarios». Además, los nombres largos ya no se cortan en una línea.
 - **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice claro lo que cuesta («Esto no te cuesta dinero» con una suscripción) y ya no nombra tu plan; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
 - **Un mensaje ya no se puede enviar dos veces al salir del chat y volver.** Mientras el anterior sigue saliendo, lo dice y espera; en la tarjeta del proyecto nuevo, el objetivo que ves es el que se envía.
 - **«Enviar» del micrófono se toca bien.** Con el teclado abierto y sin voz activada era pequeño y quedaba pegado a «Activar».
