@@ -18,23 +18,32 @@ async function entrar(b, w, h, roto) {
   return { ctx, p, errores };
 }
 
-// «Ver más» va dentro de la lámina que despliega: ¿está en ella, entero y sin nada encima?
+// «Ver más» va al final del texto, en su última línea, sin nada encima y sin que el detalle ocupe sitio plegado
 const verMas = async () => {
   const o = [];
-  for (const l of document.querySelectorAll(".cj-post:not(.abierto) .cj-lamina")) {
-    l.scrollIntoView({ block: "center" });
+  for (const post of document.querySelectorAll(".cj-post:not(.abierto)")) {
+    const l = post.querySelector(".cj-lamina");
+    if (!l) continue;
+    post.scrollIntoView({ block: "start" });
     await new Promise((ok) => setTimeout(ok, 50));
-    const b = l.querySelector(".cj-post-mas");
-    if (!b) { // la lámina está entera: el enlace va bajo el texto recortado
-      o.push(!l.classList.contains("corta") && !!l.closest(".cj-post").querySelector(".cj-post-enlaces > .cj-post-mas:not([hidden])"));
-      continue;
-    }
-    if (b.hidden) continue; // cabe todo
-    const m = b.getBoundingClientRect(), c = l.getBoundingClientRect();
+    const t = post.querySelector(".pz-texto"), b = t && t.querySelector(".cj-post-mas");
+    if (!b || b.hidden) { o.push(`sin «Ver más»: ${post.dataset.key}`); continue; }
+    b.scrollIntoView({ block: "center" });
+    const m = b.getBoundingClientRect(), c = t.getBoundingClientRect();
     const e = document.elementFromPoint((m.left + m.right) / 2, (m.top + m.bottom) / 2);
-    o.push((m.top >= c.top && m.bottom <= c.bottom && e === b) || JSON.stringify([l.closest(".cj-post").className, m, c, e && e.className]));
+    const lineas = Math.round(c.height / parseFloat(getComputedStyle(t).lineHeight));
+    o.push((l.offsetHeight === 0 && lineas <= 2 && Math.abs(m.bottom - c.bottom) < 4 && m.right <= c.right + 1 && e === b) || JSON.stringify([post.className, t.className, l.offsetHeight, lineas, m, c, e && e.className]));
   }
   return o;
+};
+// Tocar el texto despliega el detalle justo debajo; «Ver menos» lo pliega
+const desplegar = async () => {
+  const post = [...document.querySelectorAll(".cj-post")].find((x) => x.querySelector(".cj-lamina"));
+  const l = post.querySelector(".cj-lamina"), t = post.querySelector(".pz-texto"), b = t.querySelector(".cj-post-mas");
+  t.firstElementChild.click();
+  const r = [l.offsetHeight > 0, l.getBoundingClientRect().top - t.getBoundingClientRect().bottom < 20, b.textContent];
+  b.click();
+  return [...r, l.offsetHeight, b.textContent];
 };
 
 (async () => {
@@ -88,6 +97,7 @@ const verMas = async () => {
     await p.waitForTimeout(500);
     await p.screenshot({ path: `${OUT}/ver-mas-${w}.png` });
     r.verMas.push(...await p.evaluate(verMas));
+    r.desplegar = await p.evaluate(desplegar);
     if (w < 500) { // una sola vez: la carta pospuesta ya lo está para la otra pasada
       await p.locator(".cj-post .cj-menu-b").first().click();
       await p.locator(".cj-post .cj-menu-l > .cj-bar-b:visible", { hasText: "Más tarde" }).first().click();
