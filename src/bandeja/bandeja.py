@@ -880,14 +880,20 @@ def versiones_viejas(fichas: list[dict[str, Any]], de_run: dict[str, str]) -> se
     """Los ids de lo que otro turno posterior de la misma conversación volvió a enseñar: mismo
     título, misma clase y mismo origen. Solo cuenta lo último, que sale arriba. También si lo último
     ya se juzgó: la versión de antes no vuelve. Dos con el mismo título en un mismo turno son dos
-    cosas. Ni las pruebas (no salen en el Feed) ni las alternativas de una elección."""
+    cosas: si el último trae menos de las que había, no se sabe a cuál sustituye y siguen todas. Ni
+    las pruebas (no salen en el Feed) ni las alternativas de una elección."""
     iguales: dict[tuple[Any, ...], list[str]] = {}
     for f in fichas:
         titulo = " ".join(str(f.get("titulo") or "").casefold().split())
         if titulo and not f.get("grupo") and f.get("para") != "prueba" and f["id"] in de_run:
             clave = (titulo, f.get("clase"), f.get("origen"))
             iguales.setdefault(clave, []).append(f["id"])
-    return {v for ids in iguales.values() for v in ids if de_run[v] != de_run[ids[-1]]}
+    viejas: set[str] = set()
+    for ids in iguales.values():
+        cuantas = Counter(de_run[v] for v in ids)
+        ultimo = de_run[ids[-1]]
+        viejas |= {v for v in ids if de_run[v] != ultimo and cuantas[de_run[v]] <= cuantas[ultimo]}
+    return viejas
 
 
 def ya_construida(
@@ -1324,9 +1330,10 @@ def items(
     from bandeja import resultados  # aquí: importa medio núcleo
 
     # Ni las de una carta «Resultado»: una entrega se contesta una sola vez
-    en_carta = en_chat | resultados.imagenes_en_resultado(
-        store, ficha_de, {v["id"] for v in por_juzgar}, scope, fuera
-    )
+    en_carta = en_chat
+    if propios or ficha_de:  # la llamada no lee los «Resultado»: ahí la imagen es lo único que hay
+        candidatas = {v["id"] for v in por_juzgar}
+        en_carta |= resultados.imagenes_en_resultado(store, ficha_de, candidatas, scope, fuera)
     imagenes = [
         v
         for v in por_juzgar

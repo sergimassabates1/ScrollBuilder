@@ -515,3 +515,43 @@ def test_quitar_la_imagen_repetida_no_lee_fichas_de_mas_ni_se_cae(store: Store) 
     assert resultados.imagenes_en_resultado(store, None, {A}, None, set()) == {A}  # la voz
     _otra_entrega(store, A, B, C, D)
     assert en_carta(A, D) == {A} and leidas  # cuatro: la que no cabe sigue suelta
+
+
+@pytest.mark.parametrize("vista", ["2026-12-25T08:45:00Z", "2026-12-25T09:05:00Z"])
+@pytest.mark.parametrize(
+    "algo_mas",
+    [
+        {"check": {"evidence": ["https://demo.example/"]}},  # ya se puede probar
+        {"verdict": "parcial"},
+        {"log": [{"at": "2026-12-25T08:50:00Z", "visuales": [A]}]},  # el 👍 fue a otra versión
+    ],
+)
+def test_lo_valorado_a_medias_vuelve_si_la_entrega_trae_algo_mas(
+    store: Store, algo_mas: dict[str, Any], vista: str
+) -> None:
+    store.set("veredictos", A, {"tipo": "esta", "at": vista}, None)
+    extra = dict(algo_mas)
+    log = extra.pop("log", None)
+    entrega = {"at": "2026-12-25T09:00:00Z", "done": ["Hecho"], "visuales": [A], **extra}
+    _entregada(store, "T", deliverable=entrega, **({"deliverableLog": log} if log else {}))
+    # valorada después de entregarse, ya no hay nada nuevo que enseñar
+    assert _feed(store)[0] == (["T"] if vista < entrega["at"] else [])
+
+
+def test_lo_de_una_entrega_que_devolvio_otro_sigue_por_ver(store: Store) -> None:
+    piezas.marcar(store, True)
+    _ensenada(store, A)
+    entrega = {"at": "2026-12-25T09:00:00Z", "done": ["Hecho"], "visuales": [B]}
+    log = [{"at": "2026-12-25T08:50:00Z", "visuales": [A]}]  # la devolvió el revisor
+    _entregada(store, "T", deliverable=entrega, deliverableLog=log)
+    resultados.cerrar(store, "T", {"accion": "aceptar", "entrega": entrega["at"]}, ahora=AHORA)
+    assert _feed(store) == ([], [A])
+
+
+def test_la_llamada_lee_la_imagen_de_un_resultado(store: Store) -> None:
+    """La voz no tiene carta «Resultado»: sin la imagen no diría nada de ese trabajo."""
+    piezas.marcar(store, True)
+    _ensenada(store, A)
+    _con_visuales(store, A)
+    assert [v["id"] for v in bandeja.items(store, None, AHORA)["visuales_por_juzgar"]] == [A]
+    assert _feed(store) == (["T"], [])

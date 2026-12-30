@@ -51,7 +51,9 @@ if TYPE_CHECKING:
 CONFIG, DOC = "config", "feed_resultados"  # desde cuándo salen
 ACCIONES = ("aceptar", "rehacer", "abandonar")
 LOG_ENTREGAS = 5
+CONTESTADA = "contestadaAt"  # en `deliverableLog`: la que la persona mandó rehacer
 _DEVUELTA = ("frontier", "pending")  # el estado en que la persona deja lo que devuelve
+_A_MEDIAS = ("parcial", "falla")  # `deliverable.verdict`
 MEDIOS_MAX = 3  # las imágenes que enseña la carta
 _QUIEN = "usuario"  # el `source` de un encargo por voz empieza así
 
@@ -284,7 +286,8 @@ def _ya_contestada(
     """¿La persona ya valoró, una a una, todas las imágenes de esta entrega? Volver a enseñárselas
     es preguntarle lo mismo. Ante la duda, no: peor es que no vea algo. Así que sale si aún no está
     revisada (aceptarla la cierra), si pidió cambiar una, si falta la ficha de alguna, si solo hay
-    bocetos (no son lo construido) o si devolvió la tarea después de valorarlas."""
+    bocetos (no son lo construido), si devolvió la tarea después de valorarlas o si las valoró a
+    mitad del trabajo y la entrega trae algo más (`_trae_algo_mas`)."""
     ids = d.get("visuales")
     if t.get("status") != "done" or not isinstance(ids, list):
         return False
@@ -293,13 +296,32 @@ def _ya_contestada(
         m.get("origen") in ("generada", "dibujo") for m in medios
     ):
         return False
-    devuelta = _devuelta(t)
+    valoradas = []
     for m in medios:
         v = veredictos.get(m["id"]) or {}
         at = _instante(v.get("at"))
-        if v.get("tipo") != "esta" or (devuelta and (at is None or at <= devuelta)):
+        if v.get("tipo") != "esta" or at is None:
             return False
-    return True
+        valoradas.append(at)
+    primera, devuelta = min(valoradas), _devuelta(t)
+    if devuelta and primera <= devuelta:
+        return False
+    entregada = _instante(d.get("at"))
+    return bool(entregada and primera >= entregada) or not _trae_algo_mas(t, d, primera)
+
+
+def _trae_algo_mas(t: dict[str, Any], d: dict[str, Any], visto: datetime) -> bool:
+    """¿Hay en la entrega algo que no estaba cuando valoró su imagen (`visto`)? Un enlace en vivo
+    que probar, algo sin terminar u otra entrega por medio: aquel 👍 era de una versión anterior."""
+    previas = t.get("deliverableLog")
+    return (
+        enlace_de(d) is not None
+        or str(d.get("verdict") or "cumple").lower() in _A_MEDIAS
+        or any(
+            isinstance(x, dict) and (at := _instante(x.get("at"))) and at > visto
+            for x in (previas if isinstance(previas, list) else [])
+        )
+    )
 
 
 def imagenes_en_resultado(
@@ -340,8 +362,10 @@ def imagenes_en_resultado(
             continue
         veredicto = t.get("veredicto")
         hasta = _instante(veredicto.get("entrega")) if isinstance(veredicto, dict) else None
-        # Contestar una entrega cierra también las de antes: son versiones de lo mismo
-        vistas = [d for d in suyas if hasta and (at := _instante(d.get("at"))) and at <= hasta]
+        # La última contestada y las que mandó rehacer; no las que devolvió otro sin que las viera
+        vistas = [
+            d for d in suyas if d.get(CONTESTADA) or (hasta and _instante(d.get("at")) == hasta)
+        ]
         # La que espera respuesta solo tapa la imagen donde se ve su carta
         if scope is None or t.get("scope") == scope:
             pide = pendiente(t, desde, t.get("scope") in revisados)
@@ -494,7 +518,7 @@ def cerrar(
             cambios |= {
                 "status": "frontier",
                 "deliverable": {"__delete__": True},
-                "deliverableLog": [*previas, d][-LOG_ENTREGAS:],
+                "deliverableLog": [*previas, {**d, CONTESTADA: at}][-LOG_ENTREGAS:],
                 "doneOn": {"__delete__": True},
                 "doneAt": {"__delete__": True},
                 "lane": {"__delete__": True},

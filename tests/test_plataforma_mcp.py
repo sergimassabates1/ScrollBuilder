@@ -191,6 +191,29 @@ def test_feed_cuenta_lo_que_la_voz_no_lee(nucleo: Nucleo, monkeypatch: pytest.Mo
     assert ficha["texto"] == "La landing ya está publicada"
 
 
+def test_la_imagen_de_un_resultado_no_se_cuenta_aparte(
+    nucleo: Nucleo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La voz lee la imagen suelta; en el chat va la carta «Resultado», y solo ella."""
+    imagen = {"key": "v:" + "a" * 32, "id": "a" * 32, "scope": "web", "title": "Charla"}
+    imagen |= {"titulo": "Portada nueva", "nota": "", "since": "2026-12-25T09:00:00Z"}
+    imagen |= {"session": "s1", "clase": "imagen", "origen": "captura"}
+    carta = {"key": "e:WEB-9@x", "id": "WEB-9", "scope": "web", "title": "Landing entregada"}
+    original = bandeja.items
+
+    def items(
+        store: Any, scope: Any, ahora: Any, ficha_de: Any = None, registro: Any = None
+    ) -> Any:
+        b = original(store, scope, ahora, ficha_de, registro)
+        if registro is None:
+            return {**b, "visuales_por_juzgar": [imagen]}
+        return {**b, "visuales_por_juzgar": [], "resultados": [carta]}
+
+    monkeypatch.setattr(bandeja, "items", items)
+    dicho = _llamar("feed")[0]
+    assert "Landing entregada" in dicho and "Portada nueva" not in dicho
+
+
 def test_una_carta_larga_tambien_sale(nucleo: Nucleo) -> None:
     _chat(nucleo)
     doc = nucleo.store.get("tasks", "WEB-1")

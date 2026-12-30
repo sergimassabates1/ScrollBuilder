@@ -836,3 +836,9 @@ def test_un_enlace_o_un_boceto_no_quitan_una_captura_con_su_titulo(store: Store)
     # el concepto de «Panel» queda superado por la última captura: la de antes no cae con él
     _dos_turnos(store, antes, [*despues, _con("e", "Otra")])
     assert _salen(store) == ["a", "b", "c", "e"]
+
+
+def test_si_vuelve_solo_una_de_dos_con_el_mismo_titulo_siguen_todas(store: Store) -> None:
+    dos = [_con("a", "Portada"), _con("b", "Portada")]
+    _dos_turnos(store, dos, [_con("c", "Portada")])
+    assert _salen(store) == ["a", "b", "c"]  # no se sabe a cuál sustituye
