@@ -186,8 +186,9 @@ def test_la_tarjeta_no_se_mueve_al_repintar_ni_envia_dos_veces(
         "Empezar por aquí",
         "Prefiero contarlo yo",
     ]
-    assert res["quieta"] and res["pedidas"] == 0
+    assert res["quieta"] and res["pedidas"] == 0 and res["vuelta"]
     assert [e["scope"] for e in res["envios"]] == [sid]
+    assert "abrir en mayo" in res["envios"][0]["texto"]
 
 
 @pytest.mark.parametrize("ancho", [390, 375])

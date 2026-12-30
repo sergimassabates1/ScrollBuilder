@@ -2011,7 +2011,7 @@
         requestAnimationFrame(poner);
         setTimeout(() => { if (turnosC.isConnected && turnosC.scrollTop === 0 && (S.chat.alFondo || S.chat.scroll > 200)) poner(); }, 300); // las imágenes aún cargan
       }
-    } else pintarNueva();
+    } else pintarNueva(enSitio === true);
     refrescarBajar();
   }
 
@@ -2734,9 +2734,9 @@
     : scope
     ? `Claude trabajará en ${nombreScope(scope)}, con su contexto y sus reglas.`
     : "Para preguntar algo suelto. Claude no carga ningún proyecto ni reglas: busca en la web y lee lo que adjuntes, y gasta mucho menos.");
-  function pintarNueva() {
+  function pintarNueva(enSitio) { // `enSitio`: el chat no ha salido de la página
     const n = S.chat.nueva;
-    if (n && mantenerRecien(n)) return;
+    if (n && enSitio && mantenerRecien(n)) return;
     turnosC.replaceChildren();
     if (!n) {
       cabecera("Chat");
@@ -2783,7 +2783,7 @@
   }
 
   // La app se repinta sola cada poco: con la tarjeta ya puesta se deja donde está (su página no se recarga, el foco no se
-  // pierde y un envío en marcha sigue siendo uno) y solo se pone al día lo de alrededor.
+  // pierde y un envío en marcha sigue siendo uno) y solo se pone al día lo de alrededor. Al volver de otra vista se pide otra vez.
   const conConversacion = (scope) => misSesiones().some((s) => s.data.scope === scope);
   let recien = null; // {n, scope, nodo}
   function mantenerRecien(n) {

@@ -61,6 +61,16 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
       return document.querySelector(".pn-tarjeta") === suya && document.activeElement === en;
     });
     out.pedidas = pedidas - antes;
+    // Lo que cambia mientras se está en otra vista sale al volver.
+    await p.evaluate(() => window.SBT.setView("ajustes"));
+    await p.waitForSelector(".pn-tarjeta", { state: "detached" });
+    await p.route("**/api/proyecto-nuevo/tarjeta/*", async (r) => {
+      const res = await r.fetch(), c = await res.json();
+      c.recien.objetivo = "abrir en mayo";
+      await r.fulfill({ response: res, json: c });
+    });
+    await p.evaluate(() => window.SBT.setView("chat"));
+    out.vuelta = await p.locator(".pn-tarjeta", { hasText: "abrir en mayo" }).waitFor({ timeout: 5000 }).then(() => true, () => false);
     // Un repintado con el envío en marcha no deja enviar otra vez.
     let soltar;
     const suelto = new Promise((r) => { soltar = r; });
