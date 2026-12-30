@@ -1,5 +1,4 @@
 {
- "El proyecto espera tu respuesta para seguir": "The project is waiting for your answer to continue",
  "\n\n**{0}**: de {1} a {2} tokens de contexto.\n\n": "\n\n**{0}**: from {1} to {2} context tokens.\n\n",
  "\n\nArchivos adjuntos (el usuario los ha subido desde la bandeja; léelos con Read, que también abre imágenes y PDF):\n": "\n\nAttached files (the user uploaded them from the inbox; read them with Read, which also opens images and PDFs):\n",
  "\n\nLANGUAGE (this overrides any language rule above): the user uses the app in English. Always speak English. Quoted phrases in these instructions are examples: say them in English («sí» is “yes”, «deshaz» is “undo”, «cancela» is “cancel”, «tú decides» is “you decide”). Tool results may arrive in Spanish: tell them in English. Write task requests and comments in the user's own words. Date arguments such as `cuando` must be written in Spanish («mañana», «el lunes», «en 2 horas»).": null,
@@ -1668,6 +1667,7 @@
  "El otro dispositivo no manda audio desde hace {0}.": "The other device hasn’t sent audio for {0}.",
  "El plugin ha cambiado desde que lo miraste. Esto es lo que pide ahora.": "The plugin changed since you looked. This is what it asks for now.",
  "El primer mensaje de su conversación, con todo lo que el usuario ha contado de él: esa conversación no ve esta.": null,
+ "El proyecto espera tu respuesta para seguir": "The project is waiting for your answer to continue",
  "El proyecto no tiene nada guardado todavía.": "The project has nothing saved yet.",
  "El proyecto «{0}» ya está, pero no se le pudo poner el límite y por eso no ha empezado su conversación. El límite se pone en «En directo».": "The project “{0}” is there, but its limit couldn’t be set, so its conversation hasn’t started. You can set the limit in “Live”.",
  "El proyecto «{0}» ya está, pero su primera conversación no ha arrancado. Se abre desde su nombre, encima de donde se escribe.": "The project “{0}” is there, but its first conversation didn’t start. Open it from its name, above the text box.",

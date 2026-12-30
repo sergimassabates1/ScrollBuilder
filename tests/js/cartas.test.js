@@ -335,7 +335,7 @@ test("en el Feed, lo más nuevo arriba, sea cual sea su prioridad; sin fecha, al
   const tanda = C.repartir({ preguntas_chat: [1, 2, 3].map((n) => con(`p${n}`, `2026-12-03T08:00:00.00${n}Z`, 3)) });
   assert.deepEqual(C.loNuevoArriba(tanda).map((c) => c.id), ["p1", "p2", "p3"]); // las de una misma tanda, en su orden
   // Lo que tiene parado un proyecto va delante aunque sea más viejo, también cada pregunta de su consulta.
-  const parte = { id: "parte", since: cartas[0].since, key: "c:m~1", parte: { madre: { key: "c:m" } } };
+  const parte = { id: "parte", since: "2026-12-05T08:00:00Z", key: "c:m~1", parte: { madre: { key: "c:m" } } };
   const orden = C.loNuevoArriba([...cartas.map((c) => ({ ...c, key: c.id })), parte], ["vieja", "c:m"]);
   assert.deepEqual(orden.slice(0, 2).map((c) => [c.id, c.para]), [["parte", true], ["vieja", true]]);
   assert.ok(orden.slice(2).every((c) => !c.para));
