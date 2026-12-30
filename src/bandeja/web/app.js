@@ -2217,9 +2217,9 @@
   function hace(segundos) {
     const dia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
     const d = new Date(segundos * 1000), dias = Math.round((dia(new Date()) - dia(d)) / 864e5);
-    if (dias <= 0) return /*tr*/"hoy";
-    if (dias === 1) return /*tr*/"ayer";
-    if (dias < 30) return /*tr*/`hace ${dias} días`;
+    if (dias <= 0) return /*tr*/"cambiada hoy";
+    if (dias === 1) return /*tr*/"cambiada ayer";
+    if (dias < 30) return /*tr*/`cambiada hace ${dias} días`;
     return d.toLocaleDateString("es-ES", { month: "short", year: "numeric" });
   }
   function caraCarpeta(c) {
