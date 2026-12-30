@@ -324,7 +324,7 @@
       const desp = paraDespues();
       // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
       const enMarcha = !!(window.SBN.hayEnMarcha && window.SBN.hayEnMarcha());
-      const decisiones = cartas.filter((c) => !["demostracion", "al-renovar", "cumplido"].includes(c.tipo)).length; // un aviso para leer no es una decisión
+      const decisiones = P.decisiones(cartas);
       E.enMarcha = enMarcha;
       const sig = JSON.stringify([enMarcha, E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, colorDe(p.scope).b, logoDe(p.scope), p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
       actualizarJuego(cartas);

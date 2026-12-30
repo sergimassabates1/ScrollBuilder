@@ -6,12 +6,13 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **«Volver atrás» tiene pantalla.** En «Ajustes › Por proyecto» (o escribiendo «volver» en «Más») vuelves con un toque a como estaba tu proyecto ayer, y lo de hoy queda guardado. Desde ahí ves las versiones anteriores y, si quieres, pones una copia en otra carpeta.
+- **El Feed cuenta las imágenes por juzgar** en «N decisiones». Y pasar de «Modelos» a «Permisos» desde «Más» ya no deja un «atrás» que no hace nada.
 - **Un chat cortado se sigue reanudando solo con el equipo muy cargado.** Si el turno tardaba en cerrarse más que la espera, el reintento se perdía y quedaba solo el botón.
 - **La cola de publicación instala y comprueba Scroll Builder antes de guardar en `main`**: no lo hacía si la dirección del repositorio estaba escrita con otras mayúsculas. Si hay algo abierto que un reinicio cortaría, no se queda parada: el cambio sale como «en main, sin instalar» hasta que la app instalada lo lleve.
 - **El Feed ya no se queda en blanco si la lista de proyectos no contesta.** A los pocos segundos salen las cartas, se pueden contestar y el nombre del proyecto llega cuando responde.
 - **Lo que pides en el chat y no se acaba allí, queda apuntado.** Si algo sigue en marcha, es para después, se queda a medias o espera algo tuyo, Claude lo convierte en tarea y vuelve a tu Feed.
 - **Webs privadas en «Publicar».** Tu web puede quedarse en tu equipo y abrirse en tu Scroll Builder, en `/w/<proyecto>/`, solo con tu sesión; con el ordenador apagado no se abre. La web corre aislada: no puede leer tu sesión ni tus proyectos (un código suyo sí podría mandar fuera lo que la propia web lleva). Cada página viaja entera, así que no carga nada de fuera (letras o librerías de internet) ni funcionan los formularios.
-- **Con la cola de publicación encendida, las tareas que hace una persona del equipo (CTO, CPO…) ya pueden publicar y revisar.** Antes no les llegaba la herramienta.
+- **Con la cola de publicación encendida, las tareas que hace una persona del equipo de Claude ya pueden publicar y revisar.** Antes no les llegaba la herramienta.
 - **Un proyecto sin tokens asignados ya no pone nada en tu Feed.** Si le pusiste límite 0, o elegiste un reparto y le dejaste a 0 % o fuera de él, sus preguntas y avisos se guardan y vuelven al darle tokens: enciéndelo en el reparto o ponle un límite. Sin reparto elegido no cambia nada.
 - **`bandeja encargos` cuenta lo que pides en el chat y no queda apuntado**, y por eso no vuelve al Feed. Solo da recuentos: no guarda ni enseña tus mensajes.
 - **Lo que pides en el chat de un proyecto sale con el nombre de ese proyecto.** Si Claude no lo apuntaba al crear la tarea, el «Resultado» salía como «Para todos» y la tarea no estaba en la lista del proyecto.

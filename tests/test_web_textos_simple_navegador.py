@@ -65,6 +65,7 @@ def test_con_decisiones_se_cuentan_y_ajustes_se_abre_por_su_sitio(
         v = r[ancho]
         assert v["cabecera"] == t["cabecera"] and v["cabe"] and v["vacio"] == ""
         assert set(t["entradas"]) <= set(v["avanzado"])
+        assert v["atras"] == "cartas"
         for sitio, titulo in zip(("permisos", "modelos"), t["titulos"], strict=True):
             visto = v[sitio]
             assert visto["toques"] == 2 and visto["titulo"].startswith(titulo), visto

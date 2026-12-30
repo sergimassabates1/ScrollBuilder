@@ -1427,6 +1427,8 @@ function navPush(reemplazar){
   const huerfana=!!(cur&&cur.sbHojaHuerfana);
   if(navIgual(st,cur)) return;
   if(cur&&cur.h&&!st.h) reemplazar=true; /* de la hoja se sale a otro sitio: su entrada se aprovecha, no queda debajo */
+  /* Elegir en «Más» donde ya se estaba (de Modelos a Permisos): su entrada repetiría la de detrás y habría un «atrás» que no hace nada. */
+  if(reemplazar&&cur&&cur.m&&!st.m&&cur.d>0&&navIgual(st,cur.a)){ history.back(); return; }
   try{ if(huerfana){st.d=(cur.d||0)+1;st.a=navFoto(cur);history.replaceState(st,"",navUrl(st));} else if(cur&&!reemplazar){st.d=(cur.d||0)+1;st.a=navFoto(cur);history.pushState(st,"",navUrl(st));} else {st.d=cur?cur.d||0:0;st.a=cur?cur.a||null:null;history.replaceState(st,"",navUrl(st));} }catch(e){}
 }
 /* Los «‹» y «Cerrar» de la página: si la entrada de detrás es esto mismo cerrado, vuelven atrás de
