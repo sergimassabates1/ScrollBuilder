@@ -24,11 +24,16 @@ DOCS = {
     "liso": f"<style>h1{{color:#5e6ad2}}</style><h1>Sin fondo</h1>{TABLA}",
     "oscuro": "<style>body{margin:0}.p{min-height:100vh;background:#0f172a;color:#e2e8f0}</style>"
     f'<div class="p"><h1>Solo oscuro</h1>{TABLA}</div>',
+    "esquema": f"<style>:root{{color-scheme:light dark}}</style><h1>Los dos</h1>{TABLA}",
+    "meta": '<meta name="color-scheme" content="light dark"><style>h1{margin:0}</style>'
+    f"<h1>Los dos</h1>{TABLA}",
+    "portada": "<style>body{margin:0;background:#fff}.h{height:75vh;background:#0f172a;color:#fff}"
+    f'</style><div class="h"><h1>Portada</h1></div>{TABLA}',
 }
 
 
-@pytest.fixture(scope="module")
-def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+@pytest.fixture(scope="module", params=["light", "dark"])
+def res(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     tmp = tmp_path_factory.mktemp("tema")
     store = Store(tmp / "t.db")
     with servidor(tmp, store, RunnerFalso(store)) as url:
@@ -38,10 +43,16 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
             ruta: Path = tmp / f"{nombre}.html"
             ruta.write_text(html, encoding="utf-8")
             ids.append(f"{nombre}={alm.guardar({'ruta': str(ruta), 'titulo': nombre})['id']}")
+        ruta = tmp / "mudo.html"
+        csp = "<meta http-equiv=Content-Security-Policy content=\"script-src 'none'\">"
+        ruta.write_text(f"<head>{csp}</head><p>Hola</p>", encoding="utf-8")
+        ids.append(f"mudo={alm.guardar({'ruta': str(ruta), 'titulo': 'mudo'})['id']}")
         foto = tmp / "foto.png"
         png(foto, 2, 390, 844)
         ids.append(f"foto={alm.guardar({'ruta': str(foto), 'titulo': 'Foto'})['id']}")
-        return guion("tema_html_navegador.js", url, carpeta_capturas(tmp), extra=ids)
+        return guion(
+            "tema_html_navegador.js", url, carpeta_capturas(tmp), extra=[request.param, *ids]
+        )
 
 
 @pytest.mark.parametrize("doc", DOCS)
@@ -54,7 +65,11 @@ def test_cualquier_html_se_ve_de_dia_y_de_noche(res: dict[str, Any], doc: str) -
 def test_la_eleccion_se_recuerda_y_automatico_la_quita(res: dict[str, Any]) -> None:
     assert res["errores"] == []
     assert res["alReabrir"] == "oscuro"
-    assert res["automatico"] == {"tema": "claro", "guardado": None, "marcado": "Automático"}
+    assert res["automatico"] == {"tema": res["equipo"], "guardado": None, "marcado": "Automático"}
+
+
+def test_un_html_sin_scripts_no_ofrece_cambiar(res: dict[str, Any]) -> None:
+    assert res["mudo"] == {"luz": False, "tema": None}
 
 
 def test_descargar_baja_el_fichero_con_su_nombre(res: dict[str, Any]) -> None:

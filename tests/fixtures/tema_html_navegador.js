@@ -1,12 +1,12 @@
-// Día y noche, y descargar, en el visor. Uso: node tema_html_navegador.js <playwright> <url> <carpeta> <nombre=id>… Última línea: JSON.
-const [, , PW, URL, OUT, ...DOCS] = process.argv;
+// Día y noche, y descargar, en el visor. Uso: node tema_html_navegador.js <playwright> <url> <carpeta> <light|dark> <nombre=id>… Última línea: JSON.
+const [, , PW, URL, OUT, EQUIPO, ...DOCS] = process.argv;
 const { chromium } = require(PW);
 
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light", acceptDownloads: true });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: EQUIPO, acceptDownloads: true });
   const p = await ctx.newPage();
-  const res = { errores: [], luz: {}, bajados: [] };
+  const res = { equipo: EQUIPO === "dark" ? "oscuro" : "claro", errores: [], luz: {}, bajados: [] };
   p.on("pageerror", (e) => res.errores.push(e.message));
   await p.goto(URL);
   await p.fill("input[name=usuario]", "ana");
@@ -27,7 +27,7 @@ const { chromium } = require(PW);
     return (r * 299 + g * 587 + a * 114) / 1000;
   }, `data:image/png;base64,${foto.toString("base64")}`);
   const cerrar = async () => { await p.click(".vis-cerrar"); await p.locator(".vis-full").waitFor({ state: "detached" }); await p.waitForTimeout(150); };
-  for (const n of Object.keys(ids).filter((x) => x !== "foto")) {
+  for (const n of Object.keys(ids).filter((x) => x !== "foto" && x !== "mudo")) {
     await p.evaluate(() => localStorage.removeItem("sb-tema-html"));
     await abrir(n, "html");
     await p.waitForFunction(() => document.querySelector(".vis-full").dataset.tema);
@@ -37,7 +37,7 @@ const { chromium } = require(PW);
       await esperar(t);
       await p.mouse.move(200, 500);
       await p.waitForTimeout(300);
-      r[t] = await luz(await p.screenshot({ path: `${OUT}/tema-${n}-${t}.png` }));
+      r[t] = await luz(await p.screenshot({ path: `${OUT}/tema-${EQUIPO}-${n}-${t}.png` }));
       r.cabecera.push(await tema());
     }
     res.luz[n] = r;
@@ -49,10 +49,14 @@ const { chromium } = require(PW);
   await p.click(".vis-mas");
   await p.screenshot({ path: `${OUT}/tema-detalles.png` });
   await p.click('.vis-temas [data-t=""]');
-  await esperar("claro");
+  await esperar(res.equipo);
   res.automatico = await p.evaluate(() => ({ tema: document.querySelector(".vis-full").dataset.tema, guardado: localStorage.getItem("sb-tema-html"), marcado: document.querySelector('.vis-temas [aria-pressed="true"]').textContent }));
   const bajar = async () => { const [d] = await Promise.all([p.waitForEvent("download"), p.click(".vis-bajar")]); res.bajados.push(d.suggestedFilename()); };
   await bajar();
+  await cerrar();
+  await abrir("mudo", "html");
+  await p.waitForTimeout(500);
+  res.mudo = await p.evaluate(() => ({ luz: !document.querySelector(".vis-luz").hidden, tema: document.querySelector(".vis-full").dataset.tema || null }));
   await cerrar();
   await abrir("foto", "imagen");
   await p.waitForTimeout(300);

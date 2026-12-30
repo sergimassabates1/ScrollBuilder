@@ -25,13 +25,21 @@
   function ponerTema(t) {
     tema = vale(t);
     try { if (tema) localStorage.setItem(CLAVE_TEMA, tema); else localStorage.removeItem(CLAVE_TEMA); } catch (_) { /* sin almacenamiento */ }
+    for (const f of document.querySelectorAll("iframe[data-visual]")) delete f.dataset.auto;
     for (const f of document.querySelectorAll("iframe[data-visual]")) f.contentWindow.postMessage({ sbPon: tema }, "*");
   }
   // Un marco que cargó después de elegir (los de más abajo cargan tarde) aún trae el de antes: se le dice.
   window.addEventListener("message", (ev) => {
     const t = ev.data && vale(ev.data.sbTema);
-    if (!t || !tema || t === tema) return;
-    for (const f of document.querySelectorAll("iframe[data-visual]")) if (f.contentWindow === ev.source) f.contentWindow.postMessage({ sbPon: tema }, "*");
+    if (!t || t === tema) return;
+    for (const f of document.querySelectorAll("iframe[data-visual]")) {
+      if (f.contentWindow !== ev.source) continue;
+      if (!tema) { // en automático vale lo que diga, salvo que cargara con una elección ya quitada: se le dice una vez
+        if (f.dataset.auto || !String(f.getAttribute("src")).includes("#sbtema=")) continue;
+        f.dataset.auto = "1";
+      }
+      f.contentWindow.postMessage({ sbPon: tema }, "*");
+    }
   });
   // Lo que se puede pintar: un fichero del almacén o un enlace web.
   const valido = (v) => !!v && (v.clase === "url" ? web(v.url) : !!ETIQUETA[v.clase] && !!ruta(v));
@@ -681,11 +689,11 @@
       poner(luz, trazo(noche ? /*id*/"M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" : /*id*/"M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"));
       for (const [de, b] of botonesTema) b.setAttribute("aria-pressed", String(de === tema));
     }
-    function elegirTema(t) { ponerTema(t); pintarTema(tema || el.dataset.tema); }
+    function elegirTema(t) { ponerTema(t); pintarTema(el.dataset.tema); } // la cabecera cambia cuando el documento contesta
     const oirTema = (ev) => {
       if (!el.isConnected) { window.removeEventListener("message", oirTema); return; }
       const f = pista.querySelector("iframe");
-      if (f && ev.source === f.contentWindow && ev.data && vale(ev.data.sbTema)) pintarTema(ev.data.sbTema);
+      if (f && ev.source === f.contentWindow && ev.data && vale(ev.data.sbTema)) { luz.hidden = temas.hidden = false; pintarTema(ev.data.sbTema); }
     };
 
     // Los botones se ven al abrir, al tocar o al mover el ratón, y se van solos para dejar la imagen entera.
@@ -774,8 +782,8 @@
       nota.textContent = v.nota || "";
       nota.hidden = !v.nota;
       poner(bajarSlot, descargar(v));
-      luz.hidden = temas.hidden = v.clase !== "html" || !!v.aislada;
-      pintarTema(tema);
+      luz.hidden = temas.hidden = true; // salen cuando el HTML contesta: el que no corre scripts no puede cambiar
+      pintarTema("");
       cuenta.textContent = `${i + 1} de ${lista.length}`;
       opcion.textContent = v.opcion || "";
       opcion.hidden = !v.opcion;
