@@ -617,3 +617,24 @@ def test_quien_escribio_lo_devuelto_no_lo_cuela_aprobando_lo_de_encima(tmp_path:
         m.cola.revisar("demo", encima["sha"], "autor-a", True)
     m.cola.pasada("demo")
     assert m.main() == ["base"]
+
+
+def test_volver_a_probar_no_cuela_lo_apartado_que_lleva_debajo_un_no(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+    falla = [True]
+    m.montar(
+        config(tmp_path, "demo"),
+        instalar=lambda clon, sha, c: ("fallo", "una vez") if falla else ("sin_instalar", ""),
+    )
+    carpeta = m.agente("a", {"a.txt": "mal"})
+    abajo = m.cola.pedir("demo", carpeta, "autor")
+    commit(carpeta, {"b.txt": "b"}, "encima")
+    encima = m.cola.pedir("demo", carpeta, "autor")
+    m.cola.revisar("demo", encima["sha"], "rev1", True)
+    m.cola.pasada("demo")
+    assert m.estados()["encima"] == cola.PARADO
+    falla.clear()
+    m.cola.revisar("demo", abajo["sha"], "rev2", False, "no")
+    m.cola.reintentar("demo")
+    m.cola.pasada("demo")
+    assert m.main() == ["base"]

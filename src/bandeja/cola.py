@@ -400,7 +400,7 @@ class Cola:
             )
         if not aprueba:  # el «sí» que se dio a lo de encima no contaba con este «no»
             for o in otros:
-                if o["estado"] in (ESPERANDO, PUBLICANDO) and debajo(sha, o["sha"]):
+                if o["estado"] != DENTRO and debajo(sha, o["sha"]):
                     self._hacer("UPDATE cambios SET revisor='' WHERE id=?", o["id"])
         self._hacer(
             "UPDATE cambios SET revisor=?, estado=?, motivo=?, veto=? WHERE id=?",
