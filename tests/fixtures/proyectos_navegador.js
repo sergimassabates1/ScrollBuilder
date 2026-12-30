@@ -54,9 +54,10 @@ const { chromium } = require(PW);
   await solo(pc).locator("button[type=submit]").click();
   await pc.waitForSelector(".pr-editar", { state: "detached" });
   await pc.reload();
-  await pc.waitForFunction(() => window.BandejaExt && document.querySelector("#content"));
-  await ir(pc);
-  await bloque(pc).locator(".pr-nombre").click();
+  // La recarga devuelve al proyecto que estaba abierto, cuando la app acaba de arrancar: pedir la lista antes
+  // de eso la ve o no según quién llegue primero.
+  await pc.waitForSelector("html[data-sb-listo]");
+  await solo(pc).waitFor();
   res.tras_recargar = [await solo(pc).locator(".pr-obj").textContent(), await solo(pc).locator(".pr-med span").textContent()];
 
   // Alguien lo cambia en otro sitio con el editor abierto: no se pisa sin avisar
