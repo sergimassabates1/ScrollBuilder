@@ -76,6 +76,7 @@ API_EXT = [
     "hayControlPregunta",
     "irA",
     "itemBandeja",
+    "logoScope",
     "nombreScope",
     "pendientes",
     "persona",
