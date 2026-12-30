@@ -20,7 +20,7 @@ diciendo qué. Si el proyecto o tu encargo traen su propia forma de revisar, sig
 |---|---|
 | Pasa y lo has comprobado tú | `done`, con `doneOn` (`AAAA-MM-DD`) y `check.result: "pasa"` |
 | No pasa pero se puede seguir | `frontier`, `verdict: "parcial"`, `check.result: "no-pasa"` y lo que falta en `notDone` y en `lastAction.summary` |
-| Es una decisión, o depende del gusto de la persona | `blocked-question` con `question {id, at, text, to: "yo", options, recommendation}` |
+| Es una decisión, o depende del gusto de la persona | `blocked-question` con `question {id, at, text, to: "yo", options, recommendation}` (`recommendation`: el texto exacto de una opción) |
 | Falta un acceso o el entorno está roto | `failed`, con el motivo |
 
 Una evidencia que no se abre o una comprobación que no puedes repetir no dan `done`.

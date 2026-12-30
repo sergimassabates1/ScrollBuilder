@@ -85,6 +85,29 @@ def test_recommended_igual() -> None:
     assert bandeja.recomendada([], None) is None
 
 
+@pytest.mark.parametrize(
+    ("opciones", "recomendacion", "indice"),
+    [
+        (["Antes lo veo", "Publicar ya"], "Publicar ya: es reversible", 1),
+        (["No", "Sí, crea una temporal (recomendada)"], "Sí, crea una temporal", 1),
+        (["Publicar", "Publicar: solo la web"], "Publicar: solo la web. Lo demás, luego", 1),
+        (["No, déjalo", "Sí, fusiónalo"], "Sí: solo quita permisos", 1),
+        (["Cancelar las dos", "Mantenerlas"], "Opción 1: ya está descartado", 0),
+        (["Pasada final", "Aceptar el canje"], "La primera: el texto se ve antes", 0),
+        (["Publicar", "Esperar (Recomendada)"], None, 1),
+        # Lo que no está claro no se señala.
+        (["Sí, hoy", "Sí, mañana"], "Sí: cuanto antes", None),
+        (["Publicar", "Esperar"], "Publicarlo mañana no cambia nada", None),
+        (["Publicar", "Esperar"], "La primera vez conviene esperar", None),
+        (["No", "Probar"], "No hace falta decidirlo hoy", None),
+    ],
+)
+def test_una_recomendacion_escrita_como_frase(
+    opciones: list[str], recomendacion: str | None, indice: int | None
+) -> None:
+    assert bandeja.recomendada(opciones, recomendacion) == indice
+
+
 def test_item_trae_opciones_y_version(store: Store) -> None:
     item = bandeja.items(store, None, AHORA)["preguntas"][0]
     assert item["options"] == ["A) Publicar", "B) Cambios", "C) No publicar"]

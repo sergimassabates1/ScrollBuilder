@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -43,6 +44,20 @@ _CLAVE = re.compile(r"^[a-z]:[A-Za-z0-9_\-.~:@+]{1,190}$")
 POSPUESTA_MAX = timedelta(days=366)
 EN_MARCHA_VENTANA = timedelta(hours=24)
 _LETRA = re.compile(r"^\s*([A-Z])\s*[\):.\-·]")
+_MARCA = re.compile(r"\(\s*(?:recomendad[ao]|recommended)\s*\)", re.IGNORECASE)
+# Lo que separa la opción del motivo, y lo que separa su arranque del resto (no el punto de «1.5»).
+_SIGUE = re.compile(r"\s*(?:$|[,:;(\u2014\u2013]|\.(?!\d)| - | porque | because )")
+_CORTE = re.compile(r"[,:;(\u2014\u2013]|\.(?!\d)| - ")
+# «Opción 2: …» o «La primera: …», ya sin tildes; «La primera vez…» no es un puesto.
+_ORDINALES = {
+    **{"primera": 1, "segunda": 2, "tercera": 3, "cuarta": 4},
+    **{"first": 1, "second": 2, "third": 3, "fourth": 4},
+}
+_PUESTO = re.compile(
+    r"(?:(?:la )?(?:opcion|option) ([1-4])|(?:la|the) "
+    r"(primera|segunda|tercera|cuarta|first|second|third|fourth)(?: opcion| one| option)?)"
+    r"\s*(?:$|[,:;(.\u2014\u2013])"
+)
 # Los visuales que van con la pregunta de una tarea (sus ids, en `question.visuales`).
 VISUALES_MAX = 6
 _ID_VISUAL = re.compile(r"^[0-9a-f]{32}$")
@@ -139,20 +154,47 @@ def _hora_en_orden(at: str, orden: int, varias: bool) -> str:
     return dt.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def _llano(texto: str) -> str:
+    """Sin la marca «(Recomendada)», sin tildes ni mayúsculas y con los espacios juntos."""
+    plano = unicodedata.normalize("NFKD", _MARCA.sub(" ", texto).casefold())
+    return " ".join("".join(c for c in plano if not unicodedata.combining(c)).split())
+
+
 def recomendada(options: list[str], recommendation: str | None) -> int | None:
-    """Índice de la opción recomendada: igual al texto, o la que empieza por la misma letra."""
+    """Índice de la opción recomendada. `recommendation` debería ser el texto de la opción, pero a
+    menudo es una frase: vale la que empieza por la opción, por su letra o su puesto («La primera:»)
+    o por el mismo arranque («Sí:»). Si podrían ser dos, ninguna. Sin nada que case, la única opción
+    que lleve la marca escrita."""
+    marcadas = [i for i, op in enumerate(options) if _MARCA.search(op)]
+    marcada = marcadas[0] if len(marcadas) == 1 else None
     if not recommendation:
-        return None
-    for i, op in enumerate(options):
-        if op.strip() == recommendation.strip():
-            return i
+        return marcada
+    frase = _llano(recommendation)
+    textos = [_llano(op).rstrip(" .,;:") for op in options]
+    # La opción entera y detrás el motivo; si caben dos («Publicar», «Publicar: ya»), la más larga.
+    enteras = [
+        (len(t), i)
+        for i, t in enumerate(textos)
+        if t and frase.startswith(t) and _SIGUE.match(frase[len(t) :])
+    ]
+    if enteras:
+        largo, indice = max(enteras)
+        return indice if [n for n, _ in enteras].count(largo) == 1 else marcada
     letra = _LETRA.match(recommendation)
     if letra:
         for i, op in enumerate(options):
             m = _LETRA.match(op)
             if m and m.group(1) == letra.group(1):
                 return i
-    return None
+    puesto = _PUESTO.match(frase)
+    if puesto:
+        dicho = puesto.group(1) or puesto.group(2)
+        n = int(dicho) if dicho.isdigit() else _ORDINALES[dicho]
+        if 0 < n <= len(options):
+            return n - 1
+    arranque = _CORTE.split(frase, maxsplit=1)[0].strip()
+    mismas = [i for i, t in enumerate(textos) if _CORTE.split(t, maxsplit=1)[0].strip() == arranque]
+    return mismas[0] if arranque and len(mismas) == 1 else marcada
 
 
 def _desde(t: dict[str, Any]) -> str:
