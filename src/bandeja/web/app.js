@@ -2789,6 +2789,15 @@
   // pierde y un envío en marcha sigue siendo uno) y solo se pone al día lo de alrededor. Al volver de otra vista se pide otra vez.
   const conConversacion = (scope) => misSesiones().some((s) => s.data.scope === scope);
   let recien = null; // {n, scope, nodo}
+  const empezados = new Set(); // proyectos cuyo primer mensaje ya llegó y aún no está en la lista
+  // ¿Ya hay un primer mensaje de `scope` saliendo, guardado en el móvil o confirmado? «Empezar por aquí» no lo repite.
+  const primerMensajeEnCamino = (scope) => empezados.has(scope) || conConversacion(scope) || saliendo("nueva", scope)
+    || (!!cola && cola.lista().some((i) => i.tipo === "mensaje" && i.ruta === "/api/sesiones" && i.estado !== "fallido" && i.cuerpo.scope === scope));
+  function ajustarRecien() {
+    const b = recien && recien.nodo.querySelector(".pn-crear");
+    if (b) b.disabled = primerMensajeEnCamino(recien.scope);
+  }
+  window.addEventListener("sb-cola", ajustarRecien); // lo guardado salió, falló o se descartó
   function mantenerRecien(n) {
     if (!recien || recien.n !== n || recien.scope !== n.scope || !turnosC.contains(recien.nodo) || zonaComponer.dataset.clave !== "nueva" || conConversacion(n.scope)) return false;
     const op = zonaComponer.querySelector(".c-opciones");
@@ -2812,17 +2821,18 @@
     vacio.textContent = ""; // que el texto no asome antes que la tarjeta
     const tarjeta = await window.SBPN.tarjeta(scope, {
       async alEmpezar(mensaje) {
-        const c = compositores.get(zonaComponer.dataset.clave);
-        if (c.btn.disabled) return false;
+        const clave = zonaComponer.dataset.clave, c = compositores.get(clave);
+        if (c.btn.disabled || primerMensajeEnCamino(scope)) return ajustarRecien();
+        const fijado = c.alEnviar.fijar(), fin = apuntarEnvio(clave, fijado.scope, mensaje);
         c.btn.disabled = true;
-        try { await c.alEnviar(mensaje, [], c.alEnviar.fijar()); return true; }
-        catch (e) { avisoBreve(e.message || "No se pudo enviar."); return false; }
-        finally { c.btn.disabled = false; }
+        try { await c.alEnviar(mensaje, [], fijado); }
+        catch (e) { avisoBreve(e.message || "No se pudo enviar."); }
+        finally { c.btn.disabled = false; fin(); }
       },
       alContar() { const ta = zonaComponer.querySelector("textarea"); if (ta) ta.focus(); },
     }).catch(() => null);
     if (S.chat.nueva !== n || n.scope !== scope || !vacio.isConnected || vacio.textContent) return;
-    if (tarjeta) { vacio.replaceChildren(tarjeta); recien = { n, scope, nodo: tarjeta }; } else vacio.textContent = textoNueva(scope, n.model || deNivel(n));
+    if (tarjeta) { vacio.replaceChildren(tarjeta); recien = { n, scope, nodo: tarjeta }; ajustarRecien(); } else vacio.textContent = textoNueva(scope, n.model || deNivel(n));
   }
 
   // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los que más tokens tienen asignados, «Ver más» y «+».
@@ -2947,7 +2957,7 @@
   function llevarAlBorradorNuevo(id) {
     const cuadro = id && compositores.get(id), destino = compositores.get("nueva");
     if (!cuadro || cuadro.btn.disabled || cuadro.voz.vivo() || (destino && (destino.btn.disabled || destino.voz.vivo()))) return;
-    if (enVuelo.get(id) || enVuelo.get("nueva")) return; // al acabar, el envío borra su borrador y se llevaría lo juntado
+    if (saliendo(id) || saliendo("nueva")) return; // al acabar, el envío borra su borrador y se llevaría lo juntado
     if (window.SBLLEVAR && window.SBLLEVAR.texto(id, (sesion(id) || {}).data) !== null) return;
     const texto = S.chat.borradores[id] || "";
     if (texto.trim()) {
@@ -3369,6 +3379,17 @@
   // Con un dictado aún esperando al PC, el cuadro de esa conversación es el mismo al volver: su texto se escribirá ahí.
   const compositores = new Map(); // clave -> el último cuadro que se montó
   const enVuelo = new Map(); // clave -> envíos sin respuesta (el cuadro puede haberse vuelto a montar entre tanto)
+  // ¿Hay uno de `clave` en marcha? Con `scope` o `texto`, solo si va al mismo proyecto o dice lo mismo.
+  const saliendo = (clave, scope, texto) => (enVuelo.get(clave) || []).some((e) => (scope === undefined && texto === undefined) || e.scope === scope || (!!texto && e.texto === texto));
+  // Apunta un envío y devuelve cómo darlo por acabado.
+  function apuntarEnvio(clave, scope, texto) {
+    const envio = { scope, texto };
+    enVuelo.set(clave, [...(enVuelo.get(clave) || []), envio]);
+    return () => {
+      enVuelo.set(clave, enVuelo.get(clave).filter((e) => e !== envio));
+      pintarPend(); // avisa (`sb-cola`) a quien espera a que acabe
+    };
+  }
   function componer(clave, alEnviar, encima, ayuda, skills) {
     zonaComponer.dataset.clave = clave;
     const pie = h("div", { class: "c-ayuda" }, [TACTIL ? "" : "Enter para enviar · Mayús + Enter, nueva línea", ayuda, TACTIL ? "" : "pega o arrastra archivos e imágenes"].filter(Boolean).join(" · "));
@@ -3442,6 +3463,11 @@
       if (cerrandoVoz || btn.disabled) return;
       // A quién va se decide al pulsar Enviar: lo que se toque mientras acaba el dictado o sale el envío no lo cambia.
       const alEnviar = este.alEnviar, fijado = alEnviar.fijar && alEnviar.fijar();
+      const scope = fijado ? fijado.scope : undefined;
+      // Salir del chat y volver monta otro cuadro con el botón libre: manda lo que aún está en marcha.
+      const repetido = () => saliendo(clave, scope, ta.value.trim());
+      const avisarRepetido = () => { aviso("Lo anterior aún se está enviando."); setTimeout(() => aviso(""), 4000); };
+      if (repetido()) { avisarRepetido(); return; }
       if (!leido && !mirarFin()) { aviso("El mensaje sigue más abajo: léelo hasta el final antes de enviarlo."); setTimeout(() => aviso(""), 6000); return; }
       if (voz.activo()) { // enviar dictando: para, fija lo que falte y envía
         cerrandoVoz = true; btn.disabled = true;
@@ -3456,10 +3482,15 @@
       if (!texto && !listos.length) return;
       pulso(form, btn);
       btn.disabled = true;
-      enVuelo.set(clave, (enVuelo.get(clave) || 0) + 1);
+      const fin = apuntarEnvio(clave, scope, texto);
       try {
         await alEnviar(texto, listos.map((a) => ({ id: a.id, nombre: a.nombre, tipo: a.tipo, tamano: a.tamano })), fijado);
-        delete S.chat.borradores[clave]; ta.value = ""; crecer();
+        // Si mientras tanto se montó otro cuadro, se vacía también el suyo, salvo que ya diga otra cosa.
+        const ahora = compositores.get(clave);
+        if (ahora === este || (S.chat.borradores[clave] || "").trim() === texto) {
+          delete S.chat.borradores[clave]; ta.value = ""; crecer();
+          if (ahora && ahora !== este) { ahora.ta.value = ""; ahora.crecer(); }
+        }
         // Lo enviado y lo que ya había fallado: lo añadido mientras se enviaba se queda para el siguiente mensaje.
         const fuera = adj.filter((x) => listos.includes(x) || fallidos.includes(x));
         for (const a of fuera) adj.splice(adj.indexOf(a), 1);
@@ -3467,7 +3498,7 @@
         pintarAdj();
       }
       catch (e) { aviso(e.message || "No se pudo enviar."); setTimeout(() => aviso(""), 5000); }
-      finally { btn.disabled = false; enVuelo.set(clave, enVuelo.get(clave) - 1); }
+      finally { btn.disabled = false; fin(); }
     } }, chips, clip, entrada, galeria, menu, voz.caja, btn);
     // El cuadro crece con el texto hasta su max-height (CSS) y, una vez en varias líneas, se queda
     // así hasta vaciarlo, como ChatGPT: si volviera a una línea al ganar ancho, parpadearía.
@@ -3505,7 +3536,7 @@
     });
     btn.before(opcionesChat());
     const { ondragover, ondragleave, ondrop } = zonaComponer;
-    const este = { voz, form, btn, crecer, alEnviar, skills, retirado: false, arrastre: { ondragover, ondragleave, ondrop } };
+    const este = { voz, form, ta, btn, crecer, alEnviar, skills, retirado: false, arrastre: { ondragover, ondragleave, ondrop } };
     compositores.set(clave, este);
     poner(zonaComponer, encima, form, pie);
     pintarAdj();
@@ -4037,7 +4068,9 @@
       return;
     }
     avisoBreve("Mensaje enviado", true);
-    await cargarSesiones().catch(() => null);
+    const empezado = it.ruta === "/api/sesiones" && it.cuerpo.scope;
+    if (empezado) { empezados.add(empezado); ajustarRecien(); } // antes de esperar: la cola ya no lo tiene
+    await cargarSesiones().then(() => empezados.delete(empezado), () => null);
     pintarListaSesiones();
     const sid = (r && r.session && r.session.id) || it.sesion;
     if (sid && S.chat.sesion === sid) cargarHilo(sid).catch(() => null);
