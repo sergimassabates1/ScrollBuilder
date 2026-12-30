@@ -119,6 +119,11 @@ def _parser() -> argparse.ArgumentParser:
     cli_tablero.registrar(sub)
     objetivos_cli.registrar(sub)
     sub.add_parser("proyectos", help=i18n.t("El id y el nombre de tus proyectos, en JSON"))
+    en_ = sub.add_parser(
+        "encargos", help=i18n.t("Cuánto de lo pedido en un chat quedó apuntado (solo recuentos)")
+    )
+    en_.add_argument("--dias", type=int, default=7)
+    en_.add_argument("--json", action="store_true")
     coste.registrar(sub)
     consumo_cli.registrar(sub)
     versiones_web.registrar(sub)
@@ -560,6 +565,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return objetivos_cli.main(args, proyectos=proyectos.del_tablero)
     if args.cmd == "proyectos":
         return proyectos.orden()
+    if args.cmd == "encargos":
+        from bandeja import encargos
+        from bandeja.config import cargar_config
+        from bandeja.store import Store
+
+        i18n.fijar(cargar_config(args.config).idioma)
+        _claude_al_alcance()
+        return encargos.main(args, Store(cli_tablero.db_path()), "claude")
     if args.cmd == "coste":
         from bandeja.config import cargar_config
 

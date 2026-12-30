@@ -87,6 +87,7 @@ _SUBCOMANDOS = (
     "proyectos",
     "coste",
     "consumo",
+    "encargos",
     "plugin",
     "gpu estado",
     "versiones",
