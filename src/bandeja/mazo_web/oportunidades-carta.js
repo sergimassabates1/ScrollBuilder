@@ -124,8 +124,8 @@
     const montar = SBAJ.montar;
     SBAJ.montar = (donde) => {
       montar.call(SBAJ, donde);
-      // Junto a «Rumbo»: llegue antes uno u otro, detrás de «Tareas automáticas»
-      const junto = SBAJ.nodo.querySelector(".ru") || SBAJ.nodo.querySelector(".au");
+      // Junto a «Rumbo», llegue antes uno u otro
+      const junto = SBAJ.nodo.querySelector(".ru");
       if (!nodo.isConnected) { if (junto) junto.after(nodo); else SBAJ.nodo.append(nodo); }
       cargar();
     };

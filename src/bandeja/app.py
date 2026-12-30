@@ -2345,7 +2345,7 @@ def crear_app(
             leer_json=_json,
             version=_version,
         ),
-        # Ajustes: las tareas automáticas (apagadas de serie).
+        # Las tareas automáticas (apagadas de serie).
         *automaticas_web.rutas(nucleo),
         # «En directo»: lo que corre de verdad y lo que espera a la persona.
         *directo_web.rutas(nucleo),
