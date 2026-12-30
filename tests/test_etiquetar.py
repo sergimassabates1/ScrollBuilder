@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import textwrap
 from pathlib import Path
@@ -81,3 +82,30 @@ exec jq -r "$4" "{api}/$f.json"
     # La etiqueta del token del flujo no dispara `installers.yml`: hay que lanzarlo.
     orden = "workflow run installers.yml --repo ejemplo/demo --ref v1.2.3\n"
     assert (lanzados.read_text() if lanzados.exists() else "") == (orden if etiqueta else "")
+
+
+def test_tras_publicar_etiqueta_desde_el_equipo_sin_github(tmp_path: Path) -> None:
+    raiz = _FLUJO.parents[2]
+    origen, copia = tmp_path / "origen.git", tmp_path / "copia"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origen))
+    _git(tmp_path, "clone", str(origen), str(copia))
+    for f in (raiz / "tras-publicar.sh", _FLUJO):
+        destino = copia / f.relative_to(raiz)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, destino)
+    (copia / "pyproject.toml").write_text('version = "1.2.3"\n')
+    _git(copia, "add", ".")
+    _git(copia, "commit", "-m", "uno")
+    _git(copia, "push", "origin", "HEAD:main")
+    _git(copia, "tag", "v1.2.3")  # quedó de un intento que no llegó a subir
+    gh = tmp_path / "bin/gh"
+    gh.parent.mkdir()
+    gh.write_text("#!/bin/sh\n")  # ningún `macos.yml`
+    gh.chmod(0o755)
+    entorno = os.environ | {"PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}"}
+
+    for _ in range(2):  # la segunda ya la encuentra puesta
+        subprocess.run(["./tras-publicar.sh"], cwd=copia, env=entorno, check=True)
+
+    punta = _git(copia, "rev-parse", "HEAD").strip()
+    assert _git(origen, "rev-parse", "refs/tags/v1.2.3").strip() == punta

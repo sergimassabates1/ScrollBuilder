@@ -321,9 +321,30 @@ def test_la_voz_y_las_atascadas_no_traen_lo_de_un_proyecto_quitado(
     monkeypatch.setattr(mazo_voz, "_CONVERTIDORES", {})
     mazo_voz.registrar_fuente(recordatorios._voz_fuente)
     mazo_voz.registrar_cartas("recordatorios", recordatorios._voz_carta)
+    # Resultados y objetivos por validar entran por la misma puerta: lo que añade una extensión
+    otras = ("resultados", "objetivos_por_validar")
+
+    def fuente(_store: Store, _ahora: datetime) -> dict[str, Any]:
+        return {k: [{"id": sid, "scope": sid} for sid in ("uno", "dos")] for k in otras}
+
+    def convertir(it: dict[str, Any], _ahora: datetime) -> tuple[mazo_voz.Carta, int]:
+        t = mazo_voz.tarjeta_simple(
+            key=f"x:{it['id']}",
+            titulo=it["id"],
+            tipo="x",
+            clave="sin-opciones",
+            proyecto=it["scope"],
+            prioridad=None,
+        )
+        return mazo_voz.Carta(t, "resultado", it, resoluble=False), 2
+
+    mazo_voz.registrar_fuente(fuente)
+    for clave in otras:
+        mazo_voz.registrar_cartas(clave, convertir)
     proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
     ahora = datetime.now(UTC)
-    assert [c.crudo["scope"] for c in mazo_voz.cartas(store, ahora)] == ["dos"]
+    assert [c.crudo["scope"] for c in mazo_voz.cartas(store, ahora)] == ["dos"] * 3
+    assert mazo_voz.fuera_de_la_voz(store, ahora, 3) == 0
     assert [a["s"] for a in atascos.lista(store, ahora, [])["atascadas"]] == ["dos"]
 
 

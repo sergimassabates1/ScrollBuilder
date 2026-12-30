@@ -7,6 +7,9 @@ las sesiones solo prepara y consulta.
 La carpeta tiene que estar **ya lista**: la app copia y envía, no ejecuta nada del proyecto. Una web
 que se construye se construye antes, en su conversación.
 
+Una web `privada` no sale del equipo y solo la ve su dueño: no pide el sí previo; los bloqueos
+(un `.env`, una clave) valen igual.
+
 Como en las demos, la persona aprueba lo que se le enseñó (`firma`): destino, carpeta, los tipos de
 fichero y los datos con pinta de personales. Si cambia algo, o aparece un fichero privado o una
 clave, no sale nada y se dice por qué.
@@ -46,6 +49,10 @@ class ErrorPublicar(Exception):
     def __init__(self, detalle: str, codigo: str = "publicar") -> None:
         super().__init__(detalle)
         self.codigo = codigo
+
+
+def es_privada(destino: Mapping[str, Any] | None) -> bool:
+    return bool(destino) and destino.get("tipo") == publicar_destinos.PRIVADA  # type: ignore[union-attr]
 
 
 def clave_id(pid: str) -> str:
@@ -140,7 +147,15 @@ class Publicaciones:
         self._repo(pid)
         receta = validar_receta(datos)
         with self._candados[pid]:
-            self._poner(pid, receta=receta, preparada=demos._iso(self.reloj()), fallo=None)
+            cambios: dict[str, Any] = {
+                "receta": receta,
+                "preparada": demos._iso(self.reloj()),
+                "fallo": None,
+            }
+            # Mientras es privada cambia sin que nadie lo apruebe: volver a sacarla pide el sí.
+            if es_privada(receta["destino"]):
+                cambios["aprobado"] = None
+            self._poner(pid, **cambios)
         return self.estado(pid)
 
     def poner_clave(self, pid: str, clave: Any) -> None:
@@ -267,10 +282,11 @@ class Publicaciones:
     def publicar(self, pid: str) -> dict[str, Any]:
         with self._unico(pid):
             receta = self._receta(pid)
+            privada = es_privada(receta["destino"])
             aprobado = self._doc(pid).get("aprobado")
-            if not aprobado:
+            if not privada and aprobado is None:
                 raise ErrorPublicar(i18n.t("Apruébalo antes, una vez."), "aprobar")
-            if aprobado["receta"] != self.firma_receta(pid, receta):
+            if not privada and (aprobado or {}).get("receta") != self.firma_receta(pid, receta):
                 raise ErrorPublicar(
                     i18n.t("Ha cambiado la carpeta o el destino: revísalo y aprueba otra vez."),
                     "aprobar",
@@ -289,14 +305,16 @@ class Publicaciones:
                 self._bloquear(informe)
                 if not informe.ficheros:
                     raise ErrorPublicar(i18n.t("La carpeta está vacía."), "carpeta")
-                if nuevos := sorted(set(informe.tipos) - set(aprobado["tipos"])):
+                visto = {"tipos": informe.tipos, "hallazgos": [h["id"] for h in informe.hallazgos]}
+                si: Mapping[str, Any] = visto if privada or aprobado is None else aprobado
+                if nuevos := sorted(set(informe.tipos) - set(si["tipos"])):
                     raise ErrorPublicar(
                         i18n.t("Hay un tipo de fichero nuevo ({0}): míralo y aprueba.").format(
                             ", ".join(nuevos)
                         ),
                         "aprobar",
                     )
-                if datos := [h for h in informe.hallazgos if h["id"] not in aprobado["hallazgos"]]:
+                if datos := [h for h in informe.hallazgos if h["id"] not in si["hallazgos"]]:
                     raise ErrorPublicar(
                         i18n.t(
                             "Hay datos con pinta de personales ({0}): míralos y aprueba."
@@ -319,7 +337,8 @@ class Publicaciones:
                 raise
             self._apuntar(pid, version, receta["destino"])
             self._fases[pid] = "comprobando"
-            self._comprobar(receta["destino"], version)
+            if not privada:  # la privada no tiene dirección fuera que preguntar
+                self._comprobar(receta["destino"], version)
             self._poner(pid, publicada=True)
         return self.estado(pid)
 
@@ -339,7 +358,8 @@ class Publicaciones:
     def _volvibles(self, pid: str, doc: Mapping[str, Any]) -> set[str]:
         """Las versiones a las que `volver` no diría que no: guardadas y del destino aprobado."""
         destino = (doc.get("receta") or {}).get("destino")
-        if not destino or (doc.get("aprobado") or {}).get("destino") != destino:
+        aprobado = es_privada(destino) or (doc.get("aprobado") or {}).get("destino") == destino
+        if not destino or not aprobado:
             return set()
         return {
             v["id"]
@@ -362,7 +382,8 @@ class Publicaciones:
         with self._unico(pid):
             receta = self._receta(pid)
             doc = self._doc(pid)
-            if (doc.get("aprobado") or {}).get("destino") != receta["destino"]:
+            privada = es_privada(receta["destino"])
+            if not privada and (doc.get("aprobado") or {}).get("destino") != receta["destino"]:
                 raise ErrorPublicar(i18n.t("Apruébalo antes, una vez."), "aprobar")
             cual = version or self._anterior(doc)
             if cual not in self._volvibles(pid, doc):
@@ -377,7 +398,8 @@ class Publicaciones:
                 raise
             self._poner(pid, actual=cual, publicada=False, fallo=None)
             self._fases[pid] = "comprobando"
-            self._comprobar(receta["destino"], cual)
+            if not privada:
+                self._comprobar(receta["destino"], cual)
             self._poner(pid, publicada=True)
         return self.estado(pid)
 
@@ -412,6 +434,16 @@ class Publicaciones:
             if v["id"] not in quedan_ids:
                 shutil.rmtree(self._copias(pid) / v["id"], ignore_errors=True)
         self._poner(pid, versiones=[v for v in versiones if v["id"] in quedan_ids])
+
+    def web_privada(self, pid: str) -> Path | None:
+        """La copia que sirve `/w/<pid>/`: la publicada ahora, si salió como privada."""
+        self._repo(pid)
+        doc = self._doc(pid)
+        for v in doc.get("versiones", []):
+            if v["id"] == doc.get("actual") and es_privada(v["destino"]):
+                copia = self._copias(pid) / v["id"]
+                return copia if copia.is_dir() else None
+        return None
 
     # --- lectura ---
 
@@ -475,7 +507,9 @@ class Publicaciones:
         except ErrorPublicar as exc:
             return {**fila, "fallo": str(exc)}
         fila["vista"] = asdict(informe)
-        if aprobado := doc.get("aprobado"):
+        if es_privada(receta["destino"]):
+            fila["aprobada"] = True
+        elif aprobado := doc.get("aprobado"):
             fila["cambio"] = self._cambio(pid, receta, aprobado, informe)
             fila["aprobada"] = fila["cambio"] is None
         return fila
@@ -486,7 +520,9 @@ class Publicaciones:
             return "sin"
         if pid in self._fases:
             return "publicando"
-        if (doc.get("aprobado") or {}).get("receta") != self.firma_receta(pid, doc["receta"]):
+        privada = es_privada(doc["receta"]["destino"])
+        firma = self.firma_receta(pid, doc["receta"])
+        if not privada and (doc.get("aprobado") or {}).get("receta") != firma:
             return "aprobar"
         if doc.get("actual") and not doc.get("publicada"):
             return "dudoso"
@@ -509,7 +545,10 @@ class Publicaciones:
             if scope is not None and pid != scope:
                 continue
             doc = self._doc(pid)
-            if self._corto(pid, doc) != "aprobar":
+            corto = self._corto(pid, doc)
+            privada = es_privada((doc.get("receta") or {}).get("destino"))
+            # Una privada no pide el sí: su carta es la que avisa de que está lista y nunca salió.
+            if not (corto == "aprobar" or (privada and corto == "lista" and not doc.get("actual"))):
                 continue
             key = f"w:{pid}:{self.firma_receta(pid, doc['receta'])}"
             apartada = self.store.get(bandeja.MAZO, key)
@@ -521,7 +560,7 @@ class Publicaciones:
                     "id": pid,
                     "scope": pid,
                     "titulo": i18n.t("¿Publico tu web?"),
-                    "url": doc["receta"]["destino"]["url"],
+                    "url": "" if privada else doc["receta"]["destino"]["url"],
                     "since": doc.get("preparada") or "",
                 }
             )

@@ -224,6 +224,8 @@ pasa nada.
   `scrollbuilder actualizar canal main` y `scrollbuilder actualizar activar`. Un commit se instala solo si
   pasó el CI de GitHub o, cuando GitHub no lo ejecutó, `ci-local.sh --publicar` sobre ese mismo código
   (también vale la nota «Fusionado con CI local» que el dueño del repo deja en el PR de esa fusión).
+  Si la punta de `main` no lo cumple, se instala el último commit que sí, entre los 20 de encima del
+  instalado; nunca uno anterior a él.
   Si tienes `gh` con sesión, las comprobaciones se miran con tu cuenta (GitHub la ve); sin él, sin
   cuenta, y GitHub solo admite 60 consultas por hora.
 - **Desactivar** deja de buscar versiones y se queda en la que corre; no vuelve a la anterior.

@@ -57,7 +57,7 @@ sin que te lo pidan aparte; «funciona en mi carpeta» no es el final.
 ella escribe en `main`: ni `git push`, ni ramas subidas, ni PR, ni `gh pr merge`. Haz los pasos 1 a 3 y luego:
 - **Pedir:** `cola`, `pedir`, con la `carpeta` de tu worktree. Entra ese commit exacto; si haces otro, pídelo otra vez.
 - **Revisar:** lo aprueba **otra** conversación (`cola`, `revisar`, con el sha completo). Nadie aprueba lo suyo.
-- La cola lo prueba, lo instala y lo guarda en `main`. Has terminado cuando `estado` dice «en producción»; si
+- La cola lo prueba, lo instala y lo guarda en `main` (y con `./tras-publicar.sh` etiqueta la versión nueva). Has terminado cuando `estado` dice «en producción»; si
   dice «parado» o «devuelto», lee el motivo, arréglalo y pídelo de nuevo.
 - No sigas `./entrega.py`: no conoce la cola y te mandaría hacer `git push`.
 
@@ -74,6 +74,7 @@ revisión de otro:
 5. **Batería completa** antes de instalar: `./ci-local.sh --publicar --ref origin/main` (es `./ci-local.sh`
    dejando su estado en el commit; puede tardar más de 10 minutos: plazo de 60). Una vale para todos los
    cambios que haya. Si sale roja, se arregla o se revierte (`git revert`) enseguida y no se instala.
+   En verde, `./tras-publicar.sh` desde ese commit (etiqueta la versión si ha subido).
 6. **Despliegue:** instala ese commit en verde y `./entrega.py --esperar` hasta que diga `EN PRODUCCIÓN`.
 
 **PR abierto:** el `APROBADO` de arriba de quien no lo escribió, sobre su commit actual.

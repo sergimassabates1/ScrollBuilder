@@ -200,6 +200,7 @@ MODULOS = (
     "publicar_destinos",
     "publicar_ext",
     "publicar_mcp",
+    "publicar_privada",
     "publicar_revisar",
     "recordatorios",
     "recorrido",

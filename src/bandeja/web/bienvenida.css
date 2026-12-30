@@ -35,7 +35,7 @@
 a.bv-boton{display:grid;place-items:center;text-decoration:none}
 .bv-boton{min-width:240px;min-height:48px;padding:var(--e2) var(--e4);border:0;border-radius:var(--radio-control);font-size:var(--letra-3);font-weight:600}
 .bv .bv-boton,.bv-posts .bv-boton{background:var(--accent);color:var(--on-accent)} /* el Feed pinta sus botones por su cuenta */
-.bv-boton:hover:not(:disabled){filter:brightness(1.07)}
+.bv .bv-boton:hover:not(:disabled),.bv-posts .bv-boton:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 88%,var(--text))} /* lejos del color de la letra: no pierde contraste */
 .bv-pie .bv-boton{max-width:100%;overflow-wrap:anywhere} /* un nombre de carpeta largo */
 .bv-enlace{padding:0 var(--e2);border:0;border-radius:var(--radio-control);background:none;color:var(--muted);font-weight:500}
 .bv-enlace:hover:not(:disabled){color:var(--text)}

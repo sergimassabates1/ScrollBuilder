@@ -450,7 +450,8 @@ def _extension(store: Store, ahora: datetime) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for fuente in _FUENTES:
         out.update(fuente(store, ahora))
-    return bandeja.sin_lo_de(out, proyectos.quitados_del_tablero(store))
+    out = bandeja.sin_lo_de(out, proyectos.quitados_del_tablero(store))
+    return bandeja.sin_apagados(store, out)
 
 
 def fuera_de_la_voz(store: Store, ahora: datetime, en_voz: int) -> int:

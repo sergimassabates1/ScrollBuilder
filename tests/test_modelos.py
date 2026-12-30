@@ -204,6 +204,29 @@ def test_con_modelo_cambia_o_anade_el_frontmatter() -> None:
     assert modelos.con_modelo("sin frontmatter", "haiku") == "sin frontmatter"
 
 
+@pytest.mark.parametrize(
+    ("tools", "la_gana"),
+    [
+        ("Read, Edit, Write, Bash, mcp__bandeja__preguntar", True),
+        ("Read, Write, Bash", True),
+        ("Read, Bash, Skill", False),  # revisa o evalúa: no escribe código
+        ("Read, Edit", False),
+        ("Edit, Bash, mcp__bandeja__cola", False),  # ya la tiene: no se repite
+    ],
+)
+def test_quien_escribe_codigo_no_pierde_la_cola(
+    store: Store, tmp_path: Path, tools: str, la_gana: bool
+) -> None:
+    h = _plugin(tmp_path)
+    md = f"---\nname: cto\ntools: {tools}\nmodel: sonnet\n---\ntools: Bash, Edit\n"
+    (h / "agents" / "cto.md").write_text(md)
+    p = modelos.plugin_de_ejecucion(h, store, tmp_path / "plugin")
+    cabecera, cuerpo = (p / "agents" / "cto.md").read_text().split("\n---\n")
+    esperadas = f"{tools}, mcp__bandeja__cola" if la_gana else tools
+    assert f"\ntools: {esperadas}\n" in cabecera
+    assert cuerpo == "tools: Bash, Edit\n"  # solo la cabecera
+
+
 def test_plugin_de_ejecucion_sigue_a_ajustes(store: Store, tmp_path: Path) -> None:
     h = _plugin(tmp_path)
     destino = tmp_path / "estado" / "plugin"
