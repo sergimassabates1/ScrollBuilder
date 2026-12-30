@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Actualizarse sola, más segura.** Un «No» la para también mientras copia tus datos; repetir el instalador a la vez ya no da por mala una versión buena, y el actualizador solo se suelta cuando la instalación nueva ya está puesta. En las versiones que puso el actualizador, Ajustes vuelve a darte la orden para añadir el dictado local. Si vas a reinstalar a mano con `uv tool install`, ejecuta antes `scrollbuilder actualizar soltar`.
+- **Lo que pides en el chat de un proyecto sale con el nombre de ese proyecto.** Si Claude no lo apuntaba al crear la tarea, el «Resultado» salía como «Para todos» y la tarea no estaba en la lista del proyecto.
 - **Cuando la cola de publicación aparta un cambio, dice qué prueba falla** también en proyectos con varios paquetes; antes podía poner solo «falla la comprobación». Y el aviso «main ya falla» se quita en cuanto vuelve a pasar.
 - **El micrófono no cambia nada sin decirlo.** Con una llamada en marcha, «Enviar» ya no queda tapado; si quitas el proyecto de un borrador, te pide elegir otro; descartar un texto se puede deshacer; y lo que tecleas mientras un dictado espera no se pierde al recargar.
 - **Claude aplica más método en cada área.** En Producto, cuánto prueba cada cosa que has visto y qué preguntas de entrevista sirven; antes de algo caro, ataca la propuesta; en derecho español, lee el BOE vigente; en código, comprueba que los tests fallan cuando deben. Y si le dices qué va primero, lo apunta en tus objetivos.

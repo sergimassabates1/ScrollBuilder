@@ -549,6 +549,26 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
     return sesion["id"], nuevas
 
 
+def _poner_proyecto(store: Store, writes: list[Any]) -> None:
+    """La tarea que crea una conversación con proyecto es de ese proyecto aunque no lo diga: sin
+    `scope` saldría como «Para todos» y fuera de su lista. `"scope": ""` sí es para todos."""
+    for sid in _sesiones_de_la_orden(store):
+        if sesion := store.get("sessions", sid):
+            break
+    else:
+        return
+    if not (scope := sesion["data"].get("scope")):
+        return
+    for w in writes:
+        if not isinstance(w, dict) or w.get("collection") != "tasks" or w.get("op") != "set":
+            continue
+        datos = w.get("data")
+        if not isinstance(datos, dict) or datos.get("scope") is not None:
+            continue
+        if store.get("tasks", str(w.get("doc_id"))) is None:
+            datos["scope"] = scope
+
+
 def _marcar_pedidas(store: Store, writes: list[Any]) -> None:
     """Los encargos que Claude apunta en una conversación de la persona (no en una automática):
     su entrega vuelve al Feed como carta «Resultado». Cuáles son, en `resultados.encargo`."""
@@ -775,6 +795,9 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
         elif a in ("set", "update"):
             datos = _datos(args.data)
             _comprobar_timeline(args.coll, datos)
+            _poner_proyecto(
+                store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
+            )
             _comprobar_directivas(
                 [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
             )
@@ -811,6 +834,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
                 for w in writes:
                     if isinstance(w, dict):
                         _comprobar_timeline(w.get("collection"), w.get("data"))
+                _poner_proyecto(store, writes)
                 _comprobar_directivas(writes)
             manos = _comprobar_manos(store, writes) if isinstance(writes, list) else None
             if isinstance(writes, list):
