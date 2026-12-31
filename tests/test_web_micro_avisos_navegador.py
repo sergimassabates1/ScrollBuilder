@@ -60,6 +60,15 @@ def test_quitar_el_proyecto_de_un_borrador_se_dice_antes_de_enviar(tmp_path: Pat
     assert [list(m) for m in r["mensajes"]] == [["demo", "presupuesto del tejado"]]
 
 
+def test_recuperar_lo_de_un_proyecto_quitado_no_lo_pasa_a_otro(tmp_path: Path) -> None:
+    """Si el texto recuperado queda marcado con el proyecto que se está viendo."""
+    r = _caso(tmp_path, "quitado-recuperar")
+    visto = r["recuperado"]
+    assert visto["marcados"] == [] and visto["borrador"] == "presupuesto del tejado"
+    assert visto["nota"] == ["«Taller Ruiz» ya no está. Elige otro antes de enviar."]
+    assert r["mensajes"] == []
+
+
 def test_una_transcripcion_lenta_explica_por_que_no_se_puede_editar(tmp_path: Path) -> None:
     """Si el cuadro se queda en solo lectura sin decir nada."""
     r = _caso(tmp_path, "transcribiendo")

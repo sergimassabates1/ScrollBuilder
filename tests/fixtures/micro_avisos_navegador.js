@@ -164,6 +164,21 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.click(".mic-hoja .mic-quitado .btn");
     await dormir(600);
     out.deshecho = await texto(".mic-hoja .mic-ap");
+  } else if (caso === "quitado-recuperar") {
+    // Lo apartado de un proyecto que ya no está se recupera sin proyecto, no en el que se está viendo.
+    // Sin voz: abrir la hoja no se pone a grabar, y «Recuperar» no tiene que esperar al cuadro.
+    await sinVoz();
+    await p.reload();
+    await p.waitForSelector(".bb-mic");
+    await dormir(600);
+    await p.evaluate(() => window.SBN.apartados.poner({ texto: "presupuesto del tejado", a: "taller", nombre: "Taller Ruiz" }));
+    await quitarTaller();
+    await p.click(".bb-mic");
+    await p.locator(".mic-hoja .mic-ap button", { hasText: "Recuperar" }).click();
+    await dormir(600);
+    out.recuperado = { nota: await texto(".mic-nota"), marcados: await texto('.mic-hoja .chip[aria-checked="true"]'), borrador: await caja().inputValue() };
+    await enviar();
+    await dormir(1500);
   } else if (caso === "vivo") {
     // Dictar en vivo en el cuadro cuyo mensaje anterior aún está saliendo.
     await p.route(/\/api\/sesiones/, async (route) => { if (route.request().method() === "POST") await dormir(5000); await route.continue().catch(() => null); });
