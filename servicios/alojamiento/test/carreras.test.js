@@ -34,7 +34,8 @@ describe("carreras", () => {
     const primera = await e.publicar(c, "carrera-dos", { "index.html": "1" });
     for (const t of ["2", "3"]) await e.publicar(c, "carrera-dos", { "index.html": t });
     const cuarta = e.publicar(c, "carrera-dos", { "index.html": "4" });
-    await pausa(200);
+    // Hasta que la cuarta la marque para borrarla (o ya no esté): una pausa fija falla con el equipo cargado.
+    while ((await e.db.prepare("SELECT estado FROM versiones WHERE id = ?").bind(primera).first())?.estado === "lista") await pausa(10);
     const v = await e.api(c, "POST", "/v1/sitios/carrera-dos/volver", { version: primera });
     await cuarta;
     assert.equal(v.status, 409);

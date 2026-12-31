@@ -166,3 +166,52 @@ describe("correos", () => {
     } finally { await e.cerrar(); }
   });
 });
+
+describe("una denuncia se contesta una sola vez", () => {
+  test("ni doble clic, ni una pestaña vieja, ni dos envíos a la vez escriben otra fila u otro correo", async () => {
+    const enviados = [];
+    const { Response } = await import("miniflare");
+    const e = await entorno({ REMITENTE: "hola@example.com" },
+      { script: "test/correo-worker.js", outboundService: async (r) => { enviados.push(await r.json()); return new Response("{}"); } });
+    try {
+      const cred = await e.instalacion();
+      for (const n of ["web-uno", "web-dos"]) await e.publicar(cred, n, { "index.html": "x" });
+      const denunciar = async (url) => /<strong>([\w-]{12})<\/strong>/.exec((await e.formulario("/denunciar", { ...DENUNCIA, url })).texto)[1];
+      const porque = { hechos: "Hechos de ejemplo", base: "Condiciones de uso" };
+      const panel = (accion, sitio, denuncia) => e.panel({ accion, sitio, denuncia, ...porque });
+      const filas = async (ref) => (await e.db.prepare("SELECT decision FROM decisiones WHERE denuncia = ?").bind(ref).all()).results.map((x) => x.decision);
+      const correos = async (ref) => {
+        await new Promise((r) => setTimeout(r, 300));
+        return enviados.filter((m) => m.subject === `Tu denuncia ${ref}: decisión`).length;
+      };
+
+      const uno = await denunciar("web-uno");
+      await panel("descartar", "web-uno", uno);
+      assert.ok((await panel("descartar", "web-uno", uno)).texto.includes("ya está contestada"));
+      assert.ok((await panel("retirar", "web-uno", uno)).texto.includes("ya está contestada"));
+      assert.deepEqual(await filas(uno), ["sin_retirada"]);
+      assert.equal(await correos(uno), 1);
+      assert.equal((await e.web("web-uno")).status, 200);
+
+      const dos = await denunciar("web-dos");
+      await panel("retirar", "web-dos", dos);
+      assert.ok((await panel("descartar", "web-dos", dos)).texto.includes("ya está contestada"));
+      await e.panel({ accion: "restaurar", sitio: "web-dos", ...porque });
+      await panel("retirar", "web-dos", dos); // la pestaña vieja no la vuelve a retirar
+      assert.equal((await e.web("web-dos")).status, 200);
+      assert.deepEqual(await filas(dos), ["retirada"]);
+      assert.equal(await correos(dos), 1);
+
+      for (let i = 0; i < 3; i++) {
+        const nombre = `a-la-vez-${i}`;
+        await e.publicar(cred, nombre, { "index.html": "x" });
+        const ref = await denunciar(nombre);
+        await Promise.all([panel("retirar", nombre, ref), panel("retirar", nombre, ref)]);
+        assert.deepEqual(await filas(ref), ["retirada"], nombre);
+        assert.equal(await correos(ref), 1, nombre);
+        const { n } = await e.db.prepare("SELECT COUNT(*) AS n FROM decisiones WHERE sitio = ?").bind(nombre).first();
+        assert.equal(n, 1, nombre);
+      }
+    } finally { await e.cerrar(); }
+  });
+});

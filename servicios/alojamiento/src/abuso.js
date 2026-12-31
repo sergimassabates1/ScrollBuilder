@@ -45,20 +45,32 @@ export async function denunciar(request, env, ctx, url) {
   return pagina("Denuncia recibida", `<p>Tu referencia es <strong>${ref}</strong>. Guárdala.</p><p>Te diremos qué hemos decidido y cómo reclamar.</p>${enlaces}`);
 }
 
-// Apunta la decisión y, si vino de una denuncia, se la cuenta a quien denunció.
-async function decidir(env, ctx, d, sitio, decision, alcance, ahora) {
+const CONTESTADA = "Esa denuncia ya está contestada: no se ha apuntado ni enviado nada. Para actuar sobre la web, búscala por su nombre.";
+const contestada = (env, id) => id && fila(env.DB, "SELECT 1 AS x FROM decisiones WHERE denuncia = ?", id);
+
+// Apunta la decisión y, si vino de una denuncia, se la cuenta a quien denunció. Cada denuncia se contesta una
+// vez: la comprobación va en la misma sentencia que apunta (dos envíos a la vez). Si no queda contestada aquí,
+// devuelve false y no escribe a nadie. `sale`: esta petición acaba de retirar la web, y eso se apunta siempre.
+async function decidir(env, ctx, d, sitio, decision, alcance, ahora, sale = false) {
   const den = d.get("denuncia") ? await fila(env.DB, "SELECT id, motivo, url, correo, creada FROM denuncias WHERE id = ?", d.get("denuncia")) : null;
   const hechos = campo(d, "hechos", 1000), base = campo(d, "base", 500);
   const frase = (t) => t.replace(/[.\s]+$/, ""); // en el correo el punto ya va puesto
   const categoria = Object.hasOwn(MOTIVOS, d.get("categoria")) ? d.get("categoria") : den?.motivo ?? "otro";
   const origen = ["denuncia", "orden", "revision"].includes(d.get("origen")) ? d.get("origen") : den ? "denuncia" : "revision";
-  await correr(env.DB, "INSERT INTO decisiones (id, sitio, denuncia, recibida, url, categoria, decision, alcance, origen, hechos, base, actuada) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    azar(9), sitio, den?.id ?? null, den?.creada ?? null, den?.url ?? `https://${sitio}.${env.DOMINIO}/`, categoria, decision, alcance, origen, hechos, base, ahora);
+  const apuntar = async (ref, libre) => (await correr(env.DB, `INSERT INTO decisiones (id, sitio, denuncia, recibida, url, categoria, decision, alcance, origen, hechos, base, actuada)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 WHERE NOT EXISTS (SELECT 1 FROM decisiones WHERE denuncia = ?13 AND (?14 = '' OR decision = ?14))`,
+    azar(9), sitio, ref, den?.creada ?? null, den?.url ?? `https://${sitio}.${env.DOMINIO}/`, categoria, decision, alcance, origen, hechos, base, ahora, den?.id ?? null, libre)).meta.changes > 0;
+  if (!(await apuntar(den?.id ?? null, ""))) {
+    // A la vez que un «No retirar»: la denuncia ya tiene respuesta, pero la retirada no puede quedar sin apuntar.
+    if (sale) await apuntar(null, "retirada");
+    return false;
+  }
   const callar = await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE nombre = ? AND reserva > ?", sitio, ahora);
   if (den?.correo && !callar) {
     ctx.waitUntil(enviar(env, den.correo, `Tu denuncia ${den.id}: decisión`,
       `Referencia ${den.id}. ${decision === "retirada" ? "Hemos retirado" : "No hemos retirado"} ${den.url}. Motivo: ${frase(hechos)}. Base: ${frase(base)}. Se decidió sin medios automáticos. Puedes reclamar en ${env.ABUSO_CORREO || "este correo"} en 30 días, o acudir a los tribunales.`).catch(() => {}));
   }
+  return true;
 }
 
 async function retirar(env, sitio, ahora) {
@@ -89,6 +101,7 @@ async function hacer(env, ctx, d, ahora) {
     case "abrir": await correr(env.DB, "DELETE FROM ajustes WHERE clave = 'corte'"); return "Corte general quitado.";
     case "retirar": {
       if (!campo(d, "hechos", 1000) || !campo(d, "base", 500)) return "Escribe los hechos y la base: quien publicó tiene derecho a saberlos.";
+      if (await contestada(env, d.get("denuncia"))) return CONTESTADA;
       const ahoraSale = await retirar(env, sitio, ahora);
       if (ahoraSale && d.get("reservar")) await reservar(env, sitio, ahora);
       // Una orden sobre algo ya retirado también se apunta, y su plazo de conservación empieza de nuevo.
@@ -96,14 +109,15 @@ async function hacer(env, ctx, d, ahora) {
         (await correr(env.DB, "UPDATE sitios SET retirada = ? WHERE nombre = ? AND estado = 'retirada'", ahora, sitio)).meta.changes > 0;
       if (!ahoraSale && !orden && !(await pendienteDeRetirada(env, d.get("denuncia"), sitio))) return `No existe o ya estaba retirada: ${sitio}`;
       if (!ahoraSale && d.get("reservar")) await reservar(env, sitio, ahora);
-      await decidir(env, ctx, d, sitio, "retirada", "web", ahora);
+      if (!(await decidir(env, ctx, d, sitio, "retirada", "web", ahora, ahoraSale)) && !ahoraSale) return CONTESTADA;
       return ahoraSale ? `Retirada: ${sitio}` : orden ? `Ya estaba retirada; orden apuntada: ${sitio}` : `Ya estaba retirada; denuncia contestada: ${sitio}`;
     }
     case "descartar":
       if (!campo(d, "hechos", 1000) || !campo(d, "base", 500)) return "Escribe los hechos y la base de la decisión.";
+      if (await contestada(env, d.get("denuncia"))) return CONTESTADA;
       // «No hemos retirado» sería mentira.
       if (await pendienteDeRetirada(env, d.get("denuncia"), sitio)) return `${sitio} ya está retirada: contesta la denuncia con «Retirar».`;
-      await decidir(env, ctx, d, sitio, "sin_retirada", "web", ahora);
+      if (!(await decidir(env, ctx, d, sitio, "sin_retirada", "web", ahora))) return CONTESTADA;
       return `Apuntado sin retirar: ${sitio}`;
     case "restaurar": {
       const r = await correr(env.DB, `UPDATE sitios SET estado = CASE WHEN version IS NULL OR instalacion IS NULL
