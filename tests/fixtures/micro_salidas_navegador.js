@@ -1,6 +1,7 @@
 // Todas las salidas de la hoja del micrófono en cada estado, el micro con la app oculta y la voz que falla.
-// Uso: node micro_salidas_navegador.js <playwright> <url> <carpeta> <estado|oculto|fallo|sin-pc|rechazo|quitado> [voz|sinvoz] [<ancho>x<alto>]. Última línea: JSON.
+// Uso: node micro_salidas_navegador.js <playwright> <url> <carpeta> <estado|pronto|oculto|fallo|sin-pc|rechazo|quitado> [voz|sinvoz] [<ancho>x<alto>]. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, estado, voz, tam] = process.argv.slice(3);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const [width, height] = (tam || "375x667").split("x").map(Number);
@@ -57,7 +58,40 @@ const MOVIL = { width, height };
   const escribe = (v) => p.evaluate((x) => { const t = document.querySelector(".mic-hoja textarea"); t.value = x; t.dispatchEvent(new Event("input", { bubbles: true })); }, v);
   const chip = (n) => p.locator(".mic-hoja .chip", { hasText: n }).click();
 
-  if (estado === "oculto") {
+  if (estado === "pronto") {
+    // La hoja se abre antes de que lleguen los proyectos: aparecen solos al llegar. El cuadro quieto y vacío toma el
+    // de la pantalla; el que ya tiene un dictado o texto se queda sin proyecto hasta que se toca un chip.
+    // Sin la copia guardada en el móvil (la de la primera entrada): así los proyectos solo pueden venir del PC.
+    await p.addInitScript(() => {
+      Object.defineProperty(window, "indexedDB", { value: undefined });
+      if (localStorage.getItem("prueba-sin-micro")) navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("no", "NotAllowedError"); };
+    });
+    const elegido = () => p.locator('.mic-hoja .chip[aria-checked="true"]').allTextContents();
+    for (const ruta of ["scopes", "datos"]) for (const modo of ["quieto", "escrito", "dictando"]) {
+      await limpia();
+      await p.evaluate((si) => { if (si) localStorage.setItem("prueba-sin-micro", "1"); else localStorage.removeItem("prueba-sin-micro"); }, modo !== "dictando");
+      let soltar;
+      const puerta = new Promise((r) => { soltar = r; });
+      const re = new RegExp(`/api/${ruta}(\\?|$)`);
+      await p.route(re, async (route) => { await puerta; await route.continue().catch(() => null); });
+      await p.reload();
+      const abierta = await p.click(".bb-mic", { timeout: 5000 }).then(() => true, () => false);
+      if (abierta && modo === "dictando") await grabando();
+      if (abierta && modo === "escrito") await escribe("antes-de-llegar");
+      await dormir(500);
+      const chips = () => p.locator(".mic-hoja .chip").allTextContents();
+      const antes = abierta ? await chips() : null;
+      soltar();
+      await p.waitForSelector(".bb-mic", { state: "attached" });
+      if (!abierta) await p.click(".bb-mic");
+      await p.locator(".mic-hoja .chip", { hasText: "Taller Ruiz" }).waitFor({ timeout: 8000 }).catch(() => null);
+      const fila = { antes, despues: await chips(), elegido: await elegido(), texto: await texto() };
+      await chip("Taller Ruiz");
+      out.filas[`${ruta}-${modo}`] = { ...fila, tocado: await elegido() };
+      await quitar(p, re);
+      await escape();
+    }
+  } else if (estado === "oculto") {
     const probar = async (nombre, recordado, ruta, retraso) => {
       await limpia();
       await p.evaluate((v) => { const m = JSON.parse(localStorage.getItem("sb-micro") || "{}"); if (v === null) delete m.voz; else m.voz = v; localStorage.setItem("sb-micro", JSON.stringify(m)); }, recordado);

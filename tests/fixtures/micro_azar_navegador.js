@@ -1,8 +1,10 @@
 // Secuencias al azar (con semilla) sobre la hoja del micrófono con voz de nube. Cada trozo de texto, tecleado o
 // dictado, lleva la marca del proyecto para el que se escribió. Uso: node micro_azar_navegador.js <playwright> <url>
-// <carpeta> <semilla> <secuencias> [vivo]. Con `vivo`, el texto llega mientras se habla. Última línea: JSON con las marcas puestas y dónde han acabado las que no salieron.
+// <carpeta> <semilla> <secuencias> [vivo|tarde]. Con `vivo`, el texto llega mientras se habla; con `tarde`,
+// los proyectos tardan en llegar y se empieza a dictar sin ellos. Última línea: JSON con las marcas puestas y dónde han acabado las que no salieron.
 const { chromium } = require(process.argv[2]);
-const [base, , semilla, cuantas, vivo] = process.argv.slice(3);
+const [base, , semilla, cuantas, modo] = process.argv.slice(3);
+const vivo = modo === "vivo", tarde = modo === "tarde";
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const PROYECTOS = { demo: "Guardería Sol", taller: "Taller Ruiz", olivar: "Olivar" };
 let s = Number(semilla);
@@ -52,6 +54,7 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
     await dormir(uno([50, 900]));
     return json(route, 400, { error: "no" });
   });
+  if (tarde) await p.route(/\/api\/scopes(\?|$)/, async (route) => { await dormir(1500); await route.continue().catch(() => null); });
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");

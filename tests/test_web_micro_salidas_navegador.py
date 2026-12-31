@@ -101,6 +101,22 @@ def test_sin_voz_cada_salida(tmp_path: Path, estado: str) -> None:
             )
 
 
+def test_abierta_antes_de_llegar_los_proyectos_salen_solos(tmp_path: Path) -> None:
+    """Si al tocar el micrófono nada más entrar la hoja se queda sin proyectos a los que pedir."""
+    r = _correr(tmp_path, "es", "micro_salidas_navegador.js", oido=OidoFalso(), mas=["pronto"])
+    print(json.dumps(r["filas"], ensure_ascii=False))
+    for ruta, f in r["filas"].items():
+        assert f["despues"] == ["Guardería Sol", "Taller Ruiz", "Sin proyecto"], ruta
+        # Lo ya dictado o escrito no pasa a otro proyecto por su cuenta: solo si se toca su chip.
+        empezado = f["antes"] is not None and not ruta.endswith("-quieto")
+        assert (f["elegido"] == ["Sin proyecto"]) == empezado, ruta
+        assert f["tocado"] == ["Taller Ruiz"], ruta
+        if empezado and ruta.endswith("-escrito"):
+            assert f["texto"] == "antes-de-llegar", ruta
+    assert r["filas"]["scopes-dictando"]["antes"] == ["Sin proyecto"]  # se abrió sin ellos
+    assert r["errores"] == []
+
+
 def test_sin_respuesta_del_pc_la_linea_dice_la_verdad(tmp_path: Path) -> None:
     """Si sigue diciendo que se escribirá cuando ya está escrito, o al salir no llega a enviarse."""
     r = _correr(tmp_path, "es", "micro_salidas_navegador.js", oido=OidoFalso(), mas=["sin-pc"])

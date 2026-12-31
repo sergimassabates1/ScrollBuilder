@@ -68,7 +68,19 @@ const tintaSobre=color=>{
     .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((t,v,i)=>t+v*[0.2126,0.7152,0.0722][i],0);
   return (l+0.05)/0.05>1.05/(l+0.05)?"#000":"#fff";
 };
+/* La hoja se puede abrir antes de que lleguen los proyectos (recién entrado, PC cargado): mientras no se conocen, ningún
+   cuadro se da por huérfano. Al llegar, el que nació sin ellos toma el de la pantalla solo si sigue vacío y sin micro: lo ya
+   dictado o escrito se queda en «Sin proyecto» hasta que la persona toque un chip. */
+let conocidos=false, pintados="";
+const firmaProyectos=()=>JSON.stringify(window.SBT.proyectos());
+function alLlegar(){ if(hoja&&abierta()&&firmaProyectos()!==pintados) pintarProyectos(); }
 function pintarProyectos(){
+  if(window.SBT.proyectos().length){
+    conocidos=true;
+    if(caja.porElegir&&libre()){ caja.proyecto=loQueSeVe(); caja.nombre=nombreDe(caja.proyecto); }
+    caja.porElegir=false;
+  }
+  pintados=firmaProyectos();
   /* Si quitan el proyecto de un cuadro, se queda sin elegir y se dice: no pasa a otro por su cuenta. */
   if(caja.proyecto&&!caja.enviando&&!existe(caja.proyecto)) caja.proyecto=null;
   const huerfano=caja.proyecto===null;
@@ -80,7 +92,7 @@ function pintarProyectos(){
   const todos=[...window.SBT.proyectos(),{id:"",nombre:"Sin proyecto"}];
   chips.replaceChildren(...todos.map(s=>{
     const color=s.color||"#8f98a6";
-    const b=h("button",{type:"button",class:"chip",role:"radio","aria-checked":String(s.id===caja.proyecto),disabled:caja.enviando?"":null,onclick:()=>{caja.proyecto=s.id;caja.nombre=s.nombre;pintarProyectos();}},h("span",{class:"mic-pil"},s.nombre));
+    const b=h("button",{type:"button",class:"chip",role:"radio","aria-checked":String(s.id===caja.proyecto),disabled:caja.enviando?"":null,onclick:()=>{caja.porElegir=false;caja.proyecto=s.id;caja.nombre=s.nombre;pintarProyectos();}},h("span",{class:"mic-pil"},s.nombre));
     b.style.setProperty("--p",color); b.style.setProperty("--p-tinta",tintaSobre(color));
     return b;
   }));
@@ -90,7 +102,7 @@ function pintarProyectos(){
 function conIntro(e){ if(estrecho.matches||e.key!=="Enter"||e.shiftKey||e.isComposing||e.target!==e.currentTarget) return; e.preventDefault(); enviar(); }
 const cuadros=new Set(); /* el de la hoja y los apartados que aún esperan algo */
 function nuevoCuadro(proyecto){
-  const c={proyecto,nombre:nombreDe(proyecto),ids:[],enviando:false,lento:false,fuera:false,fase:"",fallo:false,descartado:false,aviso:-1,pedido:false,envio:0};
+  const c={proyecto,porElegir:!window.SBT.proyectos().length,nombre:nombreDe(proyecto),ids:[],enviando:false,lento:false,fuera:false,fase:"",fallo:false,descartado:false,aviso:-1,pedido:false,envio:0};
   c.campo=h("textarea",{rows:"1",placeholder:"Dicta o escribe lo que quieres pedir","aria-label":"Mensaje para Claude"});
   c.voz=SBN.dictado(c.campo,()=>sesionDe(c.proyecto),{suelto:true,sinPregunta:true,soloVisible:true,alAcabar:r=>alAcabar(c,r)});
   c.campo.addEventListener("input",e=>{ respaldar(); if(c!==caja) return; if(e.isTrusted) tecleado=true; crecer(); atender(); pintarAparte(); });
@@ -122,7 +134,7 @@ function guardarAparte(c,borrador){
   SBN.apartados.poner({texto,a:c.proyecto,nombre:c.nombre,borrador}).then(()=>viejos.forEach(id=>SBN.apartados.quitar(id)));
 }
 const libre=()=>!campo.value.trim()&&!voz.vivo()&&!caja.enviando;
-const existe=p=>p===""||window.SBT.proyectos().some(s=>s.id===p);
+const existe=p=>p===""||(!conocidos&&!window.SBT.proyectos().length)||window.SBT.proyectos().some(s=>s.id===p);
 /* Lo escrito en un cuadro que aún espera su dictado solo vive en la pantalla: se apunta en el móvil, y si la app se
    recarga vuelve como borrador sin enviar. */
 const KB="sb-micro-escrito";
@@ -160,7 +172,7 @@ function atender(){
   pedidos.delete(it.id);
   estrenar(existe(it.a)?it.a:caja.proyecto,false);
   if(!existe(it.a)){caja.proyecto=null;caja.nombre=it.nombre;pintarProyectos();}
-  caja.ids=[it.id];
+  caja.porElegir=false; caja.ids=[it.id];
   campo.value=it.texto;
   campo.dispatchEvent(new Event("input",{bubbles:true}));
   if(!abierta()){clearTimeout(reloj);seguida=null;decir("Recuperado: está en el borrador.");}
@@ -481,7 +493,7 @@ async function enviar(){
   const envio=++c.envio, anulado=()=>c.envio!==envio; /* lo anula la «X» */
   c.enviando=true; c.fallo=false; c.descartado=false; c.pedido=false; c.fase="transcribiendo"; fallo.hidden=true; mandarB.disabled=true;
   /* Qué se envía y a quién se decide al pulsar: después solo se añade la transcripción de su propio dictado. */
-  const a=c.proyecto; c.campo.readOnly=true; pintarProyectos();
+  c.porElegir=false; const a=c.proyecto; c.campo.readOnly=true; pintarProyectos();
   /* Si no sale, se dice donde se esté mirando. El cuadro apartado devuelve su texto sin mezclarlo con otro. */
   const falla=texto=>{
     if(c.aviso===turno) decir(null);
@@ -632,12 +644,13 @@ window.addEventListener("pagehide",()=>{ if(hoja){ respaldar(); voz.cortar(); } 
 /* Lo que estaba por abrir el micro se anula: al volver a la app no se pone a grabar sola. */
 document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityState==="hidden"){apertura++;voz.cortar();} });
 window.addEventListener("sb-cola",pintarAparte);
+window.addEventListener("sb-proyectos",alLlegar);
 /* Cerrada la sesión, lo escrito no se queda en un dispositivo que se deja. */
 window.addEventListener("sb-olvidar",()=>{ sesionCerrada=true; try{localStorage.removeItem(KB);}catch(e){} });
 estrecho.addEventListener("change",()=>{ if(abierta()) ocultar(); mirarOferta(); });
 window.addEventListener("resize",colocar);
 /* El hueco del botón sube el contenido sin cambiar el tamaño de nada: se apunta en <html>, que es lo que mira la tira de
    «Pendiente de enviar» para recolocarse sobre el cuadro. */
-new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); if(hay&&!rescatado){rescatado=true;rescatar();} if(!hay&&abierta()) ocultar(); /* el Feed del ordenador se ha ido */ raiz.classList.toggle("hay-mic",hay);rotular(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})
+new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); if(hay&&!rescatado){rescatado=true;rescatar();} if(!hay&&abierta()) ocultar(); /* el Feed del ordenador se ha ido */ raiz.classList.toggle("hay-mic",hay);rotular(); alLlegar(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})
   .observe(document.getElementById("root"),{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 })();

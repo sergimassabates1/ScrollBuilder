@@ -17,7 +17,8 @@ MARCA = re.compile(r"(?:voz|tec)\d+en(?:demo|taller|olivar|ninguno)", re.IGNOREC
 @pytest.mark.parametrize(
     ("semilla", "modo"),
     [(s, "") for s in (11, 23, 37, 41, 53, 67, 79, 97)]  # 104 secuencias, a trozos
-    + [(s, "vivo") for s in (11, 41, 79)],  # y con el texto llegando mientras se habla
+    + [(s, "vivo") for s in (11, 41, 79)]  # y con el texto llegando mientras se habla
+    + [(s, "tarde") for s in (23, 41)],  # y dictando antes de que lleguen los proyectos
 )
 def test_ningun_texto_cambia_de_proyecto_ni_se_repite_ni_se_pierde(
     tmp_path: Path, semilla: int, modo: str
