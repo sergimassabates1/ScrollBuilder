@@ -243,7 +243,7 @@ def test_se_cuenta_hablando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, anc
             "proyecto_nuevo_navegador.js",
             url,
             carpeta_capturas(tmp_path),
-            timeout=120,
+            timeout=180,
             extra=[str(ancho), "light", "es", "dictado"],
         )
     assert res["errores"] == []

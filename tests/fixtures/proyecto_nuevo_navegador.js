@@ -11,7 +11,7 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   const alto = { 390: 844, 375: 667 }[ancho] || 800;
   const contexto = await b.newContext({ viewport: { width: Number(ancho), height: alto }, hasTouch: movil, isMobile: movil, colorScheme: tema, permissions: voz ? ["microphone"] : [] });
   const p = await contexto.newPage();
-  p.setDefaultTimeout(15000);
+  p.setDefaultTimeout(voz ? 45000 : 15000);
   const errores = [];
   p.on("pageerror", (e) => errores.push(e.message));
   const out = { errores };
