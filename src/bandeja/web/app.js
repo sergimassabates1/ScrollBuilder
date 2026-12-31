@@ -4423,16 +4423,49 @@
     return cola;
   }
   const listoCola = iniciarCola().catch((e) => { console.error("bandeja: cola de envíos", e); return null; });
-  // Al entrar: lo que dejó una visita anterior (si es lo que sigue en marcha en esta página, no).
-  async function recuperarEnvios(forzar) {
-    await listoCola;
-    if (!cola) return;
-    await cola.recuperar((it) => fondoVoz.has(it.id) || (!forzar && it.tipo === "audio" && S.dictando > 0));
+  // Cada grabación guardada es de una pestaña, la que la graba o la recupera: mientras vive guarda un candado (Web
+  // Locks) con su id. Las demás no la cargan (ni ofrecen transcribirla o descartarla) y una la hereda al cerrarse.
+  const candados = navigator.locks; // solo en contexto seguro, como el micrófono
+  const audios = new Map(); // id → promesa de si esa grabación es de esta pestaña
+  const paraSiempre = () => new Promise(() => {}); // el candado dura lo que la página
+  function reclamarAudio(id) {
+    if (!candados) return Promise.resolve(true);
+    const nombre = `sb-audio:${id}`;
+    if (!audios.has(id)) {
+      audios.set(id, new Promise((res) => {
+        candados.request(nombre, { ifAvailable: true }, (libre) => {
+          res(!!libre);
+          if (libre) return paraSiempre();
+          candados.request(nombre, () => { audios.set(id, Promise.resolve(true)); heredarAudio(id); return paraSiempre(); });
+          return null;
+        }).catch(() => res(true)); // sin candados de verdad, como si no los hubiera: no se queda sin recuperar
+      }));
+    }
+    return audios.get(id);
+  }
+  // La pestaña dueña se ha cerrado: se trae solo su grabación (si el PC no la había confirmado y borrado).
+  async function heredarAudio(id) {
+    try {
+      await cola.recuperar((it) => it.id !== id);
+      await ponerDuraciones();
+    } catch (e) { console.error("bandeja: heredar audio", e); }
+  }
+  async function ponerDuraciones() {
     for (const it of cola.lista()) {
       // Una grabación que se cortó con la página abierta no guardó su duración: sale de los trozos (cada uno dura TROZO_MS).
       if (it.tipo === "audio" && !it.dur) it.dur = Math.round(((await almacenEnvios.trozos(it.id)).length * TROZO_MS) / 1000);
     }
     pintarPend();
+  }
+  // Al entrar: lo que dejó una visita anterior (si es lo que sigue en marcha en esta página, o en otra viva, no).
+  async function recuperarEnvios(forzar) {
+    await listoCola;
+    if (!cola) return;
+    const mios = new Set();
+    await Promise.all((await almacenEnvios.todos()).filter((it) => it.tipo === "audio")
+      .map(async (it) => { if (await reclamarAudio(it.id)) mios.add(it.id); }));
+    await cola.recuperar((it) => fondoVoz.has(it.id) || (it.tipo === "audio" && (!mios.has(it.id) || (!forzar && S.dictando > 0))));
+    await ponerDuraciones();
   }
 
   // Envía un mensaje: si el PC contesta en `VENTANA_ENVIO_MS` (reintentando por el camino, que cubre un reinicio de
@@ -4473,6 +4506,7 @@
   // está) y se olvida solo cuando el PC confirma el texto (o la persona lo descarta).
   const guardarAudio = (x, estado) => {
     if (!almacenEnvios) return;
+    reclamarAudio(x.id); // antes de guardarla: otra pestaña no puede verla sin dueña
     almacenEnvios.poner({ id: x.id, tipo: "audio", estado: estado === "fallido" ? "fallido" : "pendiente", mime: (x.rec && x.rec.mimeType) || tipoAudio() || "audio/webm", creado: x.t0, desde: x.vivo.desde, error: x.motivo, dur: Math.round(((x.pararEn || Date.now()) - x.t0) / 1000) }).catch(() => null);
   };
   const guardarTrozo = (x, n, blob) => { if (almacenEnvios) almacenEnvios.ponerTrozo(x.id, n, blob).catch(() => null); };
