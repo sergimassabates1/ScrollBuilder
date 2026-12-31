@@ -6711,6 +6711,7 @@
  "lleva más de 7 días esperando": "waiting for over 7 days",
  "lleva {0} días": "waiting {0} days",
  "lo decide el equipo": "the team decides",
+ "lo instalado no es el código de {0}: no se usa": "what was installed is not the code of {0}: not using it",
  "lo que dice la voz": "what the voice said",
  "lo que leyó del proyecto nuevo no sirve: %s": null,
  "lo que responde en {0} no es este Scroll Builder (mira --port y --config)": "what answers at {0} is not this Scroll Builder (check --port and --config)",

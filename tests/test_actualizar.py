@@ -14,6 +14,12 @@ from bandeja import actualizador, instalar
 from bandeja.config import Config
 from bandeja.store import Store
 
+# Antes de cambiar HOME: sin la caché de siempre, `uv` tendría que volver a bajarlo todo.
+CARPETAS_UV = {
+    nombre: subprocess.check_output(["uv", *orden, "dir"], text=True).strip()
+    for nombre, orden in (("UV_CACHE_DIR", ["cache"]), ("UV_PYTHON_INSTALL_DIR", ["python"]))
+}
+
 
 @pytest.fixture(autouse=True)
 def aislado(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -454,3 +460,39 @@ def test_un_websocket_abierto_cuenta_como_ocupada() -> None:
     with TestClient(app).websocket_connect("/ws") as ws:
         assert ws.receive_text() == "True"
     assert not app.hay()
+
+
+def test_cada_commit_monta_su_codigo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con `uv` de verdad: dos commits que solo tocan código, en la misma carpeta de descarga."""
+    for nombre, valor in CARPETAS_UV.items():
+        monkeypatch.setenv(nombre, valor)
+    fuente = tmp_path / "fuente"
+    paquete = fuente / "src" / "bandeja"
+    paquete.mkdir(parents=True)
+    (fuente / "pyproject.toml").write_text(
+        '[project]\nname = "bandeja"\nversion = "1.0.0"\nrequires-python = ">=3.13"\n'
+        '[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n'
+    )
+    subprocess.run(["uv", "lock", "--project", str(fuente)], check=True, capture_output=True)
+    _git(fuente, "init", "-q")
+
+    def commit(texto: str) -> Path:
+        (paquete / "__init__.py").write_text(f"QUE = {texto!r}\n")
+        _git(fuente, "add", "-A")
+        _git(fuente, "commit", "-qm", texto)
+        orden = ["git", "rev-parse", "HEAD"]
+        sha = subprocess.check_output(orden, cwd=fuente, text=True).strip()
+        return actualizador.construir(fuente, sha, [])
+
+    def montado(entorno: Path) -> str:
+        orden = [str(entorno / "bin" / "python"), "-c", "import bandeja; print(bandeja.QUE)"]
+        return subprocess.check_output(orden, text=True).strip()
+
+    assert montado(commit("uno")) == "uno"
+    segundo = commit("dos")
+    assert montado(segundo) == "dos"
+
+    # Una carpeta marcada con el código de otra versión (las que dejó el fallo) se rehace.
+    next(segundo.glob("lib/python*/site-packages/bandeja/__init__.py")).write_text("QUE = 'uno'\n")
+    sha = (segundo / act.MARCA_COMMIT).read_text().strip()
+    assert montado(actualizador.construir(fuente, sha, [])) == "dos"

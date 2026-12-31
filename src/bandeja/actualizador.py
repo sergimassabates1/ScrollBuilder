@@ -247,14 +247,33 @@ def verificar_firma(repo: Path, etiqueta: str, firmantes: Path) -> None:
 # --- instalarla al lado --------------------------------------------------------------------------
 
 
+def _lleva_el_codigo(entorno: Path, fuente: Path) -> bool:
+    """El paquete montado tiene los mismos ficheros, con el mismo contenido, que `fuente`."""
+    lista = _git("ls-files", "-z", "--", "src/bandeja", cwd=fuente)
+    esperados = {Path(f).relative_to("src/bandeja") for f in lista.split("\0") if f}
+    for paquete in entorno.glob("lib/python*/site-packages/bandeja"):
+        montados = {
+            f.relative_to(paquete)
+            for f in paquete.rglob("*")
+            if f.is_file() and "__pycache__" not in f.parts
+        }
+        return montados == esperados and all(
+            (paquete / f).read_bytes() == (fuente / "src" / "bandeja" / f).read_bytes()
+            for f in esperados
+        )
+    return False
+
+
 def construir(fuente: Path, commit: str, extras: list[str]) -> Path:
-    """Un entorno completo en `versiones/<commit>`, con las dependencias exactas de `uv.lock`."""
+    """Un entorno completo en `versiones/<commit>`, con las dependencias exactas de `uv.lock` y el
+    código de `fuente`."""
     destino = act.dir_versiones() / commit[:12]
-    if (destino / act.MARCA_COMMIT).is_file():
+    if (destino / act.MARCA_COMMIT).is_file() and _lleva_el_codigo(destino, fuente):
         return destino
     shutil.rmtree(destino, ignore_errors=True)
     orden = ["uv", "sync", "--project", str(fuente), "--frozen", "--no-dev", "--no-editable"]
-    orden += ["--python", "3.13"]
+    # uv guarda el paquete de una carpeta local y lo reutiliza aunque el código haya cambiado.
+    orden += ["--reinstall-package", "bandeja", "--python", "3.13"]
     for extra in extras:
         orden += ["--extra", extra]
     r = _run(orden, timeout=1500, env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(destino)})
@@ -262,6 +281,9 @@ def construir(fuente: Path, commit: str, extras: list[str]) -> Path:
         shutil.rmtree(destino, ignore_errors=True)
         error = r.stderr.strip()[-300:]
         raise Aplazada(_t("no se pudieron instalar sus dependencias: {0}", error))
+    if not _lleva_el_codigo(destino, fuente):
+        shutil.rmtree(destino, ignore_errors=True)
+        raise Aplazada(_t("lo instalado no es el código de {0}: no se usa", commit[:9]))
     # Lo último: sin esta marca, la carpeta es una instalación a medias y se rehace.
     (destino / act.MARCA_COMMIT).write_text(commit + "\n", encoding="utf-8")
     return destino

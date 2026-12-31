@@ -55,6 +55,11 @@ exclude = ["/docs/img", "/docs/demo", "/servicios"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/bandeja"]
 
+# Sin el commit, uv reutiliza el paquete guardado de una carpeta local mientras este fichero no
+# cambie, y la actualización sola montaba el código de la versión anterior.
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true } }]
+
 [tool.ruff]
 line-length = 100
 target-version = "py313"
