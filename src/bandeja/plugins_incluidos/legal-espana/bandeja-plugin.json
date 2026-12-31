@@ -1,0 +1,16 @@
+{
+  "formato": 1,
+  "id": "legal-espana",
+  "nombre": "Legal España",
+  "descripcion": "Dudas de ley española, con la norma y el artículo oficiales.",
+  "version": "1.1.0",
+  "autor": "Bandeja",
+  "licencia": "MIT",
+  "permisos": [
+    "chat.proponer",
+    "chat.skills"
+  ],
+  "skills": [
+    "consultar-boe"
+  ]
+}

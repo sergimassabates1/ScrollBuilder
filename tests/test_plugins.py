@@ -631,7 +631,7 @@ def test_lo_apartado_al_cambiar_no_se_pisa(
 
 def test_un_incluido_se_instala_sin_red_y_lee_sus_entregas(tmp_path: Path) -> None:
     p = Plugins(tmp_path, GitHubFalso())
-    (negocio, r, _, semana) = p.recomendados()["plugins"]
+    (negocio, r, _, semana, _) = p.recomendados()["plugins"]
     assert semana["id"] == "planifica-tu-semana"
     assert negocio["id"] == "mi-negocio"
     assert (r["id"], r["instalado"]) == ("competidores", False)

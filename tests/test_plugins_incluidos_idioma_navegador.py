@@ -17,7 +17,13 @@ from bandeja.store import Store
 
 pytestmark = requiere_playwright
 
-INCLUIDOS = ("competidores", "lanza-tu-marca", "mi-negocio", "planifica-tu-semana")
+INCLUIDOS = (
+    "competidores",
+    "lanza-tu-marca",
+    "legal-espana",
+    "mi-negocio",
+    "planifica-tu-semana",
+)
 ESPANOL = re.compile(
     r"[áéíóúñ¿¡]|\b(de|del|el|la|los|las|que|para|con|sin|por|tu|tus|hoy|nada|ver|cerrar|guardar|"
     r"semana|mes|nueva|cita|citas|cliente|clientes|marca|todos|subir|editar|quitar)\b",

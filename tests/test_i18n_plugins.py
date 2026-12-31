@@ -23,4 +23,4 @@ def test_los_incluidos_valen_y_cambian_de_idioma(tmp_path: Path, idioma: str) ->
             "es": "Planifica tu semana",
         }[idioma]
     )
-    assert len(recomendados) == 4
+    assert len(recomendados) == 5

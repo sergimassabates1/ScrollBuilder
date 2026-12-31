@@ -750,6 +750,7 @@
  "Antes de construir algo visual, nunca después, enseña una imagen concepto con {0} y, si hay que elegir, ponlas como `image` en las opciones de la pregunta.": "Before building something visual, never after, show a concept image with {0} and, if there's a choice to make, put them as `image` in the question's options.",
  "Antes de encenderlo": "Before you turn it on",
  "Antes de enseñarte una pregunta, Claude la reescribe: título claro, el porqué y opciones que se entienden. Las opciones y lo que se contesta no cambian. También frena la pregunta que ya te espera dicha con otras palabras. Usa tu suscripción: una o dos llamadas cortas por pregunta.": "Before showing you a question, Claude rewrites it: a clear title, the why, and options that make sense. The options and what gets answered don't change. It also stops a question that's already waiting for you, worded differently. It uses your subscription: one or two short calls per question.",
+ "Antes de firmar o reclamar en España, mira qué dice la ley hoy.": "Before you sign or claim anything in Spain, check what the law says today.",
  "Antes de invertir más en una idea, mira quién ya la está haciendo.": "Before investing more in an idea, see who is already doing it.",
  "Antes de llamar con {0} tienes que dar tu sí a enviarle tu voz y el contexto de la llamada: marca la casilla en Integraciones, junto a la clave.": "Before calling with {0} you have to agree to send it your voice and the context of the call: tick the box in Integrations, next to the key.",
  "Antes de publicar": "Before publishing",

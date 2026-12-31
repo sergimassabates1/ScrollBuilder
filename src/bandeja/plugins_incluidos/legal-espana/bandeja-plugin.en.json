@@ -1,0 +1,16 @@
+{
+  "formato": 1,
+  "id": "legal-espana",
+  "nombre": "Spain Legal",
+  "descripcion": "Spanish law questions, with the official act and article.",
+  "version": "1.1.0",
+  "autor": "Bandeja",
+  "licencia": "MIT",
+  "permisos": [
+    "chat.proponer",
+    "chat.skills"
+  ],
+  "skills": [
+    "consultar-boe"
+  ]
+}

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Legal España</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:16px 18px 40px;background:var(--panel);color:var(--text);font:14px/1.45 var(--font)}
+main{max-width:640px;margin:0 auto}
+h1{font-size:14px;font-weight:600;margin:0}
+p{margin:0 0 10px}
+button,select,input,textarea{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px}
+button,select{min-height:32px;padding:5px 10px;cursor:pointer}
+button:hover{background:var(--hover)}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
+input,textarea,select{width:100%;padding:8px 10px;background:var(--bg)}
+textarea{min-height:64px;resize:vertical}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label{display:block;font-size:12px;color:var(--muted);margin:0 0 10px}
+label>input,label>textarea,label>select{display:block;margin-top:3px;font-size:14px;color:var(--text)}
+.nota{color:var(--muted);font-size:12px}
+ul,ol{list-style:none;margin:0 0 12px;padding:0}
+.lista li{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.lista div{flex:1;min-width:0;overflow-wrap:anywhere}
+.lista small{display:block;color:var(--muted);font-size:12px}
+.lista button{border:0;color:var(--muted);min-width:32px}
+h2{font-size:13px;font-weight:600;margin:0 0 4px;border-top:1px solid var(--line);padding-top:12px}
+form{margin:12px 0 14px}
+.lista li{align-items:flex-start;padding:10px 0}
+.lista b{display:block}
+.lista p{margin:2px 0 0}
+footer{border-top:1px solid var(--line);padding-top:10px;margin-top:14px}
+@media (max-width:640px){body{padding:12px 14px 30px}button{min-height:40px}.lista button{min-width:40px}textarea,label>textarea{font-size:16px}.pri{width:100%}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Legal España</h1>
+  <div id="cuerpo"></div>
+  <p class="nota" id="estado" role="status"></p>
+  <footer class="nota">Orienta con el texto del BOE. No sustituye a un abogado.</footer>
+</main>
+<script>
+"use strict";
+const txt = (v, max) => String(v === null || v === undefined ? "" : v).trim().slice(0, max || 300);
+function limpia(x, id) {
+  if (!x || typeof x !== "object") return null;
+  const c = { duda: txt(x.duda, 500), respuesta: txt(x.respuesta, 700), norma: txt(x.norma, 200), articulo: txt(x.articulo, 80), boe: txt(x.boe, 30), fecha: txt(x.fecha, 10) };
+  return c.duda && c.respuesta && c.norma && c.articulo ? { id: txt(id || x.id, 80) || [c.duda, c.norma, c.articulo].join("|").slice(0, 80), ...c } : null;
+}
+const dia = (f) => f.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1");
+const MAX = 100;
+const $ = (id) => document.getElementById(id);
+const decir = (t) => { $("estado").textContent = t; };
+function h(tag, attrs, ...hijos) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== false && v !== null && v !== undefined) n.setAttribute(k, v === true ? "" : v);
+  }
+  n.append(...hijos.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  return n;
+}
+function normal(d) {
+  const o = d && typeof d === "object" ? d : {};
+  return {
+    consultas: (Array.isArray(o.consultas) ? o.consultas : []).map((x) => limpia(x)).filter(Boolean).slice(0, MAX),
+    vistas: Array.isArray(o.vistas) ? o.vistas : [],
+    duda: String(o.duda || "").slice(0, 1500),
+  };
+}
+const S = { cargado: false, d: normal(null) };
+// Lo escrito que aún no se ha guardado: manda sobre lo que haya en el disco.
+const sucio = {};
+const conLoEscrito = (d) => { Object.assign(d, sucio); return d; };
+// Cada cambio se aplica a lo último guardado, en fila: el móvil y el ordenador pueden estar abiertos a la vez.
+let cola = Promise.resolve();
+function cambiar(fn) {
+  const paso = cola.then(async () => {
+    const d = conLoEscrito(normal(await bandeja.leer())), van = { ...sucio };
+    fn(d);
+    await bandeja.guardar(d);
+    for (const k of Object.keys(van)) if (sucio[k] === van[k]) delete sucio[k];
+    S.d = conLoEscrito(d); refrescar();
+    return true;
+  }).catch((e) => { decir(/*tr*/"No se pudo guardar: " + e.message); return false; });
+  cola = paso;
+  return paso;
+}
+let espera;
+function escribir(k, v) {
+  sucio[k] = v; conLoEscrito(S.d);
+  clearTimeout(espera); espera = setTimeout(() => cambiar(() => {}), 500);
+}
+let refrescar = () => {};
+// Solo si cambia: así no se mueve el cursor de quien escribe.
+const poner = (n, v) => { const t = String(v === null || v === undefined ? "" : v); if (n.value !== t) n.value = t; };
+
+function vista() {
+  const hecho = h("div", {});
+  const n = h("textarea", { maxlength: 1500, rows: 4, disabled: true, placeholder: /*tr*/"¿Cuántos días tengo para devolver una compra por internet?" });
+  const boton = h("button", { class: "pri", type: "button", disabled: true, onclick: () => {
+    if (!n.value.trim()) { decir(/*tr*/"Escribe tu duda."); return; }
+    bandeja.proponer(/*tr*/"Responde esta duda de derecho español con la skill consultar-boe: lee el texto en vigor en el BOE, no contestes de memoria, y guarda la respuesta en el plugin «Legal España».\n\n" + n.value.trim())
+      .then(() => decir(/*tr*/"Mensaje listo arriba, en «Ver mensaje». Léelo y envíalo: Claude te contesta en el chat."))
+      .catch((e) => decir(/*tr*/"No se pudo preparar: " + e.message));
+  } }, /*tr*/"Preparar la consulta");
+  n.addEventListener("input", () => escribir("duda", n.value));
+  const quitar = (x) => cambiar((d) => { d.consultas = d.consultas.filter((y) => y.id !== x.id); }).then((bien) => {
+    if (bien) { decir(/*tr*/"Consulta quitada."); const t = hecho.querySelector("h2"); if (t) t.focus(); }
+  });
+  let pintado = "";
+  refrescar = () => {
+    n.disabled = boton.disabled = !S.cargado;
+    poner(n, S.d.duda);
+    const todo = S.d.consultas, firma = JSON.stringify([S.cargado, todo]);
+    if (firma === pintado) return;
+    pintado = firma;
+    hecho.replaceChildren(
+      h("h2", { tabindex: "-1" }, /*tr*/"Consultas guardadas"),
+      todo.length ? h("ul", { class: "lista" }, todo.map((x) => h("li", {}, h("div", {}, h("b", {}, x.duda), h("p", {}, x.respuesta), h("small", {}, [x.norma, x.articulo, x.boe].filter(Boolean).join(" · ")),
+        x.fecha ? h("small", {}, /*tr*/"Consultado el " + dia(x.fecha)) : null),
+        h("button", { type: "button", "aria-label": /*tr*/"Quitar: " + x.duda, onclick: () => quitar(x) }, "×"))))
+        : h("p", { class: "nota" }, S.cargado ? /*tr*/"Aún no hay consultas." : /*tr*/"Cargando…"));
+  };
+  refrescar();
+  return [h("form", { onsubmit: (ev) => ev.preventDefault() }, h("label", {}, /*tr*/"Tu duda", n), boton, h("p", { class: "nota" }, /*tr*/"Envíalo en un chat con proyecto: así Claude puede leer el BOE y dejar aquí la respuesta.")), hecho];
+}
+$("cuerpo").append(...vista());
+// Trae lo guardado desde otro aparato y copia una vez lo que apunta Claude en el chat (las entregas caducan).
+async function recoger() {
+  if (!S.cargado) return;
+  if (Object.keys(sucio).length) await cambiar(() => {}); // lo que no se pudo guardar se reintenta
+  const r = await bandeja.entregas().catch(() => []);
+  const lista = (Array.isArray(r) ? r : []).map((e) => [txt(e && e.cuando, 40), e]).filter(([c]) => c);
+  if (lista.some(([c]) => !S.d.vistas.includes(c))) {
+    let n = 0, fuera = 0;
+    const bien = await cambiar((d) => {
+      n = 0; fuera = 0;
+      for (const [c, e] of lista.slice().reverse()) {
+        if (d.vistas.includes(c)) continue;
+        d.vistas = [c, ...d.vistas].slice(0, 60);
+        const todas = (Array.isArray(e.datos && e.datos.consultas) ? e.datos.consultas : []).map((x, i) => limpia(x, `${c}#${i}`)).filter(Boolean);
+        const nuevas = todas.slice(0, MAX - d.consultas.length);
+        d.consultas = [...nuevas, ...d.consultas]; n += nuevas.length; fuera += todas.length - nuevas.length;
+      }
+    });
+    if (bien && fuera) decir(/*tr*/"Caben " + MAX + /*tr*/". Quita alguna y pide a Claude que la vuelva a guardar.");
+    else if (bien && n) decir(n === 1 ? /*tr*/"Claude ha guardado 1 consulta." : /*tr*/`Claude ha guardado ${n} consultas.`);
+    return;
+  }
+  cola = cola.then(async () => { S.d = conLoEscrito(normal(await bandeja.leer())); refrescar(); }).catch(() => null);
+  await cola;
+}
+bandeja.leer().then((d) => { S.d = normal(d); S.cargado = true; refrescar(); return recoger(); })
+  .catch((e) => decir(/*tr*/"No se pudo cargar: " + e.message + /*tr*/". Vuelve a abrirlo."));
+setInterval(() => { if (!document.hidden) recoger(); }, 8000);
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+ "Legal España": "Spain Legal",
+ "Orienta con el texto del BOE. No sustituye a un abogado.": "Guidance from the BOE text. Not a substitute for a lawyer.",
+ "¿Cuántos días tengo para devolver una compra por internet?": "How many days do I have to return an online purchase?",
+ "Escribe tu duda.": "Type your question.",
+ "Responde esta duda de derecho español con la skill consultar-boe: lee el texto en vigor en el BOE, no contestes de memoria, y guarda la respuesta en el plugin «Legal España».\n\n": "Answer this question about Spanish law with the consultar-boe skill: read the text in force in the BOE, do not answer from memory, and save the answer in the “Spain Legal” plugin.\n\n",
+ "Mensaje listo arriba, en «Ver mensaje». Léelo y envíalo: Claude te contesta en el chat.": "Message ready above, under “View message”. Read it and send it: Claude answers in the chat.",
+ "Preparar la consulta": "Prepare the question",
+ "Consulta quitada.": "Question removed.",
+ "Consultas guardadas": "Saved questions",
+ "Consultado el ": "Checked on ",
+ "Quitar: ": "Remove: ",
+ "Aún no hay consultas.": "No questions yet.",
+ "Tu duda": "Your question",
+ "Envíalo en un chat con proyecto: así Claude puede leer el BOE y dejar aquí la respuesta.": "Send it in a chat with a project, so Claude can read the BOE and leave the answer here.",
+ "Caben ": "There is room for ",
+ ". Quita alguna y pide a Claude que la vuelva a guardar.": ". Remove one and ask Claude to save it again.",
+ "Claude ha guardado 1 consulta.": "Claude saved 1 question.",
+ "Claude ha guardado {0} consultas.": "Claude saved {0} questions.",
+ ". Vuelve a abrirlo.": ". Open it again."
+}
