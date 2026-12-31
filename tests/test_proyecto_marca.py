@@ -1,6 +1,7 @@
 """«Crear logo y marca»: las piezas, lo que llega tarde, los objetivos propuestos y el proyecto."""
 
 import asyncio
+import contextlib
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -23,6 +24,7 @@ from bandeja.plugins import Plugins
 from bandeja.proyecto_nuevo import hablado, marca
 from bandeja.proyecto_nuevo.hablado import Borrador
 from bandeja.runner import Runner
+from bandeja.store import VersionConflict
 
 __all__ = ["casa"]
 FAKE = str(Path(__file__).parent / "fixtures" / "fake_claude.py")
@@ -903,16 +905,25 @@ def _pieza_marca(equipo: Equipo) -> dict[str, Any] | None:
     return next((p["marca"] for p in piezas if p["tipo"] == "marca"), None)
 
 
+def _cambiar_identidad(equipo: Equipo, cambios: dict[str, Any]) -> None:
+    """Lee y escribe como la app: una pieza que llega tarde puede guardar entre medias."""
+    for _ in range(5):
+        doc = equipo.store.get("scopes", "faro")
+        assert doc
+        identidad = {**(doc["data"].get("identidad") or {}), **cambios}
+        with contextlib.suppress(VersionConflict):
+            equipo.store.update("scopes", "faro", {"identidad": identidad}, doc["version"])
+            return
+    raise AssertionError("scopes/faro no deja de cambiar")
+
+
 def _cambiar_despues(equipo: Equipo, pieza: str) -> None:
     """La persona cambia esa pieza con el proyecto ya creado."""
     if pieza == "logo":
         suyo = analisis.Logo(svg("#123456").encode(), ".svg", "")
         Bienvenida(equipo.store, equipo.cfg, None)._guardar_logo("faro", suyo)
     elif pieza == "colores":
-        doc = equipo.store.get("scopes", "faro")
-        assert doc
-        identidad = {**_scope(equipo), "colores": SUYOS, "texto": "lo mío"}
-        equipo.store.update("scopes", "faro", {"identidad": identidad}, doc["version"])
+        _cambiar_identidad(equipo, {"colores": SUYOS, "texto": "lo mío"})
     else:
         for meta in equipo.store.list(objetivos.COLECCION):
             cambio = {"title": f"{meta['data']['title']}, lo mío"}
@@ -1144,11 +1155,8 @@ def test_el_logo_dibujado_llega_con_los_colores_de_la_persona(casa: Path, antes:
         motor.marca(bid, "crear")
         if antes == "con-marca":
             await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
-        sid = (await asyncio.to_thread(motor.crear, False, bid))["id"]
-        doc = equipo.store.get("scopes", sid)
-        assert doc is not None
-        identidad = {**doc["data"].get("identidad", {}), "colores": ["#112233"]}
-        equipo.store.update("scopes", sid, {"identidad": identidad}, doc["version"])
+        await asyncio.to_thread(motor.crear, False, bid)
+        _cambiar_identidad(equipo, {"colores": ["#112233"]})
         if antes == "sin-marca":
             modelo.soltar("marca")
         modelo.soltar("logo")
