@@ -383,13 +383,16 @@ class Push:
         for s in subs:
             assert privada is not None
             codigo = self._empujar(privada, s, carga)
+            # Todo envío deja rastro (solo el servicio, no la dirección del móvil): sin él no se
+            # sabe si no sale nada, si llega o si el móvil se dio de baja.
+            nivel = logging.INFO if 200 <= codigo < 300 else logging.WARNING
+            log.log(nivel, i18n.t("push a %s: código %s"), _aud(s["endpoint"]), codigo)
             if 200 <= codigo < 300:
                 cuenta["enviados"] += 1
             elif codigo in (404, 410):
                 muertos.add(s["endpoint"])
             else:
                 cuenta["fallos"] += 1
-                log.warning(i18n.t("push a %s: código %s"), _aud(s["endpoint"]), codigo)
         if muertos:
             with self._candado:
                 datos = self._leer()

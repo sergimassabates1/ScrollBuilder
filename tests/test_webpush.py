@@ -246,6 +246,17 @@ def test_un_fallo_pasajero_no_quita_el_movil(push: Push, servicio: Servicio) -> 
     assert push.n_suscripciones() == 1
 
 
+@pytest.mark.parametrize("codigo", [201, 410, 503])
+def test_cada_envio_queda_en_el_registro_sin_la_direccion_del_movil(
+    push: Push, servicio: Servicio, caplog: pytest.LogCaptureFixture, codigo: int
+) -> None:
+    push.suscribir(_navegador()[1], AHORA)
+    servicio.codigo = codigo
+    with caplog.at_level("INFO", logger="bandeja.webpush"):
+        push.avisar({"title": "x"})
+    assert caplog.messages == [f"push a https://web.push.apple.com: código {codigo}"]
+
+
 # --- el sondeo -----------------------------------------------------------------------------------
 
 
