@@ -285,16 +285,23 @@
   let ultimoFallo = 0; // cuándo falló la última petición
   const corte = COLA.crearCorte(Date.now, () => navigator.onLine === false, COLA.esDirecto(location.hostname));
   // `calma`: un aviso que no es una avería (un corte corto, «Guardado…»), sin el rojo de las alertas.
+  const DE_AVISO = /[?&]abrir=mazo:/.test(location.search); // la app se abre tocando un aviso del Feed (sw.js)
+  let refrescando = 0; // lecturas del Feed pedidas al tocar un aviso con la app ya abierta
+  // Quien viene de un aviso busca lo que acaba de llegar: durante este rato entra solo, sin esperar tras la píldora.
+  const AVISO_ENTRA_MS = 15000;
+  let entranHasta = DE_AVISO ? Date.now() + AVISO_ENTRA_MS : 0;
   let breve = null; // el `avisoBreve` mientras se lee: quien limpia la barra por su cuenta (una respuesta, un refresco) no lo borra
   function aviso(texto, calma) {
     const el = $("#aviso");
     // Sin texto propio, queda el del corte si lo hay. Un corte que se arregla solo (reinicio, red) y «Actualizando…» (llegan los datos de verdad tras pintar
-    // la copia) no van en la barra: salen con el cargador, en el centro.
-    // Lo segundo, solo si la real tarda más de AVISO_ACTUALIZANDO_MS: una apertura normal no estrena un cargador que parpadea.
+    // la copia) no van en esta barra: el corte sale con el cargador, en el centro; lo segundo, en la barra de arriba, sin tapar nada.
+    // Y solo si la real tarda más de AVISO_ACTUALIZANDO_MS (una apertura normal no estrena un aviso que parpadea) o si se
+    // viene de un aviso: ahí se busca algo que acaba de llegar.
     const pasajero = corte.calma();
     // `desde` es 0 hasta leer todas las copias: aún no hay desde cuándo contar.
-    const actualizando = !corte.texto() && copiaReal.pendientes > 0 && copiaReal.desde > 0 && Date.now() - copiaReal.desde >= AVISO_ACTUALIZANDO_MS;
-    ponerCargador(pasajero ? corte.texto() : actualizando ? "Actualizando…" : "");
+    const actualizando = !corte.texto() && (refrescando > 0 || (copiaReal.pendientes > 0 && copiaReal.desde > 0 && (DE_AVISO || Date.now() - copiaReal.desde >= AVISO_ACTUALIZANDO_MS)));
+    document.documentElement.toggleAttribute("data-al-dia", actualizando);
+    ponerCargador(pasajero ? corte.texto() : "");
     let t = texto || (pasajero ? "" : corte.texto());
     if (texto) breve = null; // lo nuevo sustituye al breve
     else if (!t && breve) ({ texto: t, calma } = breve);
@@ -378,12 +385,17 @@
   window.addEventListener("offline", () => { aviso(""); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && corte.activo()) vigilarCorte(true); });
 
+  // Con la app pintada de la copia (`yoGuardado`), lo que escribe espera a que la sesión de verdad dé su CSRF.
+  // Si no llega (`false`), es como no tener conexión: la cola lo guarda y lo reintenta.
+  const conCsrf = async () => { if (!S.csrf && pedirSesion) { await pedirSesion().catch(() => null); return !!S.csrf; } return true; };
+
   // `bruto`: un Blob que va tal cual (el audio del dictado), en vez de `cuerpo` en JSON.
   // `form`: un FormData (multipart: el audio de un turno de la llamada); el navegador pone el content-type con su frontera.
   // `seguir`: la petición sigue aunque se cierre la página (lo que una Bandeja alternativa manda al irse con algo sin enviar).
   // `cid`: la acción lleva su identificador (cabecera X-Cid) para que un reenvío no la repita (ver `enviarAccion`).
   // `limiteMs`: si el PC no ha empezado a contestar en ese tiempo, se corta (y cuenta como un fallo de conexión, que se reintenta).
   async function apiPlano(path, { metodo = "GET", cuerpo, bruto, form, seguir, limiteMs, cid, alEvento, errorPropio } = {}) {
+    if (metodo !== "GET" && !path.startsWith("/login") && !await conCsrf()) throw new ErrorApi(0, null);
     const opts = { method: metodo, credentials: "same-origin", headers: {} };
     if (seguir) opts.keepalive = true;
     if (metodo !== "GET") {
@@ -453,11 +465,30 @@
   // Sube con cada entrada: el 401 de una petición anterior que llega tarde no cierra lo recién abierto.
   let turnoSesion = 0;
   async function api(path, o = {}) {
+    if (o.copia) return conCopia(path);
     if (lector && (o.metodo || "GET") === "GET" && !o.bruto && !o.form && window.SBN_CACHE.guardable(path)) return lector.leer(path, copias.get(path));
     return apiPlano(path, o);
   }
+  // Lo que una vista necesita para arrancar: la de verdad y, viniendo de un aviso, la copia de la última vez si la hay.
+  async function conCopia(ruta) {
+    window.SBN_CACHE.admitir(ruta);
+    const real = apiPlano(ruta).then((d) => { if (S.cache) S.cache.guardar(ruta, d); return d; });
+    const copia = DE_AVISO && S.cache ? await S.cache.leer(ruta) : undefined;
+    if (copia === undefined) return real;
+    real.catch(() => null);
+    return copia;
+  }
   const conSesion = () => { try { return localStorage.getItem("sb.sesion") === "1"; } catch (_) { return false; } };
-  const marcarSesion = (si) => { try { if (si) localStorage.setItem("sb.sesion", "1"); else localStorage.removeItem("sb.sesion"); } catch (_) { /* nada */ } };
+  const marcarSesion = (si) => { try { if (si) localStorage.setItem("sb.sesion", "1"); else { localStorage.removeItem("sb.sesion"); localStorage.removeItem("sb.yo"); } } catch (_) { /* nada */ } };
+  // La última respuesta de `/api/yo`, sin nada de la sesión: al tocar un aviso, el Feed se pinta con ella y con las copias
+  // sin esperar al PC. Solo si es de esta misma versión de la web (sus vistas son las de estos ficheros) y hubo sesión.
+  function guardarYo({ csrf: _c, usuario: _u, persona: _p, sinArrancar: _s, cambios: _k, ...yo }) { try { localStorage.setItem("sb.yo", JSON.stringify({ at: Date.now(), yo })); } catch (_) { /* nada */ } }
+  function yoGuardado() {
+    try {
+      const { at, yo } = JSON.parse(localStorage.getItem("sb.yo")) || {};
+      return conSesion() && yo && WEB && yo.web === WEB && Date.now() - at < window.SBN_CACHE.VIDA_MS ? yo : null;
+    } catch (_) { return null; }
+  }
   function iniciarLectura() {
     if (lector) return lector.copiasListas;
     const CA = window.SBN_CACHE;
@@ -467,6 +498,7 @@
     const alTerminar = () => { copiaReal.pendientes = Math.max(0, copiaReal.pendientes - 1); aviso(""); };
     lector = CA.lector({
       cache: S.cache, pedir: (ruta) => apiPlano(ruta, { limiteMs: limiteLectura(ruta) }),
+      alServir: () => { copiaReal.pendientes++; aviso(""); },
       alReal: (ruta, real) => { lector.dejar(ruta, real); alTerminar(); if (S.listo) ponerAlDia(ruta); else S.alDia.add(ruta); },
       // Sin conexión, el aviso del corte dice el resto. La cortada por tardar se pide otra vez: la copia ya está pintada.
       alFallo: (ruta, e) => { alTerminar(); if (e.limitado) ponerAlDia(ruta); },
@@ -475,7 +507,7 @@
     if (conSesion()) for (const ruta of CA.RUTAS) lector.precargar(ruta);
     lector.copiasListas = Promise.all([...CA.RUTAS].map(async (ruta) => {
       const c = await S.cache.leer(ruta);
-      if (c !== undefined) { copias.set(ruta, c); copiaReal.pendientes++; }
+      if (c !== undefined) copias.set(ruta, c);
     })).then(() => {
       copiaReal.desde = Date.now();
       aviso("");
@@ -532,6 +564,7 @@
     marcarSesion(false);
     if (S.cache) S.cache.borrar(); // sin sesión no se guarda nada de lo que había: otra persona podría abrir esta pantalla
     copias = new Map();
+    copiaReal.pendientes = 0;
     pintarPend();
     ponerTitulo(); // sin sesión, sin número
     $("#root").hidden = true;
@@ -566,6 +599,7 @@
 
   // Entrar mientras el primer `/api/yo` sigue en camino: se le espera, o su 401 cerraría lo recién abierto.
   let entrada = null, reintento = 0;
+  let pedirSesion = null; // con la app pintada de lo guardado y hasta tener la de verdad: la pide, o espera a la que ya viaja
   const fallaEntrada = (texto) => {
     $("#entrada-fallo").hidden = !texto;
     if (texto) $("#entrada-fallo p").textContent = texto;
@@ -585,6 +619,8 @@
     try {
       if (entrada) await Promise.race([entrada.catch(() => null), new Promise((ok) => setTimeout(ok, 8000))]);
       const r = await api("/login", { metodo: "POST", cuerpo: { usuario: f.get("usuario"), password: f.get("password") } });
+      // Se había pintado con lo guardado y la sesión estaba caducada: lo que las vistas pidieron al cargar falló. De cero.
+      if (pedirSesion) { marcarSesion(true); location.reload(); return; }
       S.csrf = r.csrf;
       turnoSesion++;
       delete $("#login").dataset.sinSesion;
@@ -608,22 +644,21 @@
     clearTimeout(reintento);
     const turno = turnoSesion;
     const tarda = setTimeout(() => { if (turno === turnoSesion) fallaEntrada("Scroll Builder está tardando en responder."); }, 8000);
+    const previo = DE_AVISO && !S.listo ? yoGuardado() : null;
+    // Pintado con lo guardado, la sesión pudo caducar: su 401 enseña la entrada y el arranque no sigue por detrás.
+    const fuera = () => !!previo && (turno !== turnoSesion || $("#login").dataset.sinSesion === "1");
     try {
-      entrada = api("/api/yo");
-      const yo = await entrada;
+      if (previo) confirmarYo(turno, tarda);
+      else entrada = api("/api/yo");
+      const yo = previo || await entrada;
       if (turno !== turnoSesion) return; // ya se entró con otra
-      fallaEntrada("");
-      S.csrf = yo.csrf;
-      if (volverAWeb()) return;
-      comprobarVersion(yo, true);
-      pintarSinArrancar(yo.sinArrancar);
-      S.modelos = Array.isArray(yo.modelos) ? yo.modelos.map(String) : [];
-      S.modeloSinProyecto = String(yo.modeloSinProyecto || "");
-      S.codexPorDefecto = !!yo.codexPorDefecto;
-      S.pesos = yo.pesos || {};
-      S.puedeAnadir = yo.puedeAnadirProyectos === true;
-      S.tareasDeClaude = yo.tareasDeClaude === true;
-      S.persona = typeof yo.persona === "string" ? yo.persona : "";
+      if (!previo) {
+        fallaEntrada("");
+        S.csrf = yo.csrf;
+        if (volverAWeb()) return;
+        recibirYo(yo);
+      }
+      ajustesDeYo(yo);
       EXT.anunciadas = vistasValidas(yo.vistas);
       S.logo = typeof yo.logo === "string" && /^\/ext\/[\w-]+\/[\w.-]+\.(svg|png)$/.test(yo.logo) ? yo.logo : "";
     } catch (e) {
@@ -633,8 +668,10 @@
       else reintento = setTimeout(() => arrancar(), 10000); // PC apagado: se reintenta solo
       return;
     } finally {
-      clearTimeout(tarda);
-      if (turno === turnoSesion) entrada = null;
+      if (!previo) {
+        clearTimeout(tarda);
+        if (turno === turnoSesion) entrada = null;
+      }
     }
     $("#login").hidden = true;
     $("#root").hidden = false;
@@ -647,7 +684,9 @@
     const sinEnlace = !location.hash && !/[?&]abrir=/.test(location.search); // un enlace a algo concreto manda
     if (guiaPedida) S.chat.sesion = null; // con una conversación abierta, el móvil la taparía
     await Promise.all([cargarExtensiones(), copiasListas]); // antes del tablero: su menú ya cuenta con las vistas registradas
+    if (fuera()) return;
     await Promise.all([cargarScopes(), cargarBandeja(), cargarSesiones()]).catch(() => null);
+    if (fuera()) return;
     revisarFiltro();
     // La bienvenida va antes que la guía «Empieza por aquí» (mientras está abierta, la guía no sale). Sola, solo para quien
     // de verdad empieza: sin un espacio de plugin puesto y con el PC diciendo ahora mismo que no hay nada (lo pintado puede
@@ -660,12 +699,15 @@
       scopes: conCarpeta(), puedeAnadir: S.puedeAnadir, salir: salirDeBienvenida, proyectos: (o) => apiPlano("/api/scopes", o),
     });
     if (S.boot) await S.boot();
+    if (fuera()) return;
     S.listo = true;
     if (window.SBPN) SBPN.reanudar(); // crear un proyecto a medias (proyecto-nuevo.js)
     // Una vista que se carga al entrar (el Mazo) pudo registrar sus contadores antes de este punto, cuando `itemBandeja`
     // aún no refrescaba el título: sin esto quedaba con la cuenta vieja hasta el siguiente repintado. `data-sb-listo` marca que la
     // Bandeja terminó de cargar (los tests de navegador esperan a esta señal, no a que pase un rato).
     ponerTitulo();
+    if (!document.hidden) NOVEDADES.abrir();
+    atenderAbrir(); // antes que la suscripción a los avisos, que pregunta fuera y puede tardar
     if (guiaPedida) history.replaceState(history.state, "", location.pathname + location.hash); // recargar ya no la abre
     if (window.SBT && conPrimeros() && (guiaPedida || (sinVista && !misSesiones().length && !S.scopes.length))) SBT.setView("chat", { reemplazar: true });
     if (conPrimeros()) pintarListaSesiones();
@@ -676,6 +718,41 @@
     cargarUso();
     cargarCatalogo().catch(() => null); // el selector de modelo abre ya con todos los proveedores
     if (!S.pushIniciado) { S.pushIniciado = true; iniciarPush(); }
+  }
+
+  function ajustesDeYo(yo) {
+    S.modelos = Array.isArray(yo.modelos) ? yo.modelos.map(String) : [];
+    S.modeloSinProyecto = String(yo.modeloSinProyecto || "");
+    S.codexPorDefecto = !!yo.codexPorDefecto;
+    S.pesos = yo.pesos || {};
+    S.puedeAnadir = yo.puedeAnadirProyectos === true;
+    S.tareasDeClaude = yo.tareasDeClaude === true;
+    S.persona = typeof yo.persona === "string" ? yo.persona : "";
+  }
+  function recibirYo(yo) {
+    S.csrf = yo.csrf;
+    pedirSesion = null;
+    guardarYo(yo);
+    comprobarVersion(yo, true);
+    pintarSinArrancar(yo.sinArrancar);
+  }
+  // Tras pintar con lo guardado: la sesión de verdad. Un 401 ya enseñó la entrada; sin conexión, se vuelve a pedir a los
+  // 10 s o en cuanto algo se quiera enviar.
+  function confirmarYo(turno, tarda) {
+    let luego = 0;
+    pedirSesion = () => {
+      if (entrada) return entrada;
+      clearTimeout(luego);
+      const esta = entrada = api("/api/yo").then((yo) => {
+        if (turno !== turnoSesion) return;
+        fallaEntrada("");
+        recibirYo(yo);
+        ajustesDeYo(yo);
+      }).finally(() => { clearTimeout(tarda); if (entrada === esta) entrada = null; });
+      esta.catch((e) => { if (turno === turnoSesion && e.status !== 401) luego = setTimeout(() => { if (turno === turnoSesion && pedirSesion) pedirSesion().catch(() => null); }, 10000); });
+      return esta;
+    };
+    pedirSesion().catch(() => null);
   }
 
   // Pregunta al PC sin copia. Si falla, tarda o trae algo, no está vacía.
@@ -995,8 +1072,50 @@
     if (!d || typeof d.cuantas !== "function") return pendientes();
     try { const n = d.cuantas(); return Number.isInteger(n) ? n : pendientes(); } catch (e) { console.error("bandeja: cuantas", e); return pendientes(); }
   };
+  // De esas, las que la persona aún no ha visto (novedades.js): las que cuentan el título, el icono y los avisos.
+  const publicaciones = () => {
+    const d = EXT.registro.get("cartas");
+    try { return (d && typeof d.publicaciones === "function" && d.publicaciones()) || null; } catch (e) { console.error("bandeja: publicaciones", e); return null; }
+  };
+  const NOVEDADES = window.SBN_NOVEDADES.crear({
+    publicaciones: () => publicaciones() || [],
+    visto: () => (S.bandeja && Array.isArray(S.bandeja.feed_visto) ? S.bandeja.feed_visto : []),
+    mirando: () => !!(S.dentro && S.listo && !document.hidden && window.SBT && SBT.vista() === "cartas" && publicaciones()),
+    enviar: async (claves) => {
+      cerrarAvisosFeed();
+      const r = await api("/api/feed/visto", { metodo: "POST", cuerpo: { claves } });
+      if (S.bandeja && r && Array.isArray(r.visto)) S.bandeja.feed_visto = r.visto;
+    },
+  });
+  // Los avisos del Feed que este dispositivo tiene en pantalla: al verlo, sobran. Los demás dispositivos los cierra el PC.
+  const avisosPropios = new Set();
+  async function cerrarAvisosFeed() {
+    for (const n of avisosPropios) n.close();
+    avisosPropios.clear();
+    try {
+      const reg = PUSH && await navigator.serviceWorker.getRegistration();
+      for (const n of reg ? await reg.getNotifications() : []) if (n.data && typeof n.data.mazo === "string") n.close();
+    } catch (_) { /* sin service worker no hay avisos que cerrar */ }
+  }
+  const abrirFeed = () => { if (!S.listo || !window.SBT || SBT.vista() !== "cartas") return; cerrarAvisosFeed(); NOVEDADES.abrir(); ponerTitulo(); };
+  let ultimaActividad = 0, revisarLuego = 0;
+  // `scroll` no vale: también salta cuando la página se mueve sola. Sí dice que hay que mirar qué ha quedado en pantalla.
+  let alParar = 0;
+  document.addEventListener("scroll", () => { clearTimeout(alParar); alParar = setTimeout(() => { if (S.listo && window.SBT && SBT.vista() === "cartas") ponerTitulo(); }, 250); }, { capture: true, passive: true });
+  for (const ev of ["pointerdown", "pointermove", "touchmove", "keydown", "wheel"]) {
+    document.addEventListener(ev, () => {
+      if (Date.now() - ultimaActividad < 1000) return;
+      ultimaActividad = Date.now();
+      setTimeout(() => { if (S.listo && window.SBT && SBT.vista() === "cartas") { NOVEDADES.actividad(); ponerTitulo(); } }, 1000); // al acabar de moverse: lo que quedó en pantalla
+    }, { capture: true, passive: true });
+  }
   function ponerTitulo() {
-    const n = S.dentro ? enElFeed() : 0;
+    clearTimeout(revisarLuego);
+    revisarLuego = setTimeout(() => { NOVEDADES.revisar(); numerar(); }, 0); // con el Feed ya pintado: qué queda en pantalla
+    numerar();
+  }
+  function numerar() {
+    const n = !S.dentro ? 0 : publicaciones() ? NOVEDADES.cuantas() : enElFeed();
     const titulo = n ? `(${n}) ${TITULO}` : TITULO;
     if (document.title !== titulo) document.title = titulo;
     // El número del icono de la app instalada (en Android el sistema enseña un punto con el aviso).
@@ -1005,7 +1124,7 @@
     (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => null);
   }
   // Con la app en segundo plano, el número lo cambia `sw.js`: al volver se pone otra vez el de aquí.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.dentro) { numeroIcono = null; ponerTitulo(); quitarAviso(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.dentro) { numeroIcono = null; abrirFeed(); ponerTitulo(); quitarAviso(); } });
   // Con la app delante, el aviso ya ha hecho su trabajo.
   async function quitarAviso() {
     if (!PUSH || document.hidden) return;
@@ -1039,6 +1158,7 @@
     if (img) opciones.image = `/api/visuales/${img}`;
     try {
       const n = new Notification(titulo, opciones);
+      avisosPropios.add(n);
       n.addEventListener("click", () => {
         window.focus();
         if (chat) abrirSesion(it.session); else if (window.SBT) SBT.irAPregunta(it.id); else enfocarTarjeta(it.id);
@@ -1201,21 +1321,30 @@
     } else if (sesion) abrirSesion(sesion);
     else if (tarea) { if (window.SBT) SBT.irAPregunta(tarea); else enfocarTarjeta(tarea); pintarBandeja(); }
   }
+  // Con la app ya abierta: el Feed sale con lo que tenía y se pone al día, con su señal en la barra de arriba.
+  async function refrescarFeed() {
+    refrescando++; aviso("");
+    entranHasta = Date.now() + AVISO_ENTRA_MS;
+    try { await cargarBandeja(); repintarTablero(); } catch (_) { /* el corte ya se avisa */ }
+    finally { refrescando--; aviso(""); }
+  }
+  // La app estaba cerrada: `?abrir=` dice qué abrir.
+  function atenderAbrir() {
+    const abrir = new URLSearchParams(location.search).get("abrir");
+    if (!abrir) return;
+    const [tipo, ...resto] = abrir.split(":");
+    const id = resto.join(":"); // las claves de las tarjetas llevan «:»
+    history.replaceState(null, "", location.pathname);
+    abrirDeAviso(tipo === "sesion" ? id : null, tipo === "tarea" ? id : null, tipo === "mazo" ? id : undefined, tipo === "vista" ? id : null);
+  }
   async function iniciarPush() {
     if (!PUSH) return;
     try {
       await navigator.serviceWorker.register("/sw.js");
-      navigator.serviceWorker.addEventListener("message", (ev) => { if (ev.data && ev.data.tipo === "abrir") abrirDeAviso(ev.data.sesion, ev.data.tarea, ev.data.mazo, ev.data.vista); });
+      navigator.serviceWorker.addEventListener("message", (ev) => { if (!ev.data || ev.data.tipo !== "abrir") return; abrirDeAviso(ev.data.sesion, ev.data.tarea, ev.data.mazo, ev.data.vista); if (typeof ev.data.mazo === "string") refrescarFeed(); });
       quitarAviso();
       if (permiso() === "granted" && !avisosApagados()) await suscribirPush(false); // el permiso ya estaba: se vuelve a enlazar sin avisar
     } catch (_) { if (!S.push) { S.push = false; avisosCambio(); } } // sin push: queda el aviso con Scroll Builder abierto
-    const abrir = new URLSearchParams(location.search).get("abrir"); // la PWA estaba cerrada: viene del aviso
-    if (abrir) {
-      const [tipo, ...resto] = abrir.split(":");
-      const id = resto.join(":"); // las claves de las tarjetas llevan «:»
-      history.replaceState(null, "", location.pathname);
-      abrirDeAviso(tipo === "sesion" ? id : null, tipo === "tarea" ? id : null, tipo === "mazo" ? id : undefined, tipo === "vista" ? id : null);
-    }
     if (S.push) pushCambiado(); // solo si quedó suscrito (sale el botón «Avisarme»)
   }
   // Con la pestaña oculta, tablero.js no sondea: la bandeja se mira cada 30 s para el «(2)» del título y los avisos
@@ -3828,6 +3957,7 @@
 
   async function subirAdjunto(fichero, nombre) {
     let r;
+    if (!await conCsrf()) throw new Error("Sin conexión con el PC");
     try {
       r = await fetch(`/api/adjuntos?nombre=${encodeURIComponent(nombre)}`, {
         method: "POST", credentials: "same-origin", body: fichero,
@@ -6287,6 +6417,8 @@
     nombreScope, colorScope, logoScope,
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,
+    deAviso: DE_AVISO, // la app se abrió tocando un aviso del Feed: lo primero es enseñarlo
+    entranSolas: () => Date.now() < entranHasta, // recién tocado un aviso: lo nuevo no espera tras la píldora
     ponerNumero: () => ponerTitulo(), // cambió lo que enseña el Feed: el «(2)» del título y el del icono
     abrirSesion, hablarDeTarea, escribiendo, pendientes, enfocarTarjeta,
     // (id): lleva a una conversación recién creada, con la lista ya al día.
@@ -6405,6 +6537,6 @@
     alSoltar: (fn) => { S.alSoltar.add(fn); },
     listaPorRepintar: () => { S.sucioB = true; }, // tablero.js: llegaron los proyectos de /api/datos (su color y su nombre)
     dentro: () => S.dentro,
-    vistaCambia: () => { for (const fn of EXT.alCambiarVista) { try { fn(); } catch (e) { console.error("bandeja: alCambiarVista", e); } } },
+    vistaCambia: () => { setTimeout(abrirFeed, 0); for (const fn of EXT.alCambiarVista) { try { fn(); } catch (e) { console.error("bandeja: alCambiarVista", e); } } },
   };
 })();

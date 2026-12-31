@@ -7,6 +7,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 - **Esperar turno para publicarse ya no cuenta como intento fallido.** Mientras el cambio de una tarea está en la cola de publicación, Claude no la relanza ni te pregunta por «3 intentos»; la retoma cuando el cambio está en producción o la cola lo para.
 - **Las próximas versiones van firmadas y podrán actualizarse solas.** Si tu copia es anterior a la primera firmada, repite una vez el instalador.
+- **Los avisos cuentan solo lo que no has visto.** El aviso del móvil, el número del icono y el «(3)» de la pestaña dicen cuántas publicaciones nuevas hay. Lo que ya viste y no puedes resolver ahora sigue en el Feed, pero no vuelve a contar ni a sonar. Vale para todos tus dispositivos. La barra de la app sigue diciendo cuántas quedan por contestar.
+- **Al abrir el Feed, sus avisos se borran solos:** los de ese dispositivo al momento y los de los demás en unos segundos.
+- **Al tocar un aviso, el Feed sale al instante** con lo último que había, sin esperar al PC. Mientras llega lo nuevo, «Actualizando…» sale en la barra de arriba, pequeño y sin recuadro; antes tapaba el centro de la pantalla.
 - **La cola de publicación deja apagar sus avisos.** En «Ajustes › Por proyecto › Publicar lo aprobado» hay un interruptor nuevo, «Avisos»: apagado, cuando algo se aparta no sale un recordatorio en tu Feed (el motivo sigue viéndose en ese bloque). Claude también lo puede apagar por ti desde el chat.
 - **En el ordenador puedes soltar PDF, imágenes y otros archivos en cualquier punto de la conversación**, no solo en el cuadro de escribir, y los PDF adjuntos se reconocen por su etiqueta «PDF».
 - Feed: las tarjetas enseñan menos texto. Ves la decisión y todas las respuestas, y el resto está tras «Detalle».

@@ -267,9 +267,10 @@
   // --- al volver a mirar ---------------------------------------------------------------------------------
   // `limpiar`: solo al cambiar de vista; al volver de otra app el resultado tiene que seguir ahí.
   function alVolver(limpiar) {
+    const viejo = limpiar && actual && actual.det ? de(actual.det.id).msg : null; // el de antes: uno que salga ya mismo se queda
     setTimeout(() => {
       const n = document.querySelector('.pp [data-bloque="versiones"]');
-      if (n && n.offsetWidth > 0 && actual && actual.det) { if (limpiar) de(actual.det.id).msg = null; cargar(actual.det.id); }
+      if (n && n.offsetWidth > 0 && actual && actual.det) { const x = de(actual.det.id); if (viejo && x.msg === viejo) x.msg = null; cargar(actual.det.id); }
     }, 100);
   }
   window.BandejaExt.alCambiarVista(() => { cerrar(); alVolver(true); });

@@ -147,7 +147,7 @@
         else window.addEventListener("sb-llamada-lista", montar, { once: true });
       }
       V.raiz = h("section", { class: propia ? "cj cj-vista" : "cj", "aria-label": "Feed" },
-        h("header", { class: "cj-cab" }, V.titulo = h("h2", { class: "cj-t" }, "Feed"), V.num, V.cuenta, V.spacer, V.btnDesp, V.btnPosp, V.btnUndo, propia ? nuevasDom(V) : null),
+        h("header", { class: "cj-cab" }, V.titulo = h("h2", { class: "cj-t" }, "Feed"), V.num, propia ? h("span", { class: "al-dia", role: "status" }, "Actualizando…") : null, V.cuenta, V.spacer, V.btnDesp, V.btnPosp, V.btnUndo, propia ? nuevasDom(V) : null),
         V.redactando,
         llamar,
         V.posp,
@@ -728,7 +728,9 @@
     function pintarFeed(V, cartas) {
       const F = E.feed;
       const posts = V.posts || (V.posts = new Map());
-      const pedidas = !!V.entran;
+      // Recién llegado de un aviso y aún arriba del todo, lo nuevo también entra solo.
+      const deAviso = !!(window.BandejaExt && BandejaExt.entranSolas && BandejaExt.entranSolas()) && !(V.raiz.closest("#content")?.scrollTop > 0);
+      const pedidas = !!V.entran || deAviso;
       V.entran = false;
       V.esperan = [];
       if (!pedidas && V.raiz.isConnected && V.feedLista.offsetParent) {
@@ -2414,6 +2416,10 @@
     // La pestaña «Mazo» del menú: los mismos montones, a pantalla completa y sin pasar por la Bandeja. Los datos son
     // los de la Bandeja (`ctxBandeja`) y llegan en cada recarga (`alBandeja`), esté o no la Bandeja a la vista.
     let propia = null;
+    const seVe = (p) => { // entera, o tanto como cabe entre la barra de arriba y la de abajo
+      const r = p && p.v.el.isConnected && p.v.el.getBoundingClientRect();
+      return !!r && r.height > 0 && Math.min(r.bottom, innerHeight - 56) - Math.max(r.top, 48) >= Math.min(r.height, innerHeight / 3);
+    };
     nube.impl = {
       montada: () => !!propia && propia.raiz.isConnected,
       montar(donde) {
@@ -2425,6 +2431,8 @@
       alBandeja(ctx) { E.c = ctx; pintarVista(); },
       // El número de cartas que esperan, como el de la Bandeja (lo decidido y en su «Deshacer» ya no cuenta).
       cuantas: () => (hayDatos() ? total() : null),
+      // Cada publicación con la clave que conoce el PC (la de la consulta entera) y si se está viendo: `novedades.js`.
+      publicaciones: () => (hayDatos() ? repartir().filter((c) => !c.dato.espera).map((c) => ({ key: enteraDe(c).key, enPantalla: () => seVe(propia && propia.posts && propia.posts.get(c.key)) })) : null),
       insignia() { const n = total(); return n > 0 ? { n, titulo: `${plural(n, "carta", "cartas")} en el Feed` } : null; },
     };
     // Tras recargar con una carta abierta, la entrada del historial conserva `sbCarta`: sin quitarla, el «atrás» no cerraría la siguiente.
@@ -2502,7 +2510,8 @@
     montada() { return !!nube.impl && nube.impl.montada(); }, // un repintado del tablero no la mueve: ni scroll perdido ni HTML recargado
     alBandeja(ctx) { if (nube.impl) nube.impl.alBandeja(ctx); },
     insignia() { return nube.impl ? nube.impl.insignia() : null; },
-    cuantas() { return nube.impl ? nube.impl.cuantas() : null; }, // las publicaciones de ahora: el «(2)» del título
+    cuantas() { return nube.impl ? nube.impl.cuantas() : null; }, // las publicaciones de ahora
+    publicaciones() { return nube.impl ? nube.impl.publicaciones() : null; }, // de ellas salen las nuevas: el «(2)» del título
   });
 
   // Las dos lógicas sin DOM antes que nada (los scripts de extensión se cargan en paralelo y sin orden): si aún no están, se piden.
@@ -2525,20 +2534,13 @@
   arrancado.then(() => { if (!nube.impl) { nube.rota = true; BandejaExt.repintar(); } });
   // Recordatorios, «Mal planteada» y los pulgares: solo si las pone el Feed (no si otra extensión trae las suyas, `piezas.py`). Van
   // aparte: si no llegan, el Feed sigue sin ellas.
-  const valorando = arrancado.then(() => BandejaExt.api("/api/mazo/piezas")).then((p) => {
+  const PIEZAS = ["recordatorios.js", "esperan-carta.js", "resultados.js", "al-renovar.js", "regla.js", "editor.js", "vencer.js", "reparto-semanal.js", "rumbo-carta.js", "oportunidades-carta.js", "siguientes-carta.js"];
+  let valorado = null;
+  const piezas = arrancado.then(() => BandejaExt.api("/api/mazo/piezas", { copia: true })).then((p) => {
     if (!p || !p.activas) return null;
-    pedir("recordatorios.js", () => false, () => {}, () => {});
-    pedir("esperan-carta.js", () => false, () => {}, () => {});
-    pedir("resultados.js", () => false, () => {}, () => {});
-    pedir("al-renovar.js", () => false, () => {}, () => {});
-    pedir("regla.js", () => false, () => {}, () => {});
-    pedir("editor.js", () => false, () => {}, () => {});
-    pedir("vencer.js", () => false, () => {}, () => {});
-    pedir("reparto-semanal.js", () => false, () => {}, () => {});
-    pedir("rumbo-carta.js", () => false, () => {}, () => {});
-    pedir("oportunidades-carta.js", () => false, () => {}, () => {});
-    pedir("siguientes-carta.js", () => false, () => {}, () => {});
-    return new Promise((ok) => pedir("valorar.js", () => !!window.SBVAL, () => window.SBVAL.listo.then(ok), ok));
+    valorado = new Promise((ok) => pedir("valorar.js", () => !!window.SBVAL, () => window.SBVAL.listo.then(ok), ok));
+    return Promise.all(PIEZAS.map((n) => new Promise((ok) => pedir(n, () => false, ok, ok))));
   }).catch((e) => console.error("cartas: no se cargaron las piezas del Feed", e));
-  if (BandejaExt.esperar) BandejaExt.esperar(Promise.all([arrancado, valorando]));
+  // Viniendo de un aviso, el Feed no espera a las valoraciones (otra vuelta al PC): su pie se añade al llegar.
+  if (BandejaExt.esperar) BandejaExt.esperar(Promise.all([arrancado, piezas.then(() => (BandejaExt.deAviso ? null : valorado))]));
 })();

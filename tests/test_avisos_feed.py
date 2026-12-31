@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from bandeja import avisos_feed, bandeja, webpush
+from bandeja import avisos_feed, bandeja, feed_visto, webpush
 from bandeja.avisos_feed import Carta
 from bandeja.extensiones import Extension, Registro
 from bandeja.store import Store
@@ -302,3 +302,58 @@ def test_si_una_extension_falla_un_momento_lo_ya_visto_no_vuelve_a_sonar(
     movil.push.feed = sana
     assert movil.push.revisar(store, MANANA + timedelta(minutes=42)) == []
     assert len(movil.avisos) == 1
+
+
+def test_solo_cuenta_y_avisa_lo_que_no_ha_visto(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    """Una acción en el PC que ya vio no puede seguir contando cada vez que llega otra cosa."""
+    movil.push.revisar(store, MANANA)
+    cartas["c:pc"] = Carta("Acción en tu PC")
+    movil.push.revisar(store, MANANA + timedelta(minutes=1))
+    assert movil.avisos[-1]["n"] == 1
+    feed_visto.apuntar(store, ["c:pc"], cartas)
+    movil.push.feed_mirado()
+    # Al verla, el aviso se quita en todos los dispositivos y el icono se queda sin número.
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=1, seconds=10)) == []
+    assert (movil.avisos[-1]["n"], movil.avisos[-1]["mudo"]) == (0, True)
+    cartas.update({f"r:{i}": Carta(f"Informe {i}") for i in range(3)})
+    tarde = MANANA + timedelta(minutes=40)
+    assert movil.push.revisar(store, tarde) == ["3 consultas en el Feed"]
+    assert movil.avisos[-1]["n"] == 3
+
+
+def test_lo_que_llega_estando_en_el_feed_no_suena(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    movil.push.revisar(store, MANANA)
+    cartas["r:1"] = Carta("Informe")
+    feed_visto.apuntar(store, ["r:1"], cartas)
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=2)) == []
+    assert movil.avisos == []
+
+
+def test_lo_que_se_va_del_feed_y_vuelve_es_nuevo_otra_vez(store: Store) -> None:
+    """Lo apartado con «Más tarde» vuelve con la misma clave: si siguiera visto, no avisaría."""
+    assert feed_visto.apuntar(store, ["a", "b", "ajena"], {"a", "b"}) == ["a", "b"]
+    assert feed_visto.apuntar(store, [], {"a"}) == ["a"]
+    assert feed_visto.leer(store) == ["a"]
+
+
+@pytest.mark.parametrize("con_movil", [True, False])
+def test_lo_aplazado_deja_de_estar_visto_aunque_la_web_no_lo_diga(
+    movil: Movil, store: Store, cartas: dict[str, Carta], con_movil: bool
+) -> None:
+    """La web manda lo visto antes de que el PC sepa del «Más tarde» (espera al «Deshacer»): si solo
+    se limpiara entonces, la pregunta volvería a su hora sin sonar ni contar."""
+    if not con_movil:
+        movil.push.baja("https://web.push.apple.com/a")
+    cartas["c:1"] = Carta("Pregunta")
+    movil.push.revisar(store, MANANA)
+    feed_visto.apuntar(store, ["c:1"], cartas)
+    del cartas["c:1"]
+    movil.push.revisar(store, MANANA + timedelta(minutes=2))
+    assert feed_visto.leer(store) == []
+    cartas["c:1"] = Carta("Pregunta")
+    suena = movil.push.revisar(store, MANANA + timedelta(hours=1))
+    assert suena == (["1 consulta en el Feed"] if con_movil else [])

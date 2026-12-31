@@ -73,7 +73,7 @@ const { quitar } = require("./rutas.js");
   const siempre = await conCarta(colgar);
   res.colgadaSiempreMs = siempre.ms;
   await siempre.p.screenshot({ path: `${OUT}/feed-proyectos-colgada-390.png` });
-  const enviada = siempre.p.waitForResponse((r) => r.request().method() === "POST" && !/login/.test(r.url()) && r.ok());
+  const enviada = siempre.p.waitForResponse((r) => r.request().method() === "POST" && !/login|feed\/visto/.test(r.url()) && r.ok()); // lo visto se apunta solo: no es la respuesta
   await siempre.p.locator('.cj-post [data-resp][data-n="1"]').click();
   res.contestada = (await enviada).status();
   await siempre.ctx.close();

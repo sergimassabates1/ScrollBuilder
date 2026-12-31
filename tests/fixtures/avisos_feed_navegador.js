@@ -35,19 +35,20 @@ const res = { errores: [] };
   await p.waitForFunction(() => document.documentElement.dataset.sbListo === "1");
   await p.locator(".cj-post").first().waitFor();
   const titulo = (n) => p.waitForFunction((x) => document.title.startsWith(x), n ? `(${n}) ` : "Scroll", { timeout: 8000 }).then(() => true, () => false);
-  res.dos = await titulo(2);
+  // Al abrir el Feed se ven las dos: ni título ni icono cuentan nada, y siguen en el Feed.
+  res.vistas = await titulo(0);
+  res.quedan = await p.locator(".cj-post").count();
   res.permiso = await p.evaluate(() => Notification.permission);
-  // Aceptar una carta baja el número al momento.
   await p.locator(".cj-post", { hasText: "Informe de ventas" }).locator('button[data-resp="aceptar"]').click();
-  res.uno = await titulo(1);
-  // Con la pestaña oculta y sin permiso de avisos, algo nuevo cambia el título.
+  // Con la pestaña oculta y sin permiso de avisos, algo nuevo cambia el título: cuenta solo lo nuevo.
   await p.evaluate(() => { window.__oculta = true; document.dispatchEvent(new Event("visibilitychange")); window.__adelantar(31000); });
   res.nueva = (await p.request.get(`${URL.replace(/\/$/, "")}/api/prueba/nueva`)).status();
   await p.evaluate(() => window.__adelantar(31000));
-  res.oculta = await titulo(2);
+  res.oculta = await titulo(1);
   res.icono = await p.evaluate(() => [...window.__icono]);
-  // Al volver se pone otra vez, por si `sw.js` lo cambió en segundo plano.
-  res.alVolver = await p.evaluate(() => { window.__icono.length = 0; window.__oculta = false; document.dispatchEvent(new Event("visibilitychange")); return window.__icono[0]; });
+  // Al volver al Feed ya está vista: el icono y el título se quedan sin número.
+  res.alVolver = await p.evaluate(() => { window.__icono.length = 0; window.__oculta = false; document.dispatchEvent(new Event("visibilitychange")); return window.__icono.at(-1); });
+  res.trasVolver = await titulo(0);
 
   // Ajustes: el botón de instalar sale cuando el navegador lo ofrece.
   await p.evaluate(() => { const e = new Event("beforeinstallprompt", { cancelable: true }); e.prompt = async () => { window.__instalada = true; }; e.userChoice = Promise.resolve({ outcome: "accepted" }); window.dispatchEvent(e); });

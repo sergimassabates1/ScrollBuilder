@@ -34,7 +34,12 @@ async function bajar(d) {
   for (const n of await self.registration.getNotifications({ tag: "sb-cierre" })) n.close();
 }
 
-// El número del icono de la app: cuántas cosas hay en el Feed (`n`). Donde no se puede (Android enseña un punto), nada.
+// Los avisos del Feed (los que llevan `mazo`): al tocar uno se abre el Feed entero, así que sobran todos.
+async function cerrarFeed() {
+  for (const n of await self.registration.getNotifications()) if (typeof (n.data || {}).mazo === "string") n.close();
+}
+
+// El número del icono de la app: cuántas cosas del Feed no ha visto (`n`). Donde no se puede (Android enseña un punto), nada.
 function ponerNumero(n) {
   if (!Number.isInteger(n) || !self.navigator || !("setAppBadge" in self.navigator)) return Promise.resolve();
   return (n > 0 ? self.navigator.setAppBadge(n) : self.navigator.clearAppBadge()).catch(() => undefined);
@@ -51,6 +56,7 @@ self.addEventListener("notificationclick", (ev) => {
   ev.notification.close();
   const d = ev.notification.data || {};
   const destino = d.mazo !== null && d.mazo !== undefined ? `?abrir=mazo:${encodeURIComponent(d.mazo)}` : d.sesion ? `?abrir=sesion:${encodeURIComponent(d.sesion)}` : d.tarea ? `?abrir=tarea:${encodeURIComponent(d.tarea)}` : d.vista ? `?abrir=vista:${encodeURIComponent(d.vista)}` : "";
+  if (typeof d.mazo === "string") ev.waitUntil(Promise.all([cerrarFeed(), ponerNumero(0)]).catch(() => undefined));
   ev.waitUntil((async () => {
     const abiertas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of abiertas) {

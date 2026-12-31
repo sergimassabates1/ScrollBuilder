@@ -42,7 +42,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from bandeja import avisos_feed, bandeja, i18n, voz_prioridad
+from bandeja import avisos_feed, bandeja, feed_visto, i18n, voz_prioridad
 from bandeja.avisos_feed import Carta
 from bandeja.bloqueo_pc import NOMBRE as BLOQUEO_PC
 from bandeja.store import Store
@@ -58,7 +58,8 @@ TTL_S = 3600  # un aviso que el servicio no pudo entregar en una hora ya no sirv
 CUERPO_MAX = 180
 # En el móvil hay un solo aviso, «3 consultas en el Feed», y va cambiando: un `tag` para todos.
 # Lo que frena algo sale al momento; lo demás se mira cada minuto, suena como mucho cada media hora
-# y de noche espera a las 8 (hora del equipo). Lo que se contesta baja el número sin sonar.
+# y de noche espera a las 8 (hora del equipo). Lo que se contesta o se ve baja el número sin sonar.
+# El número cuenta solo lo que la persona no ha visto en el Feed (`feed_visto`).
 TAG = "sb-feed"
 FEED_CADA_S = 60
 FEED_ESPERA_S = 30 * 60
@@ -419,6 +420,10 @@ class Push:
             if estado is not None:
                 self._guardar_feed(None)
             self._total = 0  # al volver a encenderlos no se dice un número viejo
+            # Sin móviles, lo que se va del Feed («Más tarde») deja de estar visto igualmente.
+            if feed_visto.leer(store) and self._toca_mirar(ahora):
+                self._feed_mirado = ahora
+                feed_visto.apuntar(store, [], self.feed(store, ahora))
             return []
         extras = list(self.extras(store, ahora)) if self.extras else []
         # Un recordatorio también es una carta: suena al momento, con el aviso de todas.
@@ -433,15 +438,18 @@ class Push:
             self._feed_mirado = ahora
             try:
                 cartas = self.feed(store, ahora)
+                # La web no basta: manda lo suyo antes de que el PC sepa del «Más tarde».
+                visto = set(feed_visto.apuntar(store, [], cartas))
             except Exception:  # una extensión rota no calla las preguntas del núcleo
                 log.exception(i18n.t("sondeo de avisos push"))
                 # Las de extensiones ya vistas se dan por presentes: al recuperarse no son nuevas.
                 vistas = (str(k) for k in (estado or {}).get("vistas") or [])
                 cartas = {k: Carta("") for k in vistas if not k.startswith(DEL_NUCLEO)}
                 cartas |= avisos_feed.cartas(store, None, ahora, self.ficha_de)
-            self._total = sum(c.n for c in cartas.values())
+                visto = set(feed_visto.leer(store))  # sin olvidar nada: la lista está incompleta
+            self._total = sum(c.n for k, c in cartas.items() if k not in visto)
             self._urgentes = set(al_momento)
-            avisados = self._revisar_feed(cartas, al_momento, estado, ahora)
+            avisados = self._revisar_feed(cartas, visto, al_momento, estado, ahora)
             sueltos = [(k, a) for k, a in extras if str(a.get("mazo") or "") not in cartas]
             return [*avisados, *self._revisar_sueltos(sueltos)]  # después: ocupan su sitio
         return []
@@ -453,26 +461,28 @@ class Push:
     def _revisar_feed(
         self,
         cartas: dict[str, Carta],
+        visto: set[str],
         al_momento: dict[str, str],
         estado: Any,
         ahora: datetime,
     ) -> list[str]:
-        """«3 consultas en el Feed». Suena con lo nuevo; si solo se ha contestado, el número baja
-        sin sonar y, sin nada pendiente, el aviso se quita. Lo que aún no toca (de noche, o hace
-        poco del último) no se da por visto: entra en el siguiente."""
+        """«3 consultas en el Feed». Suena con lo nuevo; si solo se ha contestado o visto, el
+        número baja sin sonar y, sin nada pendiente, el aviso se quita. Lo que aún no toca (de
+        noche, o hace poco del último) no se da por visto: entra en el siguiente."""
         if not isinstance(estado, dict):
             self._guardar_feed({"vistas": list(cartas), "n": 0, "at": None})
             return []
         vistas = [k for k in estado.get("vistas") or [] if k in cartas]
         puesto = int(estado.get("n") or 0)  # lo que dice el aviso que hay en el móvil
-        nuevas = [k for k in cartas if k not in vistas]
+        sin_ver = {k: c for k, c in cartas.items() if k not in visto}
+        nuevas = [k for k in sin_ver if k not in vistas]
         suenan = [k for k in nuevas if k in al_momento]
         if not suenan and self._toca_feed(estado.get("at"), ahora):
             suenan = nuevas
-        # El aviso ya no dice la verdad: hay menos, o se contestó la que nombra. De noche no se toca
-        # hasta que no queda nada.
+        # El aviso ya no dice la verdad: hay menos, o se contestó o vio la que nombra. De noche no
+        # se toca hasta que no queda nada.
         dicha = estado.get("dicha")
-        cambia = self._total < puesto or bool(puesto and dicha and dicha not in cartas)
+        cambia = self._total < puesto or bool(puesto and dicha and dicha not in sin_ver)
         baja = cambia and (not self._total or self._de_dia(ahora))
         siguiente = {**estado, "vistas": vistas, "n": puesto}
         if not (suenan or baja):
@@ -480,8 +490,8 @@ class Push:
         if self._frenado(ahora) or not (suenan or baja):
             self._guardar_feed(siguiente)
             return []
-        ultima = max(suenan or cartas, key=lambda k: cartas[k].since, default="")
-        titulo = cuantas(self._total) if cartas else i18n.t("Nada pendiente en el Feed")
+        ultima = max(suenan or sin_ver, key=lambda k: cartas[k].since, default="")
+        titulo = cuantas(self._total) if self._total else i18n.t("Nada pendiente en el Feed")
         aviso: dict[str, Any] = {
             "title": titulo,
             "body": al_momento.get(ultima) or (cartas[ultima].titulo if ultima else ""),
@@ -507,6 +517,10 @@ class Push:
             return False
         espera = min(60 << min(self._fallos - INTENTOS_MAX, 9), FRENO_MAX_S)
         return 0 <= (ahora - self._fallo_at).total_seconds() < espera
+
+    def feed_mirado(self) -> None:
+        """La persona acaba de ver el Feed: el próximo sondeo baja o quita sus avisos."""
+        self._feed_mirado = None
 
     @staticmethod
     def _de_dia(ahora: datetime) -> bool:

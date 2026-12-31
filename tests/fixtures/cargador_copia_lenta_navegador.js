@@ -27,9 +27,9 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
       return leer.call(this, clave);
     };
     new MutationObserver(() => {
-      const c = document.querySelector("#cargador");
-      if (window.avisada === undefined && c && c.textContent === "Actualizando…") window.avisada = performance.now();
-    }).observe(document, { subtree: true, childList: true, characterData: true });
+      const visto = document.documentElement && document.documentElement.hasAttribute("data-al-dia");
+      if (window.avisada === undefined && visto) window.avisada = performance.now();
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-al-dia"] });
   });
   await p.route("**/api/bandeja", () => null); // no llega nunca
   await p.reload({ waitUntil: "commit" });

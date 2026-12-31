@@ -120,6 +120,7 @@ MODULOS = (
     "esperas",
     "estrellas",
     "extensiones",
+    "feed_visto",
     "fichas",
     "gastos_ia",
     "git_proyectos",

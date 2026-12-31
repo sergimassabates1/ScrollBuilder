@@ -1,4 +1,4 @@
-"""El título de la pestaña y el icono dicen cuántas cosas hay en el Feed, también con la pestaña oculta y
+"""El título de la pestaña y el icono dicen cuántas cosas nuevas hay en el Feed, también con la pestaña oculta y
 sin permiso de avisos; y Ajustes ofrece instalar la app. Playwright para Node; sin él, se salta."""
 
 from datetime import UTC, datetime, timedelta
@@ -43,10 +43,10 @@ def test_titulo_icono_y_ajustes(tmp_path: Path) -> None:
     assert res["errores"] == []
     assert not res["sinEntrar"].startswith("(")
     assert res["permiso"] != "granted"
-    assert [res["dos"], res["uno"], res["oculta"]] == [True, True, True]
-    assert [n for n in res["icono"] if n][:3] == [2, 1, 2]
-    assert res["alVolver"] == 2
-    assert res["barra"] == "2"  # la barra dice lo mismo que el título
+    assert res["vistas"] and res["quedan"] == 2
+    assert res["oculta"] and res["icono"][-1] == 1
+    assert res["trasVolver"] and res["alVolver"] == 0
+    assert res["barra"] == "2"  # la barra de abajo sigue diciendo cuántas quedan por contestar
     assert "Instalar la app" in res["ajustes"]
     assert res["instalada"] and res["botonFuera"]
 

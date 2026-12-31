@@ -1,4 +1,4 @@
-"""El cargador en un navegador: centrado al abrir, al actualizar datos y al estrenar versión.
+"""El cargador en un navegador: centrado al abrir y al estrenar versión; con datos ya a la vista, arriba.
 
 Si algo se rompe aquí, la persona ve una pantalla vacía o la barra azul de antes mientras espera.
 Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
@@ -21,7 +21,8 @@ def test_cargador(tmp_path: Path, ancho: int) -> None:
         res = guion("cargador_navegador.js", url, carpeta_capturas(tmp_path), extra=[str(ancho)])
     assert res["errores"] == []
     assert res["arranque"] == {"texto": "Cargando…", "centrado": True, "visibles": 1}
-    assert res["datos"] == {"texto": "Actualizando…", "centrado": True, "visibles": 1}
+    arriba = {"texto": "Actualizando…", "arriba": True, "visibles": 1, "caja": False}
+    assert (res["datos"], res["centro"]) == (arriba, 0)
     assert not res["barra"] and res["dejaTocar"]
     assert res["trasDatos"] == 0
     assert res["hilo"] == {"texto": "Cargando…", "centrado": True, "visibles": 1}

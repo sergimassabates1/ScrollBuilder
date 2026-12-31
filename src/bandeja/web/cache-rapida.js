@@ -9,7 +9,10 @@
   const VIDA_MS = 3 * 24 * 3600 * 1000; // pasados 3 días la copia ya no es «la última bandeja»: se espera a la real
   // Qué lecturas de la API se guardan y se pintan al abrir. Solo GET sin parámetros: lo que se lee entero al arrancar.
   const RUTAS = new Set(["/api/datos", "/api/bandeja", "/api/scopes", "/api/sesiones"]);
-  const guardable = (ruta) => RUTAS.has(ruta);
+  // Las que declara una vista de extensión (`BandejaExt.api(ruta, {copia: true})`): se guardan, pero no se piden al abrir.
+  const DE_VISTAS = new Set();
+  const admitir = (ruta) => { DE_VISTAS.add(ruta); };
+  const guardable = (ruta) => RUTAS.has(ruta) || DE_VISTAS.has(ruta);
 
   // El almacén de IndexedDB (un objeto por ruta) y uno de memoria para las pruebas y para un navegador sin IndexedDB.
   function almacenMemoria() {
@@ -66,7 +69,8 @@
   // La primera lectura de una ruta en esta página devuelve la copia (si la hay) al momento y entrega la real cuando llega;
   // las siguientes, la real. `pedir(ruta)` hace la petición de verdad; `alReal(ruta, datos)` se llama cuando la real
   // llega después de haber servido la copia (para que quien pintó con ella se ponga al día) y `alFallo(ruta, error)` si no llega.
-  function lector({ cache, pedir, alReal, alFallo }) {
+  // `alServir(ruta)`, al dar la copia: desde ahí se espera a la real.
+  function lector({ cache, pedir, alServir, alReal, alFallo }) {
     const reales = new Map(); // ruta -> promesa de la petición ya lanzada (la precarga) hasta que se consume
     const servidas = new Set(); // rutas cuya primera lectura ya salió
     const pedirYGuardar = (ruta) => pedir(ruta).then(async (d) => { await cache.guardar(ruta, d); return d; });
@@ -89,6 +93,7 @@
         const real = lanzar(ruta);
         reales.delete(ruta);
         if (copia !== undefined) { // hay copia: se pinta ya, y la real llega detrás
+          if (alServir) alServir(ruta);
           real.then((d) => { if (alReal) alReal(ruta, d); }, (e) => { if (alFallo) alFallo(ruta, e); });
           return copia;
         }
@@ -99,7 +104,7 @@
     };
   }
 
-  const API = { VERSION, VIDA_MS, RUTAS, guardable, almacenMemoria, almacenIDB, crear, lector };
+  const API = { VERSION, VIDA_MS, RUTAS, admitir, guardable, almacenMemoria, almacenIDB, crear, lector };
   root.SBN_CACHE = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

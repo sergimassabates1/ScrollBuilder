@@ -714,3 +714,14 @@ def test_el_service_worker_deja_una_sola_notificacion() -> None:
         ["node", "--test", str(js)], capture_output=True, text=True, check=False, timeout=60
     )
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_la_web_apunta_lo_visto_y_solo_lo_que_hay_en_el_feed(api: Api) -> None:
+    cab = api.login()
+    api.push._feed_mirado = AHORA
+    r = api.c.post("/api/feed/visto", json={"claves": ["no-existe"]}, headers=cab)
+    assert (r.status_code, r.json()) == (200, {"visto": []})
+    assert api.push._feed_mirado is None  # el próximo sondeo cierra ya los avisos
+    assert api.c.get("/api/bandeja").json()["feed_visto"] == []
+    malas = api.c.post("/api/feed/visto", json={"claves": "x"}, headers=cab)
+    assert malas.status_code == 400
