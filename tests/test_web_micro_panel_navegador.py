@@ -29,6 +29,12 @@ def test_el_panel_es_bajo_y_los_mandos_van_en_una_fila(panel: dict[str, Any], an
     assert panel["errores"] == []
 
 
+def test_la_onda_separa_el_silencio_de_la_voz(panel: dict[str, Any]) -> None:
+    """Si el fondo vuelve a abultar o un sonido apenas levanta las barras."""
+    bajo, alto = panel["tamanos"]["390"]["rango"]
+    assert bajo < 0.05 and alto > 0.5
+
+
 def test_pausar_para_el_reloj_y_apaga_el_micro_y_reanudar_sigue(panel: dict[str, Any]) -> None:
     """Si en pausa sigue contando o escuchando, o al reanudar no graba."""
     m = panel["tamanos"]["390"]

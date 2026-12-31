@@ -376,19 +376,23 @@ function alPausa(){
   pintarMandos();
 }
 /* La onda: barras con la intensidad que oye el micro (`AnalyserNode`), que avanzan hacia la izquierda. Con «menos
-   movimiento» no avanzan: la altura de todas dice el nivel de ahora, dos veces por segundo. */
+   movimiento» no avanzan: la altura de todas dice el nivel de ahora, dos veces por segundo.
+   Para que se note cuándo hay voz, el ruido de fondo se resta (`suelo` sigue al nivel más bajo) y sus barras salen
+   tenues y casi planas; la voz normal llega a casi todo el alto. */
 const quieta=matchMedia("(prefers-reduced-motion:reduce)");
-let cuadro=0, niveles=[], ultimo=0, muestra=null;
+let cuadro=0, niveles=[], ultimo=0, muestra=null, suelo=0;
 function nivel(){
   const an=voz.analizador(); if(!an) return 0;
   if(!muestra||muestra.length!==an.fftSize) muestra=new Uint8Array(an.fftSize);
   an.getByteTimeDomainData(muestra);
   let s=0; for(const x of muestra) s+=((x-128)/128)**2;
-  return Math.min(1,Math.sqrt(s/muestra.length)*4);
+  const rms=Math.sqrt(s/muestra.length);
+  suelo=Math.min(rms,suelo+.0002,.04); /* baja al momento y sube despacio: el control de ganancia cambia el ruido */
+  return Math.min(1,Math.max(0,rms-suelo*1.6-.006)/.11)**.8;
 }
 function animar(){
   if(cuadro) return;
-  niveles=[]; ultimo=0;
+  niveles=[]; ultimo=0; suelo=0;
   const paso=t=>{
     if(!abierta()||onda.hidden){cuadro=0;return;}
     cuadro=requestAnimationFrame(paso);
@@ -406,7 +410,8 @@ function animar(){
     }
     g.setTransform(k,0,0,k,0,0); g.clearRect(0,0,W,H);
     g.fillStyle=getComputedStyle(lienzo).color;
-    niveles.forEach((v,i)=>{ const alto=Math.max(3,v*H); g.fillRect(W-(niveles.length-i)*5,(H-alto)/2,3,alto); });
+    niveles.forEach((v,i)=>{ const alto=Math.max(2,v*H); g.globalAlpha=v<.05?.35:1; g.fillRect(W-(niveles.length-i)*5,(H-alto)/2,3,alto); });
+    g.globalAlpha=1;
   };
   cuadro=requestAnimationFrame(paso);
 }

@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La onda del micro separa mejor la voz del silencio.** En silencio queda en una línea de puntos tenues; al hablar, las barras suben mucho más.
 - **«Volver atrás» tiene pantalla.** En «Ajustes › Por proyecto» (o escribiendo «volver» en «Más») vuelves con un toque a como estaba tu proyecto ayer, y lo de hoy queda guardado. Desde ahí ves las versiones anteriores y, si quieres, pones una copia en otra carpeta.
 - **El Feed cuenta las imágenes por juzgar** en «N decisiones». Y pasar de «Modelos» a «Permisos» desde «Más» ya no deja un «atrás» que no hace nada.
 - **Un chat cortado se sigue reanudando solo con el equipo muy cargado.** Si el turno tardaba en cerrarse más que la espera, el reintento se perdía y quedaba solo el botón.
