@@ -435,7 +435,7 @@ function render(alTeclear){
   const vivo=(view==="plugins"||view==="reunion"||view.startsWith("p-"))&&root.querySelector&&root.querySelector("#content.montado-"+view+" [data-vivo]");
   const html=`<div class="app${flota?" flota":""}${esSencilla()?" simple":""}${hayMic()?" con-mic":""}">${flota?'<div class="flota-vela" data-act="flotano"></div>':""}
     <aside class="side${sideOpen?" abierta":""}" aria-label="Navegación">
-      <div class="ws"><button class="ws-logo" data-act="side" type="button" aria-label="Menú" aria-expanded="${sideOpen}">${logoHtml()}</button><div><div class="ws-name">${esc(ESP.activo?ESP.activo.nombre:"Scroll Builder")}</div><div class="ws-sub">${ESP.activo?"Espacio de un plugin":`Foco: ${esc(focusNames()||"sin foco")}`}</div></div></div>
+      <div class="ws"><a class="ws-logo" data-act="side" href="#cartas" aria-label="Feed" title="Feed" aria-expanded="${sideOpen}">${logoHtml()}</a><div><div class="ws-name">${esc(ESP.activo?ESP.activo.nombre:"Scroll Builder")}</div><div class="ws-sub">${ESP.activo?"Espacio de un plugin":`Foco: ${esc(focusNames()||"sin foco")}`}</div></div></div>
       ${lateralHtml(sitiosVistas(),insigniaLat)}
     </aside>
     <main class="main"${flota?` tabindex="-1" role="dialog" aria-label="${esc(title)}"`:""}>
@@ -1305,7 +1305,8 @@ document.addEventListener("click",e=>{
     const act=a.dataset.act, id=a.dataset.id;
     if(act==="close"){cerrarFicha();return;}
     if(act==="atras"){navVolver(()=>setView(sitiosVistas().barra[0][0],{reemplazar:true}));return;}
-    if(act==="side"){if(ptrTouch||e.detail===0)wantSide(!sideOpen,0);return;} /* con ratón ya la abre el cursor */
+    /* El icono es un enlace al Feed: con Ctrl, ⌘ o Mayús lo abre el navegador aparte. En táctil es el que abre la barra. */
+    if(act==="side"){if(e.ctrlKey||e.metaKey||e.shiftKey) return; e.preventDefault(); if(ptrTouch) wantSide(!sideOpen,0); else irAlFeed("barra"); return;}
     if(act==="espaciosalir"){ESP.salir();setView("cartas",{origen:"interno"});return;}
     if(act==="mas"){if(masAbierta)cerrarMas();else abrirMas();return;}
     if(act==="masno"){cerrarMas();return;}
@@ -1400,10 +1401,12 @@ document.addEventListener("compositionend",e=>{ if(e.target.id==="q"){q=e.target
 function filtrar(campo){const pos=campo.selectionStart;render(true);const n=$("#q");if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(x){}}}
 document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.dxfold){ const k=d.dataset.dxfold, was=dxAbre.has(k); d.open?dxAbre.add(k):dxAbre.delete(k); if(was!==dxAbre.has(k)){dxSave();dxSyncAll();} return; } if(d&&d.dataset&&d.dataset.fold){ d.open?openFolds.add(d.dataset.fold):openFolds.delete(d.dataset.fold); lsSet("sl2-folds",[...openFolds].join("|")); } },true);
 /* Una vista guardada o un enlace de antes (`BandejaExt.alias`) abre la vista que hoy la recoge. */
+function irAlFeed(origen){const v=vistaReal("cartas"), k=hayMazo()?v:"bandeja"; if(k!==view&&SBN.alAbrirVista) SBN.alAbrirVista(k,origen); setView(k,{origen});}
 function viejaVista(){const nv=SBN.vistaAlias?SBN.vistaAlias(view):view; if(nv!==view){ if(SBN.alAbrirVista) SBN.alAbrirVista(nv,"alias",view); view=nv; ssSet("sb-vista",nv);} }
 function fromHash(){const h=(location.hash||"").slice(1).toUpperCase();if(h&&D.tasks[h]){openTask=h;openRole=null;renderSheet();return;}
   const v=SBN.vistaAlias?SBN.vistaAlias(h.toLowerCase()):h.toLowerCase(); if(h&&v!==h.toLowerCase()){ if(SBN.alAbrirVista) SBN.alAbrirVista(v,"alias",h.toLowerCase()); setView(VIEWS.some(x=>x[0]===v)?v:"bandeja"); return; }
-  if(INTERNAS.has(v)) setView(v,{origen:"enlace"}); }
+  if(v==="cartas") irAlFeed("enlace"); /* el icono abierto en otra pestaña: manda sobre la vista que esta recordase */
+  else if(INTERNAS.has(v)) setView(v,{origen:"enlace"}); }
 
 /* ---------- Atrás del móvil y del navegador ---------- */
 /* La bandeja es una sola página: cada vista, pestaña de empresa, ficha y conversación deja su entrada
