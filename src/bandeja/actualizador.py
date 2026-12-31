@@ -668,6 +668,7 @@ def _actualizar(
     verde: Callable[[str, str], bool],
 ) -> str:
     repo, canal = act.repositorio(), estado.get("canal", "publicadas")
+    partida = act.puesta()  # antes de buscar: mirar el CI tarda y se puede instalar entretanto
     ahora = (act.dir_versiones() / "actual").resolve()
     c = buscar(repo, canal, version, act.commit_instalado())
     if c is None:
@@ -686,7 +687,6 @@ def _actualizar(
         if anterior is None:
             return _t("{0}: el CI aún no está en verde", c.id[:9])
         c = anterior
-    partida = act.puesta()
     fuente = act.dir_versiones() / "fuente"
     try:
         commit = bajar(repo, c, fuente, act.firmantes())

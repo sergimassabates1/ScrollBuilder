@@ -426,7 +426,21 @@ def test_instalar_mientras_se_prueba_no_se_pisa_ni_marca_la_version(
     monkeypatch.setattr(actualizador, "probar", instalar_a_la_vez)
     mundo.pasada()
     assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
-    assert not act.leer_estado().get("malas")
+    estado = act.leer_estado()
+    assert not estado.get("malas") and not estado.get("probada")
+
+
+def test_instalar_mientras_se_busca_el_verde_no_se_pisa(mundo: Mundo) -> None:
+    """Si la foto de lo puesto se tomara después de mirar el CI, se cambiaría encima de lo que
+    alguien acaba de instalar."""
+
+    def verde(*a: Any) -> bool:
+        act.guardar_estado(soltado=1)
+        return True
+
+    actualizador.pasada(mundo.cfg, None, "1.0.0", verde=verde)
+    assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
+    assert not act.leer_estado().get("probada")
 
 
 def test_anadir_la_voz_rehace_la_version_que_esperaba(
