@@ -13,6 +13,8 @@ function run(argv) {
     return s.isNil() ? '' : ObjC.unwrap(s);
   };
   const T = JSON.parse(read(res + '/textos.json'));
+  // Who answers for the data: the notice names them ({who}).
+  const who = JSON.parse(read(res + '/telemetria_responsable.json')).nombre;
   const langs = ObjC.deepUnwrap($.NSLocale.preferredLanguages);
   const appearance = ObjC.unwrap(app.effectiveAppearance.name);
   const C = T.colors[/Dark/.test(appearance) ? 'dark' : 'light'];
@@ -120,7 +122,7 @@ function run(argv) {
     S.state = name;
     const what = [word('apple_tools'), 'Claude Code', 'Scroll Builder'][S.step - 1];
     let text = s.text ? s.text[l] : '';
-    text = text.replace('{what}', what).replace('{n}', String(S.step)).replace('{where}', word('applications'));
+    text = text.replace('{what}', what).replace('{n}', String(S.step)).replace('{where}', word('applications')).replace('{who}', who);
     if (name === 'error') text = text.replace('{reason}', T.reasons[S.reason][l]);
     [title, body, track, done, moving, spin, field1, field2, label2, bad, main, link1, link2].forEach((v) => { v.hidden = true; });
     place(icon, 56, 64, 188, 64);
@@ -130,8 +132,10 @@ function run(argv) {
     let y = 144 + (s.title[l].length > 24 ? 68 : 34) + 8;
     if (text) {
       body.stringValue = text;
-      place(body, y, 66);
-      y += 66 + 24;
+      // Four lines for a long one (the privacy notice): a shorter box would cut it.
+      const tall = text.length > 120 ? 88 : 66;
+      place(body, y, tall);
+      y += tall + 24;
     } else y += 16;
     if (s.bar) {
       place(track, y, 6);
@@ -265,6 +269,7 @@ function run(argv) {
   actions.link2 = () => {
     if (S.state === 'browser') show('code');
     else if (S.state === 'google') { send('cancel'); show('password'); }
+    else if (S.state === 'account') openURL('https://app.scrollbuilder.dev/privacidad');
   };
 
   if (demo) {

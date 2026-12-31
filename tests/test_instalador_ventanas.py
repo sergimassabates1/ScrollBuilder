@@ -10,6 +10,7 @@ TEXTOS = json.loads((RAIZ / "installers/ui/textos.json").read_text(encoding="utf
 SETUP = (RAIZ / "installers/setup.sh").read_text(encoding="utf-8")
 PS1 = (RAIZ / "installers/windows/setup.ps1").read_text(encoding="utf-8")
 MAC = (RAIZ / "installers/mac/window.js").read_text(encoding="utf-8")
+RESPONSABLE = "telemetria_responsable.json"
 
 
 def test_cada_texto_esta_en_los_dos_idiomas() -> None:
@@ -56,3 +57,25 @@ def test_abrir_usa_la_direccion_que_da_setup_y_no_un_puerto_fijo() -> None:
     assert "$url = [IO.File]::ReadAllText($urlFile).Trim()" in PS1
     cuenta = (RAIZ / "src/bandeja/web/cuenta.js").read_text(encoding="utf-8")
     assert 'location.hash === "#cuenta"' in cuenta
+
+
+def test_la_ventana_tu_cuenta_dice_quien_responde_y_enlaza_la_privacidad() -> None:
+    cuenta = TEXTOS["states"]["account"]
+    for lang in ("es", "en"):
+        assert "{who}" in cuenta["text"][lang]
+    assert cuenta["link2"] == {"es": "Privacidad y tus derechos", "en": "Privacy and your rights"}
+    # El enlace solo abre el navegador: no cambia de ventana ni manda nada a setup.sh.
+    url = "https://app.scrollbuilder.dev/privacidad"
+    assert f"'account' {{ Start-Process '{url}' }}" in PS1
+    assert f"else if (S.state === 'account') openURL('{url}');" in MAC
+
+
+def test_el_nombre_del_responsable_viaja_con_los_dos_instaladores() -> None:
+    # El nombre solo está escrito en ese fichero: cada ventana lo lee y rellena `{who}`.
+    assert json.loads((RAIZ / "src/bandeja" / RESPONSABLE).read_text(encoding="utf-8"))["nombre"]
+    assert f"(Join-Path $here '{RESPONSABLE}')" in PS1 and ".Replace('{who}', $who)" in PS1
+    assert f"read(res + '/{RESPONSABLE}')" in MAC and ".replace('{who}', who)" in MAC
+    nsi = (RAIZ / "installers/windows/scrollbuilder.nsi").read_text(encoding="utf-8")
+    assert f'File "${{ROOT}}/src/bandeja/{RESPONSABLE}"' in nsi
+    mac = (RAIZ / "installers/mac/build.sh").read_text(encoding="utf-8")
+    assert f'cp "$root/src/bandeja/{RESPONSABLE}" "$app/Resources/"' in mac

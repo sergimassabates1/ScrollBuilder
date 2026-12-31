@@ -70,7 +70,7 @@ done
 
 if [ -n "$source_tag" ]; then
   echo "installers taken from $source_tag"
-  if ! git diff --quiet "$source_tag" "$tag" -- install.sh installers/setup.sh installers/mac installers/windows installers/ui 2> /dev/null; then
+  if ! git diff --quiet "$source_tag" "$tag" -- install.sh installers/setup.sh installers/mac installers/windows installers/ui src/bandeja/telemetria_responsable.json 2> /dev/null; then
     echo "note: the installer sources differ from $source_tag (or cannot be compared): build and try new ones when you can"
   fi
 fi

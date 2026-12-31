@@ -12,6 +12,8 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $url = 'http://127.0.0.1:8790'
 $utf8 = New-Object Text.UTF8Encoding($false)
 $T = [IO.File]::ReadAllText((Join-Path $here 'textos.json'), $utf8) | ConvertFrom-Json
+# Who answers for the data: the notice names them ({who}).
+$who = ([IO.File]::ReadAllText((Join-Path $here 'telemetria_responsable.json'), $utf8) | ConvertFrom-Json).nombre
 $lang = if ((Get-UICulture).Name -like 'es*') { 'es' } else { 'en' }
 $logFile = Join-Path $here 'setup.log'
 # Where the app ended up: the port is not 8790 when another program had it.
@@ -136,7 +138,7 @@ function Show-State($name, $bad = '') {
     $App.state = $name
     $l = $App.lang
     $what = @('Ubuntu', 'Claude Code', 'Scroll Builder')[$App.step - 1]
-    $text = "$($spec.text.$l)".Replace('{what}', $what).Replace('{n}', "$($App.step)").Replace('{where}', (Word 'start_menu'))
+    $text = "$($spec.text.$l)".Replace('{what}', $what).Replace('{n}', "$($App.step)").Replace('{where}', (Word 'start_menu')).Replace('{who}', $who)
     if ($name -eq 'error') { $text = $text.Replace('{reason}', $T.reasons.($App.reason).$l) }
     $ui.Title.Text = $spec.title.$l
     $ui.Body.Text = $text
@@ -456,6 +458,7 @@ $ui.Link2.Add_Click({
     switch ($App.state) {
         'browser' { Show-State 'code' }
         'google' { Send 'cancel'; Show-State 'password' }
+        'account' { Start-Process 'https://app.scrollbuilder.dev/privacidad' }
     }
 })
 

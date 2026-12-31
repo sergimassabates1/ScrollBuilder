@@ -130,8 +130,12 @@
    "logo": "google",
    "outline": true,
    "text": {
-    "es": "Con Google se guardan tu correo y el nombre y la dirección de este equipo. Quien entre en tu cuenta podrá usarlo.",
-    "en": "With Google, your email and this computer's name and address are saved. Whoever gets into your account can use it."
+    "es": "Con Google, {who} guarda tu correo y el nombre y la dirección de este equipo para tu cuenta. Quien entre en ella podrá usar el equipo.",
+    "en": "With Google, {who} saves your email and this computer's name and address for your account. Whoever gets in can use this computer."
+   },
+   "link2": {
+    "es": "Privacidad y tus derechos",
+    "en": "Privacy and your rights"
    }
   },
   "google": {

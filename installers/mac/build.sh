@@ -19,6 +19,7 @@ app="$stage/Scroll Builder.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
 cp "$root/install.sh" "$root/installers/setup.sh" "$app/Resources/"
 cp "$here/window.js" "$root/installers/ui/textos.json" "$app/Resources/"
+cp "$root/src/bandeja/telemetria_responsable.json" "$app/Resources/"
 cp "$root/src/bandeja/web/icon-192.png" "$app/Resources/icon.png"
 chmod 755 "$app/Resources/setup.sh"
 # The icon: the app's own logo, wrapped as .icns.
