@@ -4446,6 +4446,7 @@
   const VIVO_CADA_MS = 100;
   const TROZO_MS = 250; // lo que dura cada trozo del MediaRecorder
   const LOTE_PCM = 1600; // muestras de 16 kHz por trozo del camino rápido del texto en vivo (100 ms; voz-pcm.js)
+  const PCM_MUDO_MS = 2000, PCM_MUDO_FIN_MS = 500; // sin nada del camino rápido en este tiempo (grabando / al parar), se da por mudo
   const LIMITE_PARCIAL_MS = 20000; // una pasada en vivo que no contesta en 20 s se corta y se reintenta
   const LIMITE_FINAL_MS = 45000;
   const LIMITE_COMPLETAR_MS = 130000; // más que lo que aguanta el túnel (100 s): si no, el cliente cortaría antes que el túnel y lo contaría como un corte
@@ -4812,6 +4813,7 @@
         x.pcmListo = new Promise((res) => { x.pcmFin = res; });
         nodo.port.onmessage = (ev) => {
           const { pcm, fin } = ev.data, t = performance.now();
+          if (pcm.byteLength) x.pcmVisto = Date.now();
           if (pcm.byteLength && x.vivo.pcm && !x.pausado) { // si se sigue por HTTP, el PCM ya no se usa
             if (!x.tRecPcm) x.tRecPcm = t - LOTE_PCM / 16; // el primer trozo se captó 100 ms antes de llegar
             x.marcasPcm[x.pcm.length] = t;
@@ -4823,6 +4825,11 @@
         x.pcmNodo = nodo;
         x.vivo.pcm = true;
       } catch (_) { /* sin camino rápido: el MediaRecorder */ }
+    }
+    // El navegador puede parar el AudioContext (un error de su salida de sonido) y el camino rápido deja de entregar sin
+    // avisar. El MediaRecorder sigue grabando: se sigue con lo suyo, desde el principio, por HTTP.
+    function siPcmMudo(x, hasta, limiteMs) {
+      if (x.vivo.pcm && x.vivo.ws && hasta - x.pcmVisto > limiteMs) aHttp(x);
     }
     function abrirContinua(x) {
       const V = window.SBN_VOZ_CONTINUA;
@@ -4856,6 +4863,8 @@
       const v = x.vivo, c = v.ws;
       if (v.roto) return;
       if (final && x.pcmListo) await Promise.race([x.pcmListo, dormir(600)]); // lo último del camino rápido, antes de pedir la final
+      if (final) siPcmMudo(x, x.pararEn || Date.now(), PCM_MUDO_FIN_MS);
+      if (v.ws !== c) return pedirParcial(x, final);
       enviarContinua(x);
       if (!final) return;
       let ok = false;
@@ -5112,10 +5121,11 @@
       g = x; previo = ta.value;
       guardarAudio(x, "pendiente"); // desde el primer instante: si la página muere grabando, lo grabado se recupera
       rec.onstart = () => { x.tRec = performance.now(); }; // el audio 0 es el del arranque del MediaRecorder
-      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) { guardarTrozo(x, x.trozos.length, ev.data); x.marcas[x.trozos.length] = performance.now(); x.trozos.push(ev.data); if (x.vivo.ws) enviarContinua(x); } };
+      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) { guardarTrozo(x, x.trozos.length, ev.data); x.marcas[x.trozos.length] = performance.now(); x.trozos.push(ev.data); siPcmMudo(x, Date.now(), PCM_MUDO_MS); if (x.vivo.ws) enviarContinua(x); } };
       // onstop llega también si el navegador corta solo (llamada en iOS, cascos que se desconectan).
       rec.onstop = () => terminar(x);
       rec.onerror = () => terminar(x); // con lo grabado hasta ahí: puede ser mucho
+      x.pcmVisto = Date.now();
       rec.start(TROZO_MS);
       S.dictando++;
       reloj.textContent = "0:00";
