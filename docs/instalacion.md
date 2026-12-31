@@ -71,6 +71,7 @@ falte, te pide entrar en Claude en tu navegador y crea tu cuenta, con Google o c
   abre su instalador y espera a que termines.
 - Después, el mismo icono abre la app. Desinstalar el `.exe` o tirar la app del Mac a la papelera quita
   solo el acceso: el programa se quita con `install.sh --uninstall` (en Windows, dentro de Ubuntu).
+- **Los que hay ahora en la descarga son los anteriores y aún abren una terminal:** los de ventana se publican cuando estén probados.
 - Las ventanas son nuevas y **todavía no se han probado en un Windows ni en un Mac**. **Tampoco:** que el instalador ponga Ubuntu, Claude Code o las herramientas de Apple, el reinicio de Windows, el inicio
   de sesión real y el uso diario. [Dinos qué falla](https://github.com/sergimassabates1/scrollbuilder/issues).
 

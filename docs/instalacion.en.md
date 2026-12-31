@@ -70,6 +70,7 @@ whatever is missing, asks you to sign in to Claude in your browser and creates y
   installer and waits for you to finish.
 - Afterwards, the same icon opens the app. Uninstalling the `.exe`, or moving the Mac app to the Trash, removes
   only the shortcut: the program is removed with `install.sh --uninstall` (on Windows, inside Ubuntu).
+- **The ones you can download today are the previous ones and still open a terminal:** the ones with a window will be published once they are tried.
 - The windows are new and **have not been tried on a Windows PC or a Mac yet**. **Neither have:** the installer putting Ubuntu, Claude Code or Apple's tools, the Windows restart, the real sign in and daily
   use. [Tell us what breaks](https://github.com/sergimassabates1/scrollbuilder/issues).
 
