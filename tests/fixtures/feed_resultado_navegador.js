@@ -40,8 +40,19 @@ const res = { errores: [] };
   res.probar = (await post("Informe de ventas").locator(".cj-vivo.con-nombre").innerText()).trim();
 
   const envio = (parte) => p.waitForResponse((r) => r.url().includes(parte) && r.request().method() === "POST", { timeout: 20000 });
-  // Aceptar, de un toque
+  // Comentar solo guarda: la carta sigue ahí, con lo escrito a la vista
+  const informe = post("Informe de ventas");
+  await informe.locator(".cj-comentar").click();
+  await informe.locator(".cj-hoja .c-form textarea").fill("Me gustó");
   let r = envio("/api/resultados/");
+  await informe.locator(".cj-hoja .c-enviar").click();
+  res.comentar = (await r).status();
+  await informe.locator(".cj-comentado", { hasText: "Me gustó" }).waitFor();
+  await p.reload();
+  await informe.locator(".cj-comentado", { hasText: "Me gustó" }).waitFor();
+  await foto("Informe de ventas", "resultado-comentado-390");
+  // Aceptar, de un toque
+  r = envio("/api/resultados/");
   await post("Informe de ventas").locator('button[data-resp="aceptar"]').click();
   res.aceptar = (await r).status();
   // Rehacer: abre el cuadro y enviarlo la manda

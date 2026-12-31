@@ -8,7 +8,9 @@ automáticas encendidas en el proyecto, sale cuando ya está revisada (`done`); 
 entregarla. Una entrega cuyas imágenes ya valoró una a una no sale: sería contestar lo mismo dos
 veces. Y las de una que sí sale no salen además sueltas (`imagenes_en_resultado`).
 
-- `POST /api/resultados/{id}/cerrar` `{accion, entrega, comentario?}`: `aceptar` (👍; la que
+- `POST /api/resultados/{id}/cerrar` `{accion, entrega, comentario?}`: `comentar` (solo guarda
+  el texto en `comentarioEntrega`: la tarea no cambia y la carta sigue esperando; vacío lo borra.
+  La respuesta que no traiga `comentario` lleva ese), `aceptar` (👍; la que
   seguía sin revisar queda `done`; con su cambio sin publicar, se acepta igual y se cierra sola
   al publicarse), `rehacer` (👎, la tarea vuelve a `frontier` con el
   comentario) o `abandonar` (la que seguía abierta se cancela). 409 si la entrega ya no es la
@@ -49,7 +51,7 @@ if TYPE_CHECKING:
     from bandeja.extensiones import Extension, Nucleo
 
 CONFIG, DOC = "config", "feed_resultados"  # desde cuándo salen
-ACCIONES = ("aceptar", "rehacer", "abandonar")
+ACCIONES = ("comentar", "aceptar", "rehacer", "abandonar")
 LOG_ENTREGAS = 5
 # Sin esto, lo que se pide en un chat y no se acaba allí no queda en ningún sitio (SB-685)
 REGLA = (
@@ -252,6 +254,12 @@ def pendiente(t: dict[str, Any], desde: datetime, revisada: bool) -> dict[str, A
     return d
 
 
+def _comentario_de(t: dict[str, Any], entrega: str) -> str:
+    """Lo que la persona comentó de esa entrega sin contestarla todavía."""
+    c = t.get("comentarioEntrega")
+    return str(c.get("texto") or "") if isinstance(c, dict) and c.get("entrega") == entrega else ""
+
+
 def _textos(valor: Any, maximo: int = 3) -> list[str]:
     valores = valor if isinstance(valor, list) else [valor]
     return [str(x)[:200] for x in valores if isinstance(x, str) and x.strip()][:maximo]
@@ -449,6 +457,7 @@ def tarjetas(
                 # si se manda rehacer, ¿Claude la coge sola? El aviso no promete lo que no pasa
                 "retoma": cogera(doc["id"]),
                 "entrega": d["at"],
+                "comentario": _comentario_de(t, d["at"]),
                 "since": d["at"],
                 "version": doc["version"],
             }
@@ -503,8 +512,27 @@ def cerrar(
             d = doc["data"]["deliverable"]
         t = doc["data"]
         at = _iso(ahora)
+        if accion == "comentar":
+            borrar = {"__delete__": True}
+            guardado = {"entrega": d["at"], "texto": comentario, "at": at}
+            quedan = i18n.t("Comentario: «{0}»").format(comentario) if comentario else ""
+            apunte: dict[str, Any] = {
+                "comentarioEntrega": guardado if comentario else borrar,
+                "lastAction": {
+                    "at": at,
+                    "by": "yo",
+                    "summary": (quedan or i18n.t("Comentario borrado"))[:400],
+                },
+                "updatedAt": at,
+            }
+            try:
+                return {"version": store.update("tasks", tid, apunte, doc["version"])["version"]}
+            except VersionConflict:
+                continue
+        dicho = comentario if "comentario" in cuerpo else _comentario_de(t, d["at"])
         cambios: dict[str, Any] = {
             "veredicto": {"accion": accion, "entrega": d["at"], "at": at},
+            "comentarioEntrega": {"__delete__": True},
             "updatedAt": at,
         }
         resumen = {
@@ -512,9 +540,9 @@ def cerrar(
             "abandonar": i18n.t("Encargo abandonado"),
             "rehacer": i18n.t("A rehacer"),
         }[accion]
-        if comentario:
-            cambios["veredicto"]["comentario"] = comentario  # entero: `ciclo.prompt_de` lo lee
-            resumen = f"{resumen}: «{comentario}»"
+        if dicho:
+            cambios["veredicto"]["comentario"] = dicho  # entero: `ciclo.prompt_de` lo lee
+            resumen = f"{resumen}: «{dicho}»"
         cambios["lastAction"] = {"at": at, "by": "yo", "summary": resumen[:400]}
         if accion == "aceptar" and publicando and t.get("status") != "done":
             cambios["lastAction"]["summary"] = i18n.t("Entrega aceptada: se cierra al publicarse")
@@ -547,7 +575,7 @@ def cerrar(
                 {
                     "que": {"tipo": "carta", "id": f"e:{tid}@{d['at']}"[:200]},
                     "voto": "like" if accion == "aceptar" else "dislike",
-                    "comentario": comentario,
+                    "comentario": dicho,
                     "titulo": str(t.get("title") or tid),
                     "clase": "resultado",
                     "proyecto": t.get("scope"),

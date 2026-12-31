@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Comentar un resultado ya no lo manda a rehacer.** El comentario se guarda y la carta sigue esperando que pulses Aceptar o Rehacer; el que pulses se lo lleva.
 - **Esperar turno para publicarse ya no cuenta como intento fallido.** Mientras el cambio de una tarea está en la cola de publicación, Claude no la relanza ni te pregunta por «3 intentos»; la retoma cuando el cambio está en producción o la cola lo para.
 - **Las próximas versiones van firmadas y podrán actualizarse solas.** Si tu copia es anterior a la primera firmada, repite una vez el instalador.
 - **Los avisos cuentan solo lo que no has visto.** El aviso del móvil, el número del icono y el «(3)» de la pestaña dicen cuántas publicaciones nuevas hay. Lo que ya viste y no puedes resolver ahora sigue en el Feed, pero no vuelve a contar ni a sonar. Vale para todos tus dispositivos. La barra de la app sigue diciendo cuántas quedan por contestar.

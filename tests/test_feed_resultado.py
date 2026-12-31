@@ -88,6 +88,40 @@ def test_el_comentario_de_rehacer_no_se_recorta(store: Store) -> None:
     assert entero not in ciclo.prompt_de({**t, "id": "A", "deliverable": {"at": "x"}})
 
 
+def test_comentar_solo_guarda_el_texto_y_la_carta_sigue_esperando(store: Store) -> None:
+    _entregada(store, "A")
+    base = {"entrega": "2026-12-25T09:00:00Z"}
+    comentar = {**base, "accion": "comentar", "comentario": "Muy bien"}
+    resultados.cerrar(store, "A", comentar, ahora=AHORA)
+    t = store.get("tasks", "A")["data"]
+    assert t["status"] == "done" and t["deliverable"] and "veredicto" not in t
+    assert valoraciones.recientes(store) == []
+    (carta,) = resultados.tarjetas(store, None, AHORA, lambda _v: None, lambda: lambda _t: False)
+    assert carta["comentario"] == "Muy bien"
+    # el 👍 lo adjunta aunque el móvil no lo mande
+    resultados.cerrar(store, "A", {**base, "accion": "aceptar"}, ahora=AHORA)
+    t = store.get("tasks", "A")["data"]
+    assert t["veredicto"]["comentario"] == "Muy bien" and "comentarioEntrega" not in t
+    (v,) = valoraciones.recientes(store)
+    assert (v["voto"], v["comentario"]) == ("like", "Muy bien")
+
+
+def test_el_comentario_guardado_se_borra_y_no_pasa_a_otra_entrega(store: Store) -> None:
+    _entregada(store, "A")
+    base = {"accion": "comentar", "entrega": "2026-12-25T09:00:00Z"}
+    resultados.cerrar(store, "A", {**base, "comentario": "uno"}, ahora=AHORA)
+    resultados.cerrar(store, "A", {**base, "comentario": ""}, ahora=AHORA)
+    assert "comentarioEntrega" not in store.get("tasks", "A")["data"]
+    resultados.cerrar(store, "A", {**base, "comentario": "dos"}, ahora=AHORA)
+    doc = store.get("tasks", "A")
+    nueva = {"at": "2026-12-25T09:30:00Z", "done": ["Otra"]}
+    store.update("tasks", "A", {"deliverable": nueva}, doc["version"])
+    (carta,) = resultados.tarjetas(store, None, AHORA, lambda _v: None, lambda: lambda _t: False)
+    assert carta["comentario"] == ""
+    resultados.cerrar(store, "A", {"accion": "aceptar", "entrega": nueva["at"]}, ahora=AHORA)
+    assert "comentario" not in store.get("tasks", "A")["data"]["veredicto"]
+
+
 def test_un_recordatorio_con_opciones_se_decide_una_vez(store: Store) -> None:
     for opciones in (["una"], ["a", "b", "c", "d", "e"]):
         with pytest.raises(ValueError, match="de 2 a 4"):

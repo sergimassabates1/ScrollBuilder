@@ -561,6 +561,8 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 /* carta «Resultado» y recordatorio con opciones */
 .cj-pulgares { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .cj-pulgares .cj-r { min-height: 44px; min-width: 0; }
+.cj-comentado { flex: 1 0 100%; margin: 0; font-size: var(--letra-2); color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.cj-comentado[hidden] { display: none; }
 .cj-pregunta-rec { margin: 0; font-size: var(--letra-2); font-weight: 600; }
 .cj-hecho { align-self: flex-start; min-height: 44px; }
 .cj-hoja-nota { margin: 0; font-size: var(--letra-2); color: var(--muted); }

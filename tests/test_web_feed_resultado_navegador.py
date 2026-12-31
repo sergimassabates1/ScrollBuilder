@@ -79,6 +79,7 @@ def test_resultado_regla_y_decision_desde_el_feed(tmp_path: Path, idioma: str) -
 
     assert res["errores"] == []
     assert [res[k] for k in ("aceptar", "rehacer", "decidir", "regla", "contesta")] == [200] * 5
+    assert res["comentar"] == 200
     assert max(res["alturas"]) <= 0.9
     assert "de un vistazo" in res["texto"] and "cifras del mes" not in res["texto"]
     assert "cifras del mes" in res["mas"]
@@ -86,6 +87,7 @@ def test_resultado_regla_y_decision_desde_el_feed(tmp_path: Path, idioma: str) -
     assert ("RESULT" in res["texto"].upper()) and ("Accept" in res["texto"]) == (idioma == "en")
     aceptada, rehecha = (store.get("tasks", i)["data"] for i in ("PRJ-1", "PRJ-2"))
     assert aceptada["veredicto"]["accion"] == "aceptar"
+    assert aceptada["veredicto"]["comentario"] == "Me gustó"
     assert (rehecha["status"], rehecha["veredicto"]["accion"]) == ("frontier", "rehacer")
     decidido = store.get("tasks", rid)["data"]
     assert decidido["recordatorio"]["respuesta"]["eleccion"] == "El nuevo"
