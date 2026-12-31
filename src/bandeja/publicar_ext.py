@@ -188,7 +188,7 @@ def extension(cfg: Config) -> Extension:
             Vista("publicar-carta", "Publicar en el Feed", "publicar-carta.js"),
             Vista(
                 "publicar",
-                "Publicar",
+                "Tus webs",
                 "publicar.js",
                 css=("publicar.css",),
                 icono=ICONO,

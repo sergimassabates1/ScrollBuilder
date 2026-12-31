@@ -2,6 +2,7 @@
 
 Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 from navegador import carpeta_capturas, guion, requiere_playwright, servidor
@@ -33,13 +34,21 @@ def test_web_privada(tmp_path: Path) -> None:
             "data_dir": tmp_path / "datos",
             "auth_path": tmp_path / "auth.json",
             "claves_path": tmp_path / "claves.json",
-            "proyectos": {"web": {"repo": str(repo), "name": "Taller"}},
+            "proyectos": {
+                "web": {"repo": str(repo), "name": "Taller"},
+                "otra": {"repo": str(tmp_path), "name": "Otra"},
+            },
         }
     )
     store = Store(tmp_path / "t.db")
     p = publicar.Publicaciones(store, cfg)
     p.preparar("web", {"destino": {"tipo": "privada"}, "carpeta": "web"})
-    p.publicar("web")
+    # Dos versiones del mismo minuto: la pantalla no puede distinguirlas solo con la hora.
+    # Al mediodía local, que es el día que mira el navegador: con el de UTC, de madrugada diría «Ayer».
+    mediodia = datetime.now(UTC).astimezone().replace(hour=12, minute=0)
+    for segundo in (10, 40):
+        p.reloj = lambda s=segundo: mediodia.replace(second=s).astimezone(UTC)
+        p.publicar("web")
     with servidor(tmp_path, store, registro=Registro([extension(cfg)]), cfg=cfg) as url:
         res = guion("publicar_privada_navegador.js", url, carpeta_capturas(tmp_path), timeout=90)
     assert "Entra para verla" in res["sinSesion"] and res["sinMarco"] == 0
@@ -59,3 +68,13 @@ def test_web_privada(tmp_path: Path) -> None:
     assert res["fuera"] == [] and res["barra"] == "/w/web/"
     assert "evil.invalid" in res["pregunta"] and res["pestanas"] == 1
     assert res["abrirYa"] is None and res["trasEnter"] == 1
+    # La sección «Tus webs»: el punto con su palabra, sin la carpeta y sin dos botones iguales.
+    app = res["app"]
+    assert app["cabecera"].startswith("‹ Todas")  # noqa: RUF001
+    assert app["estado"].startswith("Solo para ti · Hoy")
+    assert app["punto"] == 8
+    assert "Volver a la anterior" in app["botones"] and "public" not in app["texto"]
+    assert "La carpeta" not in app["texto"] and "La carpeta «web»" in app["detalle"]
+    assert len(set(app["horas"])) == 2 and all(h.count(":") == 2 for h in app["horas"])
+    assert app["vuelta"].endswith("la última está guardada")
+    assert "Tus webs" in app["lista"] and "Añadir otra web" in app["lista"]

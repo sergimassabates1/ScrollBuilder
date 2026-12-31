@@ -97,7 +97,7 @@ El 409 de un `POST` se resuelve pidiendo `GET` y aplicando la tabla.
 
 ## Web privada (SB-870)
 **Revisión del 30-12: iterar. Los 8 cambios de `publicar-privada-revision.md` están aplicados** (SB-870-PULIDO).
-**2.ª revisión (31-12): iterar con 5 retoques, sin aplicar aún.** Mandan sus textos: la sección pasa a llamarse «Tus webs».
+**2.ª revisión (31-12): los 5 retoques están aplicados.** La sección se llama «Tus webs»; «‹ Todas» y «Añadir otra web».
 
 Destino `privada`: no sale del equipo; se abre en `/w/<proyecto>/` de su Scroll Builder, solo con su sesión. No pide el sí
 previo (solo la ve ella): los estados son `sin`, `listo`, `publicando`, `publicado`, `vuelta`, `fallo` y `bloqueo`.
@@ -105,7 +105,9 @@ En ellos no se dice «publicar»: «Tu web privada», «Crear mi enlace», «Pre
 - «A dónde» pasa a ser «Enlace»: `/w/<proyecto>/` con la dirección desde la que se mira; desde este equipo, con la de
   fuera si la hay y, si no, «Solo en este ordenador». «Copiar» va en la misma fila cuando el enlace ya abre.
 - En lugar de `limite`: «Con tu ordenador apagado no se abre.»
-- `publicado`: subtítulo «… · solo para ti», «Abrir mi web», «Poner los cambios». Sin «Retirar la aprobación».
+- `publicado`: subtítulo «● Solo para ti · Hoy, 00:33», «Abrir mi web», «Poner los cambios». Sin «Retirar la aprobación».
+- «Qué lleva» sin la carpeta (va en el detalle). Si dos versiones dicen la misma hora: «Volver a la anterior» y, en el
+  detalle, con segundos.
 - El marco (`privada.js`): sin sesión, entrar vuelve a la página pedida (`/?volver=`, solo rutas `/w/`); sin conexión,
   «Reintentar»; la página que falta o pesa demasiado, con salida; instalada como app, barra «‹ Scroll Builder».
 - «Hacer pública» no se enseña: aún no hay dónde.

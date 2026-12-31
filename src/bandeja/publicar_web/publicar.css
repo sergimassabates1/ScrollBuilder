@@ -46,3 +46,4 @@ small .pub-p{width:8px;height:8px;margin-right:var(--e1)}
   .pub-pie{margin-top:0}
   .pub-hoja{inset:0 0 0 auto;width:460px;max-height:none;height:100dvh;border-left:1px solid var(--line);border-radius:0}
 }
+.pub-sub .pub-p{width:8px;height:8px;margin-right:var(--e1)}

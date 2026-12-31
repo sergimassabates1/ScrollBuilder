@@ -97,10 +97,10 @@ const [base, carpeta, ancho, web, calle] = process.argv.slice(3);
 
   // Las demás webs
   const webs = () => p.locator("[data-web]").evaluateAll((x) => x.map((e) => e.dataset.web));
-  await boton("‹ Tus webs").click();
+  await boton("‹ Todas").click();
   await p.waitForSelector("[data-web]");
   out.lista = await webs();
-  await boton("Publicar otra web").click();
+  await boton("Añadir otra web").click();
   out.otras = await webs();
   await foto("8-webs");
 
@@ -139,7 +139,7 @@ const [base, carpeta, ancho, web, calle] = process.argv.slice(3);
       out.clave = mandada;
     }
     await quitar(p, "**/api/publicar/taller");
-    await boton("‹ Tus webs").click();
+    await boton("‹ Todas").click();
     await p.waitForSelector('.pub[data-estado="webs"] [data-web]');
   }
   await p.route("**/api/publicar/taller", (r) => r.abort());
@@ -152,7 +152,7 @@ const [base, carpeta, ancho, web, calle] = process.argv.slice(3);
   await estado("publicado");
 
   // Sin preparar: el encargo queda escrito en un chat, sin enviar
-  await boton("‹ Tus webs").click();
+  await boton("‹ Todas").click();
   await p.waitForSelector('.pub[data-estado="webs"] [data-web="blog"]');
   await p.locator('[data-web="blog"]').click();
   await estado("sin");
