@@ -55,6 +55,7 @@ _FALLIDA = re.compile(r"^FAILED ([\w./-]+(?:::[\w./\[\]-]+)*)", re.M)
 POR_PR = "APROBADO"  # quién revisa lo que entra por un PR
 ESPERANDO, PUBLICANDO, DENTRO, PARADO = "esperando", "publicando", "en producción", "parado"
 DEVUELTO = "devuelto"
+_CERRADA = ("done", "cancelled")
 SIN_INSTALAR = "en main, sin instalar"  # solo se enseña: guardado, y la app puesta aún no lo tiene
 # El veredicto de una revisión en un PR, con la misma forma que acepta `revision.yml`.
 _APRUEBA = re.compile(r"APROBADO(?:\s\([^()]*commit\s([0-9a-f]{40})\)|\s([0-9a-f]{40}))\.?")
@@ -361,6 +362,10 @@ class Cola:
         sesion = self.store.get("sessions", f["autor"])
         return str(sesion["data"].get("task") or "") if sesion else ""
 
+    def _cerrada(self, tid: str) -> bool:
+        doc = self.store.get("tasks", tid) if tid else None
+        return bool(doc and doc["data"].get("status") in _CERRADA)
+
     def _espera(self, ajustes: dict[str, Any], f: sqlite3.Row) -> bool:
         return f["estado"] == PUBLICANDO or (
             f["estado"] == ESPERANDO and self._aprobado(ajustes, f)
@@ -381,7 +386,8 @@ class Cola:
         `probando`, `sin_instalar`, `apartado` y `vivo`, en el orden en que entraron. Los commits
         de una tarea (o de un mismo título, si no la tienen) hasta que uno entra son un solo
         cambio, y sale el que manda: `desde` es cuándo se pidió el primero, `rehecho` cuántos hubo
-        antes de ese y `fallo` por qué se cayó el anterior."""
+        antes de ese y `fallo` por qué se cayó el anterior. De una tarea cerrada no sale nada
+        por revisar ni apartado: ya no espera a nadie."""
         ajustes = self.ajustes(pid)
         cadenas: dict[tuple[str, str], list[sqlite3.Row]] = {}
         entraron: list[list[sqlite3.Row]] = []
@@ -417,6 +423,8 @@ class Cola:
                 estacion = "lista" if self._aprobado(ajustes, f) else "revision"
             else:
                 estacion = "apartado"
+            if estacion in ("revision", "apartado") and self._cerrada(self._tarea_de(f)):
+                continue
             salen.append(
                 (
                     f["id"],
@@ -445,7 +453,7 @@ class Cola:
                 doc = self.store.get("tasks", tid) if tid else None
                 if doc is None or doc["data"].get("scope") != pid:
                     continue
-                if doc["data"].get("status") not in ("done", "cancelled"):
+                if doc["data"].get("status") not in _CERRADA:
                     suyas.setdefault(tid, []).append(f)
         out: dict[str, Turno] = {}
         for tid, filas in suyas.items():

@@ -68,3 +68,37 @@ def test_los_cambios_se_juntan_por_tarea_y_por_titulo_solo_sin_ella(tmp_path: Pa
         ("Segunda parte, ya dentro", "vivo", 1),
         ("Lista", "lista", 0),
     ]
+
+
+def test_una_tarea_cerrada_no_deja_nada_por_revisar_ni_apartado(tmp_path: Path) -> None:
+    """Si falla, «En directo» cuenta como pendiente un cambio viejo de una tarea ya cerrada."""
+    store = Store(tmp_path / "t.db")
+    cerradas = [(f"SB-{i}", "done") for i in (1, 3, 4, 5, 6)]
+    for tid, status in [*cerradas, ("SB-2", "cancelled"), ("SB-7", "running")]:
+        store.set("tasks", tid, {"scope": "demo", "status": status}, None)
+    store.set("sessions", "suya", {"task": "SB-3"}, None)
+    c = cola.Cola(config(tmp_path), store)
+    filas = [
+        # título, tarea, autor, estado, revisor
+        ("Sin revisar, hecha", "SB-1", "a", cola.ESPERANDO, ""),
+        ("Apartado, cancelada", "SB-2", "a", cola.PARADO, "otra"),
+        ("Devuelto, de su conversación", "", "suya", cola.DEVUELTO, "otra"),
+        ("Aprobado, hecha", "SB-4", "a", cola.ESPERANDO, "otra"),
+        ("Probando, hecha", "SB-5", "a", cola.PUBLICANDO, "otra"),
+        ("Dentro, hecha", "SB-6", "a", cola.DENTRO, "otra"),
+        ("Sin revisar, abierta", "SB-7", "a", cola.ESPERANDO, ""),
+        ("Apartado, sin ficha", "SB-9", "a", cola.PARADO, "otra"),
+    ]
+    for i, (titulo, tarea, autor, estado, revisor) in enumerate(filas):
+        c._hacer(
+            "INSERT INTO cambios(pid, sha, autor, titulo, tarea, estado, revisor, at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            *("demo", f"{i:040d}", autor, titulo, tarea, estado, revisor, "2030-05-10T08:00:00Z"),
+        )
+    assert [(x["titulo"], x["estacion"]) for x in c.vias("demo")] == [
+        ("Aprobado, hecha", "lista"),
+        ("Probando, hecha", "probando"),
+        ("Dentro, hecha", "vivo"),
+        ("Sin revisar, abierta", "revision"),
+        ("Apartado, sin ficha", "apartado"),
+    ]
