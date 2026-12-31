@@ -1033,7 +1033,7 @@ body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(-1 * var(--alto-versio
 .dcard.pulsando{position:relative}
 .dcard.suelo-marcado{border-bottom-color:var(--text)}
 /* Adjuntos del chat*/
-.c-componer.soltar{outline:2px dashed var(--accent);outline-offset:-6px}
+.c-hilo.soltar{outline:2px dashed var(--accent);outline-offset:-6px}
 .c-adj{display:flex;flex-wrap:wrap;gap:6px}
 .c-adj[hidden]{display:none}
 .c-adj-item{display:inline-flex;align-items:center;gap:6px;max-width:260px;border:1px solid var(--line);border-radius:var(--radio-control);padding:4px 6px 4px 4px;font-size:var(--letra-1);color:var(--text);background:var(--bg);text-decoration:none}
@@ -1041,6 +1041,7 @@ body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(-1 * var(--alto-versio
 .c-adj-item.subiendo img{opacity:.6}
 .c-adj-item.mal{border-color:var(--urgent);color:var(--peligro-texto)}
 .c-adj-ico{width:32px;height:32px;display:grid;place-items:center;border-radius:var(--radio-control);background:var(--hover);flex:none}
+.c-adj-ico.pdf{background:var(--urgent);color:var(--on-fuerte);font-size:var(--letra-1);font-weight:700}
 .c-adj-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .c-adj-m{color:var(--muted);white-space:nowrap}
 .c-adj-item.mal .c-adj-m{color:var(--peligro-texto)}

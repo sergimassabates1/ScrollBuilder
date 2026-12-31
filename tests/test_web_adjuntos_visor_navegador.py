@@ -13,7 +13,7 @@ from bandeja.store import Store
 pytestmark = requiere_playwright
 
 
-def test_galeria_en_android_y_visor_de_la_imagen_adjunta(tmp_path: Path) -> None:
+def test_adjuntar_imagenes_y_soltar_un_pdf_en_la_conversacion(tmp_path: Path) -> None:
     store = Store(tmp_path / "t.db")
     carpeta = carpeta_capturas(tmp_path)
     png(carpeta / "captura-de-prueba.png", 3, 640, 400)
@@ -24,6 +24,8 @@ def test_galeria_en_android_y_visor_de_la_imagen_adjunta(tmp_path: Path) -> None
     assert res["movil"]["accept"] == "image/*,application/x-galeria"
     assert res["movil"]["menuCerrado"] is True
     assert res["pc"]["menu"] == 0 and res["pc"]["accept"] is None
+    assert res["pc"]["marcado"] == 1 and res["pc"]["desmarcado"] == 0
+    assert res["pc"]["pdf"] == ["PDF", "informe-de-prueba.pdf"] and res["pc"]["pdfEnviado"] == "PDF"
     for r in res.values():
         assert r["chip"] == {"zoom": True, "sigue": True}
         assert r["hilo"] == {"zoom": True, "sigue": True}

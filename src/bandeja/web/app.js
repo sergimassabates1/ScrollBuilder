@@ -3592,7 +3592,7 @@
       previo.alEnviar = alEnviar;
       previo.skills = skills;
       previo.form.querySelector(".c-opciones").replaceWith(opcionesChat());
-      Object.assign(zonaComponer, previo.arrastre);
+      Object.assign(hiloC, previo.arrastre);
       poner(zonaComponer, encima, previo.form, pie);
       pintarAyuda();
       requestAnimationFrame(previo.crecer);
@@ -3633,11 +3633,13 @@
       const fs = [...((ev.clipboardData && ev.clipboardData.files) || [])];
       if (fs.length) { ev.preventDefault(); anadir(fs); }
     });
-    zonaComponer.ondragover = (ev) => { if (ev.dataTransfer && [...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); zonaComponer.classList.add("soltar"); } };
-    zonaComponer.ondragleave = () => zonaComponer.classList.remove("soltar");
-    zonaComponer.ondrop = (ev) => {
-      zonaComponer.classList.remove("soltar");
-      if (!ev.dataTransfer || !ev.dataTransfer.files.length) return;
+    // Se suelta en cualquier punto de la conversación, no solo en el cuadro: fuera de él el navegador abriría el archivo.
+    const traeArchivos = (ev) => !!ev.dataTransfer && [...ev.dataTransfer.types].includes("Files") && !!zonaComponer.querySelector("textarea");
+    hiloC.ondragover = (ev) => { if (traeArchivos(ev)) { ev.preventDefault(); hiloC.classList.add("soltar"); } };
+    hiloC.ondragleave = (ev) => { if (!hiloC.contains(ev.relatedTarget)) hiloC.classList.remove("soltar"); };
+    hiloC.ondrop = (ev) => {
+      hiloC.classList.remove("soltar");
+      if (!traeArchivos(ev) || !ev.dataTransfer.files.length) return;
       ev.preventDefault();
       anadir([...ev.dataTransfer.files]);
     };
@@ -3728,7 +3730,7 @@
       form.requestSubmit();
     });
     btn.before(opcionesChat());
-    const { ondragover, ondragleave, ondrop } = zonaComponer;
+    const { ondragover, ondragleave, ondrop } = hiloC;
     const este = { voz, form, ta, btn, crecer, alEnviar, skills, retirado: false, arrastre: { ondragover, ondragleave, ondrop } };
     compositores.set(clave, este);
     poner(zonaComponer, encima, form, pie);
@@ -3792,7 +3794,7 @@
       const nuevo = !a.visto; a.visto = true;
       const miniatura = esImagen(a) && (a.previa || (a.id && urlAdjunto(a.id)));
       const cuerpo = [
-        miniatura && !a.error ? h("img", { src: miniatura, alt: "" }) : h("span", { class: "c-adj-ico", "aria-hidden": "true" }, a.error ? "!" : soloImagenes ? "" : "📄"),
+        miniatura && !a.error ? h("img", { src: miniatura, alt: "" }) : a.error || soloImagenes ? h("span", { class: "c-adj-ico", "aria-hidden": "true" }, a.error ? "!" : "") : iconoAdjunto(a),
         h("span", { class: "c-adj-n" }, a.nombre),
         h("span", { class: "c-adj-m" }, a.error ? "no se subió" : a.id ? fmtBytes(a.tamano) : /*tr*/"subiendo…")];
       return h("span", { class: `c-adj-item${a.error ? " mal" : ""}${a.id ? "" : " subiendo"}${nuevo ? " nuevo" : ""}`, title: a.error || a.nombre },
@@ -3819,6 +3821,10 @@
   // Lo que el núcleo sirve como imagen (sin SVG); el resto se descarga.
   const esImagen = (a) => /^image\/(png|jpeg|gif|webp)$/.test(String(a.tipo || ""));
   const urlAdjunto = (id) => `/api/adjuntos/${encodeURIComponent(id)}`;
+  // El hueco de la miniatura en lo que no es imagen; un PDF se reconoce de un vistazo. Por el nombre
+  // además del tipo: hay navegadores que lo suben como `application/octet-stream`.
+  const esPdf = (a) => a.tipo === "application/pdf" || /\.pdf$/i.test(a.nombre || "");
+  const iconoAdjunto = (a) => h("span", { class: `c-adj-ico${esPdf(a) ? " pdf" : ""}`, "aria-hidden": "true" }, esPdf(a) ? "PDF" : "📄");
 
   async function subirAdjunto(fichero, nombre) {
     let r;
@@ -3862,7 +3868,7 @@
         // Con Ctrl o ⌘ sigue abriéndose en otra pestaña.
         onclick: (ev) => { if (!ev.ctrlKey && !ev.metaKey && !ev.shiftKey && verImagenes(lista, a)) ev.preventDefault(); } }, h("img", { src: urlAdjunto(a.id), alt: a.nombre, loading: "lazy" }))
       : h("a", { class: "c-adj-item", href: urlAdjunto(a.id), download: a.nombre, title: a.nombre },
-        h("span", { class: "c-adj-ico", "aria-hidden": "true" }, "📄"), h("span", { class: "c-adj-n" }, a.nombre), h("span", { class: "c-adj-m" }, fmtBytes(a.tamano)))));
+        iconoAdjunto(a), h("span", { class: "c-adj-n" }, a.nombre), h("span", { class: "c-adj-m" }, fmtBytes(a.tamano)))));
   }
 
   // «Comentar» de un visual: el mensaje empieza diciendo de qué visual se habla.

@@ -77,6 +77,29 @@ const UA_ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 
     await enviada.waitFor({ timeout: 10000 });
     r.hilo = await verEnGrande(enviada);
     r.pestanas = ctx.pages().length;
+    // En PC, un PDF soltado encima de la conversación (no del cuadro) queda adjunto y se envía.
+    if (nombre === "pc") {
+      const soltado = await p.evaluateHandle(() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(["%PDF-1.4 de prueba"], "informe-de-prueba.pdf", { type: "application/pdf" }));
+        return dt;
+      });
+      const hilo = p.locator(".c-turnos");
+      await hilo.dispatchEvent("dragover", { dataTransfer: soltado });
+      r.marcado = await p.locator(".c-hilo.soltar").count();
+      await hilo.dispatchEvent("drop", { dataTransfer: soltado });
+      r.desmarcado = await p.locator(".c-hilo.soltar").count();
+      const chip = form.locator(".c-adj-item:not(.subiendo)");
+      await chip.waitFor({ timeout: 10000 });
+      r.pdf = [await chip.locator(".c-adj-ico.pdf").textContent(), await chip.locator(".c-adj-n").textContent()];
+      await p.screenshot({ path: `${carpeta}/adjuntar-pdf-chip.png` });
+      await form.locator("textarea").fill("Mira el informe");
+      await form.locator("button.c-enviar").click();
+      const enviado = p.locator(".t-adj .c-adj-item");
+      await enviado.waitFor({ timeout: 10000 });
+      r.pdfEnviado = await enviado.locator(".c-adj-ico.pdf").textContent();
+      await p.screenshot({ path: `${carpeta}/adjuntar-pdf-enviado.png` });
+    }
     r.errores = errores;
     await ctx.close();
   }
