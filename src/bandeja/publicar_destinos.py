@@ -5,6 +5,7 @@
 - `carpeta`: una carpeta de este equipo que ya sirve algo. `ruta` es un enlace que la app cambia.
 - `servidor`: lo mismo en un servidor del usuario, por SSH (con su clave de siempre).
 - `cloudflare`: un proyecto de Cloudflare Pages que ya existe, con la clave que la persona pega.
+- `workers`: un Worker que ya existe y es solo una web, con la clave igual (`publicar_workers`).
 
 En `carpeta` y `servidor`, `ruta` no puede ser una carpeta de verdad: la app no sustituye ficheros
 que no puso ella.
@@ -13,6 +14,7 @@ que no puso ella.
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import shlex
@@ -24,11 +26,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from bandeja import demos, i18n
+from bandeja import demos, i18n, publicar_workers
 
 PRIVADA = "privada"
-TIPOS = (PRIVADA, "carpeta", "servidor", "cloudflare")
-CON_CLAVE = ("cloudflare",)
+TIPOS = (PRIVADA, "carpeta", "servidor", "cloudflare", "workers")
 WRANGLER = "wrangler@4.177.0"  # fijado: recibe la clave
 PLAZO = 600
 _NOMBRE = re.compile(r"[a-z0-9][a-z0-9-]{0,57}")
@@ -60,17 +61,28 @@ def validar(datos: Any) -> dict[str, str]:
         "carpeta": ("ruta", "url"),
         "servidor": ("servidor", "ruta", "url"),
         "cloudflare": ("proyecto", "cuenta", "url"),
+        "workers": ("proyecto", "cuenta", "url", *publicar_workers.OPCIONES),
     }[tipo]
     if set(datos) - {"tipo", *campos}:
         raise ValueError(i18n.t("el destino «{0}» lleva solo {1}").format(tipo, ", ".join(campos)))
     limpio = {"tipo": tipo, "url": demos.validar_url(datos.get("url"))}
-    if tipo == "cloudflare":
+    if tipo in ("cloudflare", "workers"):
         limpio["proyecto"] = str(datos.get("proyecto") or "")
         limpio["cuenta"] = str(datos.get("cuenta") or "")
         if not _NOMBRE.fullmatch(limpio["proyecto"]) or not _CUENTA.fullmatch(limpio["cuenta"]):
             raise ValueError(
                 i18n.t("faltan el nombre del proyecto y el id de la cuenta de Cloudflare")
             )
+        if tipo == "workers":
+            publicar_workers.validar_direccion(limpio["proyecto"], limpio["url"])
+            for campo, valores in publicar_workers.OPCIONES.items():
+                if campo not in datos:
+                    continue
+                if datos[campo] not in valores:
+                    raise ValueError(
+                        i18n.t("`destino.{0}` es uno de: {1}").format(campo, ", ".join(valores))
+                    )
+                limpio[campo] = str(datos[campo])
         return limpio
     ruta = str(datos.get("ruta") or "").rstrip("/")
     if not ruta.startswith("/") or len(ruta) > 300 or not ruta.isprintable():
@@ -161,16 +173,20 @@ def _cloudflare(destino: Mapping[str, str], copia: Path, clave: str, datos: Path
     # `npx` busca paquetes en las carpetas de arriba: nunca desde `/tmp`, donde escribe cualquiera.
     with tempfile.TemporaryDirectory(dir=datos) as vacia:
         Path(vacia, "package.json").write_text("{}", encoding="utf-8")
-        try:
-            _correr(
-                [
-                    *("npx", "--yes", WRANGLER, "pages", "deploy", str(copia)),
-                    *("--project-name", destino["proyecto"], "--branch", "main"),
-                ],
-                env=env,
-                cwd=vacia,
-                secreto=clave,
+        if destino["tipo"] == "workers":
+            try:
+                ajustes = publicar_workers.ajustes(destino, copia, clave)
+            except publicar_workers.NoEsSuWeb as exc:
+                raise ErrorDestino(str(exc)) from None
+            Path(vacia, "wrangler.json").write_text(json.dumps(ajustes), encoding="utf-8")
+            orden: tuple[str, ...] = ("deploy", "--config", "wrangler.json")
+        else:
+            orden = (
+                *("pages", "deploy", str(copia)),
+                *("--project-name", destino["proyecto"], "--branch", "main"),
             )
+        try:
+            _correr(["npx", "--yes", WRANGLER, *orden], env=env, cwd=vacia, secreto=clave)
         except ErrorDestino as exc:
             if _CLAVE_MALA.search(str(exc)):
                 raise ErrorDestino(i18n.t("Cloudflare no ha aceptado la clave.")) from exc

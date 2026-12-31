@@ -203,6 +203,7 @@ MODULOS = (
     "publicar_mcp",
     "publicar_privada",
     "publicar_revisar",
+    "publicar_workers",
     "recordatorios",
     "recorrido",
     "recursos",
