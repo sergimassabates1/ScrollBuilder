@@ -1,9 +1,9 @@
 // Cuatro sitios donde una fecha o una imagen se perdían: guardar la fecha de la ficha falla; un inicio
 // posterior al fin entre dos cambios ajenos; las imágenes de «Otra…» al repintar la pregunta; y «Otra fecha»
 // recargada justo cuando la tarea cambió.
-// Uso: node sin_perder_navegador.js <ruta de playwright> <url> <carpeta> <imagen> <año>. Última línea: JSON.
+// Uso: node sin_perder_navegador.js <ruta de playwright> <url> <carpeta> <imagen> <año> <día al que posponer>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const [base, imagen, anio] = [process.argv[3], process.argv[5], process.argv[6]];
+const [base, imagen, anio, pospuesta] = [process.argv[3], process.argv[5], process.argv[6], process.argv[7]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const tecleo = (mes, dia) => `${mes}${dia}${anio}`;
 
@@ -104,7 +104,8 @@ const tecleo = (mes, dia) => `${mes}${dia}${anio}`;
   await p.getByText("Acciones tuyas").click();
   await p.getByRole("button", { name: "Otra fecha" }).first().click();
   await p.keyboard.press("Escape"); // el calendario que abre el botón
-  await p.keyboard.type(tecleo("05", "20"));
+  const [a, m, d] = pospuesta.split("-");
+  await p.keyboard.type(`${m}${d}${a}`);
   const id = await p.locator(".row[data-open]", { has: p.locator("input.dc-fecha:not([hidden])") }).getAttribute("data-open");
   await cambiar(id, { title: "Cambiada desde otro sitio" });
   await p.reload();

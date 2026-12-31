@@ -288,6 +288,52 @@ def test_env_lleva_el_scope_de_la_sesion(
     assert _llamadas(argv_log)[0]["env"]["BANDEJA_SCOPE"] == "web"
 
 
+def test_chat_con_la_carpeta_movida_sigue_en_la_de_su_proyecto(
+    cfg: Config, store: Store, tmp_path: Path, argv_log: Path
+) -> None:
+    """Si falla, mover la carpeta de un proyecto deja sin poder seguir sus chats."""
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "x", None, "web-cto")
+    viejo = {"cwd": str(tmp_path / "ya-no-esta"), "started": True}
+    store.update("sessions", sid, viejo, store.get("sessions", sid)["version"])
+
+    assert asyncio.run(_correr(runner, sid))["status"] == "done"
+
+    (llamada,) = _llamadas(argv_log)
+    assert llamada["cwd"] == str(cfg.scope("web").repo)
+    assert "--resume" in llamada["argv"]
+    assert store.get("sessions", sid)["data"]["cwd"] == str(cfg.scope("web").repo)
+
+
+@pytest.mark.parametrize("quitado", [False, True])
+def test_chat_no_se_muda_si_falta_su_proyecto_o_esta_quitado(
+    cfg: Config, store: Store, tmp_path: Path, argv_log: Path, quitado: bool
+) -> None:
+    """Si falla, un disco sin montar deja el chat para siempre en «sin proyecto» y sin avisar."""
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "x", None, "web-cto")
+    repo = cfg.scope("web").repo
+    cwd = str(tmp_path / "ya-no-esta") if quitado else str(repo)
+    viejo = {"cwd": cwd, "started": True}
+    store.update("sessions", sid, viejo, store.get("sessions", sid)["version"])
+    if not quitado:
+        repo.rename(tmp_path / "desmontado")
+
+    async def mandar() -> None:
+        rid = await runner.start(sid, "hola")
+        if quitado:  # se quita con el mensaje ya aceptado
+            cfg.quitados = frozenset({"web"})
+        await runner.wait(rid)
+
+    asyncio.run(mandar())
+
+    assert store.get("sessions", sid)["data"]["cwd"] == cwd
+    if not quitado:
+        (tmp_path / "desmontado").rename(repo)
+        assert asyncio.run(_correr(runner, sid))["status"] == "done"
+        assert _llamadas(argv_log)[-1]["cwd"] == str(repo)
+
+
 def test_segunda_vez_resume(cfg: Config, store: Store, tmp_path: Path, argv_log: Path) -> None:
     runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
     sid = runner.new_session("web", "x", None, "web-cto")

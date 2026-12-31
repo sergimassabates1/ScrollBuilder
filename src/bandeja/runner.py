@@ -2279,6 +2279,24 @@ class Runner:
         finally:
             self._subs[session_id].remove(q)
 
+    def _con_carpeta(self, session_id: str, s: dict[str, Any]) -> dict[str, Any]:
+        """Un chat sigue aunque se haya movido su carpeta: pasa a la de su proyecto, o a la de sin
+        proyecto si no tiene (`claude --resume` lo encuentra también desde otra). Si su proyecto
+        está quitado o falta su carpeta (disco sin montar), no se toca: al volver sigue."""
+        cwd = str(s.get("cwd") or "")
+        if not cwd or Path(cwd).is_dir() or self.cfg.quitado(s.get("scope")):
+            return s
+        ficha = self.cfg.scopes.get(str(s.get("scope") or ""))
+        if ficha is not None:
+            if not ficha.repo.is_dir():
+                return s
+            nueva = ficha.repo
+        else:
+            nueva = self.cfg.dir_sin_proyecto
+            nueva.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self._actualizar("sessions", session_id, {"cwd": str(nueva)})
+        return {**s, "cwd": str(nueva)}
+
     async def _ejecutar(self, session_id: str, rid: str, prompt: str) -> None:
         if rid in self._readopcion:  # vivo desde antes del reinicio: se sigue, no se relanza
             self._readopcion.discard(rid)
@@ -2286,7 +2304,7 @@ class Runner:
             return
         sesion = self.store.get("sessions", session_id)
         assert sesion is not None
-        s = sesion["data"]
+        s = self._con_carpeta(session_id, sesion["data"])
         if self.cfg.extensiones and self._config_efectiva() is None:
             # Sin la config efectiva, `bandeja tablero` y el servidor MCP del run no sabrían qué
             # cierran las extensiones (datos personales, ajustes del usuario): no se lanza.

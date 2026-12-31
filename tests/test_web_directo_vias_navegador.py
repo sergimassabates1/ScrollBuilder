@@ -49,6 +49,13 @@ def test_las_vias_se_ven_y_se_tocan(tmp_path: Path, ancho: int) -> None:
     def hace(minutos: int) -> str:
         return (datetime.now(UTC) - timedelta(minutes=minutos)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
+    medianoche = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def hoy(minutos: int) -> str:
+        """Como `hace`, sin caer en ayer: «En vivo hoy» no cuenta lo de ayer."""
+        desde = medianoche.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return max(hace(minutos), desde)
+
     for i, (pid, nombre, color) in enumerate(PROYECTOS):
         store.set("scopes", pid, {"name": nombre, "color": color}, None)
         store.set("sessions", f"s{i}", {"scope": pid, "title": f"Trabajo {i + 1}"}, None)
@@ -65,7 +72,7 @@ def test_las_vias_se_ven_y_se_tocan(tmp_path: Path, ancho: int) -> None:
         c._hacer(
             "INSERT INTO cambios(pid, sha, autor, titulo, estado, revisor, motivo, at)"
             " VALUES(?,?,?,?,?,?,?,?)",
-            *("demo", f"{i:040d}", "a", titulo, estado, revisor, motivo, hace(50 - i * 5)),
+            *("demo", f"{i:040d}", "a", titulo, estado, revisor, motivo, hoy(50 - i * 5)),
         )
     with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg) as url:
         r = guion(

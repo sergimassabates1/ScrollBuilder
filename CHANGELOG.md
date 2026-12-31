@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Un chat sigue aunque hayas movido su carpeta.** Se abre en la carpeta actual de su proyecto; si esa carpeta no está (un disco sin montar), espera a que vuelva.
 - **«Publicar lo aprobado» se entiende en el móvil.** Cada interruptor lleva su explicación también en el teléfono, apagada solo se ve «Encendida», la caja de «Pruebas» ocupa todo el ancho y los avisos y errores ya no usan jerga.
 - **Una tarea devuelta se entrega sola cuando su arreglo ya está puesto.** Si la revisión la devolvía antes de publicarse el cambio, se quedaba sin entregar para siempre. Si espera una fecha u otra tarea, se revisa cuando le toque.
 - **La cola de publicación avisa en el Feed si un cambio tarda más de lo previsto**, una sola vez (con «Avisos» apagado, no), y dice en palabras llanas por qué se ha parado otro, sin códigos ni números de GitHub.
