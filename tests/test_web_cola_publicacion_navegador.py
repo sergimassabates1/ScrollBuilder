@@ -15,7 +15,7 @@ from navegador import (
     servidor,
 )
 
-from bandeja import cola, cola_servicio
+from bandeja import cola, cola_servicio, cola_web
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -56,7 +56,9 @@ def test_la_cola_nace_apagada_y_se_enciende_en_la_app(
             extra=[USUARIO, str(ancho)],
         )
     assert r["errores"] == [] and r["cabe"]
-    assert r["antes"] == ["false", "true"]  # apagada y pidiendo revisión
+    assert r["filasApagada"] == 1 and "Pruebas" not in r["apagada"]
+    assert r["ayudas"] == 4 and r["anchoPruebas"] > 0.9
+    assert r["antes"] == ["true", "true"]  # encendida y pidiendo revisión
     assert r["despues"] == ["true", "true"]
     assert r["avisosAntes"] == "true" and r["avisosDespues"] == "false"
     assert puestas == ["demo"]
@@ -72,6 +74,7 @@ def test_si_no_se_puede_encender_dice_por_que(
     import subprocess
 
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    monkeypatch.setattr(cola_servicio, "motivo_no_disponible", lambda: "Falta systemd")
     monkeypatch.setattr(
         cola_servicio, "activar", lambda pid, config: "Falta systemd en este equipo"
     )
@@ -83,4 +86,26 @@ def test_si_no_se_puede_encender_dice_por_que(
             carpeta_capturas(tmp_path),
             extra=[USUARIO],
         )
-    assert r["aviso"] == "Falta systemd en este equipo" and r["encendida"] == "false"
+    assert r["aviso"].startswith("No se ha podido encender") and "systemd" not in r["aviso"]
+    assert r["encendida"] == "false"
+
+
+@pytest.mark.parametrize(
+    "tecnico",
+    ["main ya falla: tests/test_x.py::test_y", "git fetch: fatal: repositorio", ""],
+)
+def test_el_aviso_se_ensena_sin_jerga(tecnico: str) -> None:
+    llano = cola_web._aviso_llano(tecnico)
+    assert bool(llano) == bool(tecnico)
+    assert not any(x in llano for x in ("main", "tests/", "git", "repositorio"))
+
+
+@pytest.mark.parametrize(
+    ("guardado", "empieza"),
+    [
+        ("main is already failing: tests/test_x.py::test_y", "Lo que ya hay publicado"),
+        ("Published, but tras-publicar.sh failed", "Publicado, pero ha fallado"),
+    ],
+)
+def test_un_aviso_guardado_en_ingles_tambien_se_reconoce(guardado: str, empieza: str) -> None:
+    assert cola_web._aviso_llano(guardado).startswith(empieza)

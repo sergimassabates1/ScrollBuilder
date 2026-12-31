@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«Publicar lo aprobado» se entiende en el móvil.** Cada interruptor lleva su explicación también en el teléfono, apagada solo se ve «Encendida», la caja de «Pruebas» ocupa todo el ancho y los avisos y errores ya no usan jerga.
 - **Una tarea devuelta se entrega sola cuando su arreglo ya está puesto.** Si la revisión la devolvía antes de publicarse el cambio, se quedaba sin entregar para siempre. Si espera una fecha u otra tarea, se revisa cuando le toque.
 - **La cola de publicación avisa en el Feed si un cambio tarda más de lo previsto**, una sola vez (con «Avisos» apagado, no), y dice en palabras llanas por qué se ha parado otro, sin códigos ni números de GitHub.
 - **Con dos pestañas abiertas, una ya no te ofrece descartar lo que estás dictando en la otra.** La grabación solo aparece en la segunda si cierras la primera sin haberla transcrito.

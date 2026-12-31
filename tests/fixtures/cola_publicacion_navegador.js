@@ -19,10 +19,17 @@ const [base, carpeta, usuario, ancho] = process.argv.slice(3);
   const bloque = '.pp [data-bloque="cola"]';
   await p.waitForSelector(`${bloque} .pp-gfila`);
   const marcada = (n) => p.getAttribute(`${bloque} .pp-gfila:nth-child(${n}) .aj-op[data-op="si"]`, "aria-checked");
-  const res = { antes: [await marcada(1), await marcada(2)], avisosAntes: await marcada(3) };
+  const res = { apagada: await p.textContent(bloque), filasApagada: await p.locator(`${bloque} .pp-gfila`).count() };
+  await p.locator(bloque).screenshot({ path: `${carpeta}/cola-apagada-${ancho}.png` });
   await p.click(`${bloque} .pp-gfila:nth-child(1) .aj-op[data-op="si"]`);
   await p.waitForFunction((s) => document.querySelector(s).getAttribute("aria-checked") === "true",
     `${bloque} .pp-gfila:nth-child(1) .aj-op[data-op="si"]`);
+  await p.waitForSelector(`${bloque} input.pp-input`);
+  res.antes = [await marcada(1), await marcada(2)];
+  res.avisosAntes = await marcada(3);
+  res.ayudas = await p.locator(`${bloque} .aj-ayuda:visible`).count();
+  res.anchoPruebas = await p.evaluate((s) => document.querySelector(`${s} input.pp-input`).getBoundingClientRect().width
+    / document.querySelector(s).getBoundingClientRect().width, bloque);
   await p.fill(`${bloque} input.pp-input`, "./ci-local.sh");
   await p.press(`${bloque} input.pp-input`, "Tab");
   await p.waitForTimeout(500);

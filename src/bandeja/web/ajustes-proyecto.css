@@ -60,6 +60,8 @@
 .pp-gfila.propio .pp-traza{background:var(--text)}
 .pp-gfila .aj-nom{padding-left:16px}
 .pp-gfila.cambiado .aj-sin{color:var(--text)}
+.pp-gfila.pp-ancha{grid-template-columns:minmax(0,1fr)}
+.pp-ancha .pp-input{width:calc(100% - 16px);margin-left:16px}
 .pp-escala{flex-wrap:nowrap}
 .pp-escala .aj-op{min-width:56px}
 .pp-escala .aj-op.pp-igual{min-width:0;font-weight:400;font-style:normal}
@@ -83,6 +85,8 @@
   /* «igual que el global/estándar» ocupa su fila: así cabe el nombre del modelo */
   .pp-escala .aj-op.pp-igual{flex:1 0 100%;border-right:0;border-bottom:1px solid var(--line)}
   .pp-gfila .aj-ayuda{display:none}
+  /* publicar no se entiende sin su explicación: aquí se queda */
+  .pp [data-bloque="cola"] .aj-ayuda{display:block}
   .pp-select{width:100%}
   .pp-guardar{min-height:42px;padding:6px 22px}
   /* con cambios sin guardar, la barra se queda abajo aunque el botón caiga fuera de la pantalla */

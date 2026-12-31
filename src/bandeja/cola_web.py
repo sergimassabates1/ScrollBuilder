@@ -11,7 +11,9 @@ Encenderla, pedir o no revisión y decir cómo se prueba solo se puede aquí, co
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -26,11 +28,49 @@ from bandeja.extensiones import ErrorHttp, Nucleo
 
 PRUEBAS_MAX = 1000
 
+log = logging.getLogger(__name__)
+
 
 def _config() -> Path:
     """La del servicio; sin él, la de este proceso."""
     elegida = act.config_del_servicio() or os.environ.get("BANDEJA_CONFIG") or ruta_config()
     return Path(elegida).expanduser().resolve()
+
+
+def _aviso_llano(aviso: str) -> str:
+    """El aviso guardado es el técnico (lo lee quien lo arregla); en pantalla, sin jerga."""
+    if not aviso:
+        return ""
+    # El aviso se guardó en el idioma que hubiera entonces: se reconoce en todos.
+    for plantilla in i18n.variantes("{0} ya falla: {1}"):
+        patron = re.escape(plantilla).replace(r"\{0\}", r"\S+").replace(r"\{1\}", "")
+        if re.match(patron, aviso):
+            return i18n.t(
+                "Lo que ya hay publicado no pasa las comprobaciones. No se sube nada más."
+            )
+    llanos = {
+        "Publicado, pero falló tras-publicar.sh": (
+            "Publicado, pero ha fallado un paso posterior. Pídele a Claude que lo mire."
+        ),
+        "no sé cómo probar este proyecto: escribe la orden en sus ajustes": (
+            "No sé cómo probar este proyecto: escríbelo en «Pruebas»."
+        ),
+        "guardado sin instalar: la actualización sola está apagada": (
+            "Publicado, sin instalar: la actualización sola está apagada."
+        ),
+        "la actualización sola está apagada": (
+            "Publicado, sin instalar: la actualización sola está apagada."
+        ),
+    }
+    for tecnico, llano in llanos.items():
+        if aviso in i18n.variantes(tecnico):
+            return i18n.t(llano)
+    return i18n.t("La publicación está parada por un problema. Pídele a Claude que lo mire.")
+
+
+def _vista(c: cola.Cola, pid: str) -> dict[str, Any]:
+    e = c.estado(pid)
+    return {**e, "aviso": _aviso_llano(e["aviso"])}
 
 
 def _poner(c: cola.Cola, pid: str, cuerpo: dict[str, Any]) -> dict[str, Any]:
@@ -40,9 +80,24 @@ def _poner(c: cola.Cola, pid: str, cuerpo: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(i18n.t("la orden de pruebas es demasiado larga"))
     encender = cuerpo.get("encendida")
     if encender is True:
-        c._repo(pid)
+        try:
+            c._repo(pid)
+        except cola.ErrorCola as exc:
+            detalle = i18n.t(
+                "La carpeta de este proyecto no guarda el historial de cambios, así que todavía no "
+                "se puede publicar. Pídele a Claude que lo prepare."
+            )
+            raise ErrorHttp(409, {"error": "cola", "detalle": detalle}) from exc
         if motivo := cola_servicio.activar(pid, _config()):
-            raise ErrorHttp(409, {"error": "cola", "detalle": motivo})
+            log.warning("no se enciende la cola de %s: %s", pid, motivo)
+            detalle = (
+                i18n.t(
+                    "No se ha podido encender en este equipo: hace falta Linux, o Windows con WSL."
+                )
+                if cola_servicio.motivo_no_disponible()
+                else i18n.t("No se ha podido encender en este equipo. Pídele a Claude que lo mire.")
+            )
+            raise ErrorHttp(409, {"error": "cola", "detalle": detalle})
     ajustes = c.poner(pid, **cuerpo)
     if encender is False:
         cola_servicio.desactivar(pid)
@@ -106,7 +161,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
 
     @protegido(False)
     async def ver(request: Request) -> Response:
-        return await _hacer(lambda: _cola().estado(request.path_params["id"]))
+        return await _hacer(lambda: _vista(_cola(), request.path_params["id"]))
 
     @protegido(True)
     async def poner(request: Request) -> Response:
@@ -115,7 +170,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         def _fn() -> dict[str, Any]:
             c = _cola()
             _poner(c, pid, cuerpo)
-            return c.estado(pid)
+            return _vista(c, pid)
 
         return await _hacer(_fn)
 
@@ -126,7 +181,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         def _fn() -> dict[str, Any]:
             c = _cola()
             c.reintentar(pid)
-            return c.estado(pid)
+            return _vista(c, pid)
 
         return await _hacer(_fn)
 
