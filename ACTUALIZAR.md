@@ -12,7 +12,7 @@ Pega esto: «Haz `git fetch upstream`, lee `ACTUALIZAR.md` de la versión nueva 
   esto: en una terminal, repite el instalador (`curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh`), que actualiza y reinicia solo. `uv tool upgrade`
   no basta, porque se queda en la etiqueta instalada. Si eres el Claude que corre dentro de Scroll Builder, no
   lo ejecutes (reinicia tu propia sesión): dale la orden a la persona.
-- **Si lo instalaste desde la URL o desde un `.whl` y quieres cambiar el código**, primero pasa a un clon: `git clone https://github.com/sergimassabates1/scrollbuilder ~/bandeja && cd ~/bandeja && git remote rename origin upstream`, `uv tool install --editable --force .` (con `'.[voz]'` si usas el dictado local) y listo; tu config y tus datos no se tocan.
+- **Si lo instalaste desde la URL o desde un `.whl` y quieres cambiar el código**, primero, si se actualiza sola, ejecuta `scrollbuilder actualizar soltar` (si no, seguirá corriendo la versión de antes); después pasa a un clon: `git clone https://github.com/sergimassabates1/scrollbuilder ~/bandeja && cd ~/bandeja && git remote rename origin upstream`, `uv tool install --editable --force .` (con `'.[voz]'` si usas el dictado local) y listo; tu config y tus datos no se tocan.
 - **El código es un clon de git** con dos remotos: `upstream` (el repositorio oficial) y, si quieres
   guardar tu copia, `origin` (tu fork). Instalado en modo editable (`uv tool install --editable .`) para
   que lo que haya en la carpeta sea lo que corre.

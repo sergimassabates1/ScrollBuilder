@@ -52,6 +52,11 @@ class Aplazada(Exception):
     """Ahora no se puede (red, CI en marcha, falta una firma): se reintenta más tarde."""
 
 
+class Retirada(Exception):
+    """Mientras tanto llegó un «No», o el instalador soltó el servicio: no se cambia ni se apunta
+    la versión como mala."""
+
+
 @dataclass(frozen=True)
 class Candidata:
     id: str  # `v1.2.3` o el sha del commit
@@ -268,8 +273,14 @@ def construir(fuente: Path, commit: str, extras: list[str]) -> Path:
     """Un entorno completo en `versiones/<commit>`, con las dependencias exactas de `uv.lock` y el
     código de `fuente`."""
     destino = act.dir_versiones() / commit[:12]
+    pedidos = destino / "scrollbuilder-extras"
     if (destino / act.MARCA_COMMIT).is_file() and _lleva_el_codigo(destino, fuente):
-        return destino
+        puesta = (act.dir_versiones() / "actual").resolve() == destino.resolve()
+        # Si se añadió o quitó la voz desde que se construyó, se rehace (nunca la que corre).
+        if puesta or (
+            pedidos.is_file() and pedidos.read_text(encoding="utf-8") == ",".join(extras)
+        ):
+            return destino
     shutil.rmtree(destino, ignore_errors=True)
     orden = ["uv", "sync", "--project", str(fuente), "--frozen", "--no-dev", "--no-editable"]
     # uv guarda el paquete de una carpeta local y lo reutiliza aunque el código haya cambiado.
@@ -284,6 +295,7 @@ def construir(fuente: Path, commit: str, extras: list[str]) -> Path:
     if not _lleva_el_codigo(destino, fuente):
         shutil.rmtree(destino, ignore_errors=True)
         raise Aplazada(_t("lo instalado no es el código de {0}: no se usa", commit[:9]))
+    pedidos.write_text(",".join(extras), encoding="utf-8")
     # Lo último: sin esta marca, la carpeta es una instalación a medias y se rehace.
     (destino / act.MARCA_COMMIT).write_text(commit + "\n", encoding="utf-8")
     return destino
@@ -435,7 +447,17 @@ def _volver(en_curso: dict[str, Any], puerto: int, huella: str, motivo: str) -> 
     log.error(_t("vuelta atrás desde {0}: {1}", en_curso["id"], motivo))
 
 
-def cambiar(nueva: Path, c_id: str, commit: str, cfg: Config, puerto: int) -> bool:
+def _sin_permiso() -> bool:
+    return act.leer_estado().get("consentimiento") != "si"
+
+
+def _soltado() -> Retirada:
+    return Retirada(_t("se ha instalado otra cosa mientras tanto: no se cambia"))
+
+
+def cambiar(
+    nueva: Path, c_id: str, commit: str, cfg: Config, puerto: int, partida: list[object]
+) -> bool:
     """Cambia el enlace, reinicia y comprueba. Si no responde con la versión nueva, vuelve."""
     actual = act.dir_versiones() / "actual"
     huella = huella_instalacion(cfg.data_dir)
@@ -443,11 +465,22 @@ def cambiar(nueva: Path, c_id: str, commit: str, cfg: Config, puerto: int) -> bo
     antes = contar(cfg.store_path) if hay_base else {}
     if hay_base:  # por si alguien necesita mirar cómo estaban: nunca se restaura sola
         copiar_base(cfg.store_path, act.dir_versiones() / "antes-del-ultimo-cambio.db")
+    # Lo último antes de mover el enlace: bajar, probar y copiar tardan.
+    if _sin_permiso():
+        raise Retirada(_t("sin permiso: no sale nada"))
+    if not act.por_lanzador() or act.puesta() != partida:
+        raise _soltado()
     en_curso = {"id": c_id, "desde": str(actual.resolve()), "hacia": str(nueva), "commit": commit}
     act.guardar_estado(en_curso=en_curso)
     act.apuntar(actual, nueva)
     reiniciar()
     if not esperar_version(puerto, huella, commit):
+        # Repetir el instalador a la vez reinicia con su versión: el fallo no es de la nueva.
+        if not act.por_lanzador() or actual.resolve() != nueva.resolve():
+            if actual.resolve() == nueva.resolve():
+                act.apuntar(actual, Path(en_curso["desde"]))
+            act.guardar_estado(en_curso=None)
+            raise _soltado()
         _volver(en_curso, puerto, huella, _t("no responde con la versión nueva"))
         return False
     if antes and any(contar(cfg.store_path)[k] < n for k, n in antes.items()):
@@ -539,6 +572,8 @@ def pasada(
             log.warning("%s", e)
             _apuntar_resultado("aplazada", "", str(e))
             que = str(e)
+        except Retirada as e:
+            que = str(e)
         act.guardar_estado(mirado={"at": _momento(), "que": que})  # para «Ver detalle»
         return que
 
@@ -587,25 +622,37 @@ def instalar_probada(
                 "instalada",
                 "",
             )  # una pasada cortada ya la puso: ni reinicio ni perder la anterior
+        partida = act.puesta()
         try:
             nueva = construir(fuente, commit, list(estado.get("extras", [])))
             ahora = actual.resolve()
             if estado.get("probada") != [commit, str(ahora)]:
                 probar(nueva, ahora, cfg, config, commit)
-                act.guardar_estado(probada=[commit, str(ahora)])
+                if act.puesta() == partida:  # si han instalado entretanto, se vuelve a probar
+                    act.guardar_estado(probada=[commit, str(ahora)])
         except Aplazada as e:
             raise DeLaCola(str(e)) from None
         except Fallo as e:
+            if act.puesta() != partida:  # se estaba instalando otra: el fallo no es de esta
+                raise DeLaCola(str(e)) from None
             return "fallo", str(e)
         # La prueba tarda minutos: algo abierto o un «No» dado entretanto mandan.
         if (salud(puerto) or {}).get("ocupada"):
             log.info(_t("hay algo abierto que un reinicio cortaría: en la próxima pasada"))
             return "sin_instalar", ""
-        if act.leer_estado().get("consentimiento") != "si":
-            return "sin_instalar", _t("guardado sin instalar: la actualización sola está apagada")
+        apagada = _t("guardado sin instalar: la actualización sola está apagada")
+        if _sin_permiso():
+            return "sin_instalar", apagada
         # Hasta que `main` lo tenga, la pasada del actualizador no vuelve a la versión anterior.
         act.guardar_estado(de_la_cola=commit)
-        if not cambiar(nueva, commit, commit, cfg, puerto):
+        try:
+            puesta = cambiar(nueva, commit, commit, cfg, puerto, partida)
+        except Retirada as e:
+            act.guardar_estado(de_la_cola=None)
+            if _sin_permiso():
+                return "sin_instalar", apagada
+            raise DeLaCola(str(e)) from None
+        if not puesta:
             act.guardar_estado(de_la_cola=None)
             return "fallo", _t("no arrancó")
         podar()
@@ -639,6 +686,7 @@ def _actualizar(
         if anterior is None:
             return _t("{0}: el CI aún no está en verde", c.id[:9])
         c = anterior
+    partida = act.puesta()
     fuente = act.dir_versiones() / "fuente"
     try:
         commit = bajar(repo, c, fuente, act.firmantes())
@@ -651,18 +699,18 @@ def _actualizar(
         # La que ya se probó y esperaba hueco no se vuelve a probar.
         if estado.get("probada") != [commit, str(ahora)]:
             probar(nueva, ahora, cfg, config, commit)
-            act.guardar_estado(probada=[commit, str(ahora)])
+            if act.puesta() == partida:  # si han instalado entretanto, se vuelve a probar
+                act.guardar_estado(probada=[commit, str(ahora)])
     except Fallo as e:
+        if act.puesta() != partida:
+            raise _soltado() from None
         act.guardar_estado(malas=[*estado.get("malas", []), c.id][-20:])
         _apuntar_resultado("descartada", c.id, str(e))
         log.error(_t("{0} no vale: {1}", c.id, e))
         return _t("{0} no pasa la prueba", c.id)
     if (salud(puerto) or {}).get("ocupada"):
         return _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
-    # Bajar y probar tarda minutos: un «No» dado entretanto manda.
-    if act.leer_estado().get("consentimiento") != "si":
-        return _t("sin permiso: no sale nada")
-    if not cambiar(nueva, c.id, commit, cfg, puerto):
+    if not cambiar(nueva, c.id, commit, cfg, puerto, partida):
         return _t("{0} falló: vuelta a la anterior", c.id)
     podar()
     return _t("actualizada a {0}", c.id)

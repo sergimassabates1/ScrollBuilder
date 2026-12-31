@@ -504,8 +504,11 @@ def test_la_app_se_instala_con_el_actualizador_antes_de_main(
     # Ocupada: probado el arranque, no frena ni reinicia; la pone después el actualizador.
     assert pedir() == ("sin_instalar", "") and pedir() == ("sin_instalar", "")
     assert probadas == ["c" * 40] and "de_la_cola" not in act.leer_estado()
-    ocupada.clear()
+    # Instalan otra cosa mientras prueba: esa prueba no vale para la próxima vez.
     act.guardar_estado(probada=None)
+    monkeypatch.setattr(actualizador, "probar", lambda *a: act.guardar_estado(soltado=1))
+    assert pedir() == ("sin_instalar", "") and not act.leer_estado().get("probada")
+    ocupada.clear()
 
     def mala(*a: Any) -> None:
         raise actualizador.Fallo("no arranca")

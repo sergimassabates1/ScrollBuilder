@@ -144,6 +144,25 @@ def _orden_servicio() -> list[str]:
     return []
 
 
+def por_lanzador() -> bool:
+    """Si el servicio arranca por el enlace; no, si lo soltó el instalador o `desinstalar`."""
+    return _orden_servicio()[:1] == [str(lanzador())]
+
+
+def puesta() -> list[object]:
+    """Lo que hay puesto. Cambia con cada cambio de versión, al soltar (el instalador) y mientras
+    `uv` rehace su entorno: con eso una pasada sabe que alguien instaló mientras probaba."""
+    entorno = (dir_versiones() / "actual").resolve()
+    try:
+        cuando = (entorno / "pyvenv.cfg" if entorno.is_dir() else entorno).stat().st_mtime_ns
+    except OSError:
+        try:
+            cuando = entorno.stat().st_mtime_ns
+        except OSError:
+            cuando = 0
+    return [str(entorno), cuando, leer_estado().get("soltado", 0)]
+
+
 def config_del_servicio() -> Path | None:
     orden = _orden_servicio()
     if "--config" in orden[:-1]:
@@ -279,9 +298,10 @@ def soltar(ejec: Ejecutor = instalar.ejecutar) -> None:
         if ruta.is_symlink() and os.readlink(ruta) == str(lanzador()):
             apuntar(ruta, Path(antes))
     original = estado.get("orden_original")
-    if original and _orden_servicio()[:1] == [str(lanzador())]:
+    if original and por_lanzador():
         _cambiar_servicio(list(original), ejec)
-    guardar_estado(orden_original=None, enlaces=None, en_curso=None)
+    veces = int(estado.get("soltado", 0)) + 1
+    guardar_estado(orden_original=None, enlaces=None, en_curso=None, probada=None, soltado=veces)
 
 
 # --- la prueba y si se puede reiniciar -----------------------------------------------------------
@@ -347,13 +367,13 @@ def resumen(version: str, ejec: Ejecutor = instalar.ejecutar) -> dict[str, Any]:
 def decidir(activar: bool, ejec: Ejecutor = instalar.ejecutar) -> str:
     """El sí o el no. Devuelve el motivo si dijo que sí y no se puede poner en marcha."""
     if not activar:
+        guardar_estado(consentimiento="no")  # lo primero: una pasada en marcha lo mira
         # Si ya puso alguna versión, devolver el servicio a la de partida la arrancaría contra los
         # datos de hoy: se queda en la que corre y solo deja de buscar.
         if (dir_versiones() / "actual").resolve().parent == dir_versiones().resolve():
             _quitar_temporizador(ejec)
         else:
             soltar(ejec)
-        guardar_estado(consentimiento="no")
         return ""
     if motivo := preparar(ejec):
         return motivo

@@ -91,9 +91,12 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.click(".mic-hoja .mic-cancelar");
     await dormir(1200);
     m.cancelado = { abierta: await p.locator(".mic-hoja").isVisible(), vivas: await p.evaluate(() => window.__pistas.filter((t) => t.readyState === "live").length) };
-    await p.click(".bb-mic");
+    // Se lee en el mismo toque que reabre: la nota nueva ya graba sola y su texto en vivo se escribe en el cuadro.
+    m.cancelado.borrador = await p.evaluate(() => {
+      document.querySelector(".bb-mic").click();
+      return document.querySelector(".mic-hoja textarea").value;
+    });
     await grabando(p);
-    m.cancelado.borrador = await p.evaluate(() => document.querySelector(".mic-hoja textarea").value);
     await p.keyboard.press("Escape");
     await dormir(5500);
     await p.context().close();

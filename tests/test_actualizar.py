@@ -198,6 +198,9 @@ class Mundo:
         Store(self.cfg.store_path).set("tasks", "T-1", {"title": "una"}, if_version=None)
         act.apuntar(act.dir_versiones() / "actual", self.vieja)
         act.guardar_estado(consentimiento="si", canal="main", repo="https://github.com/x/y")
+        self.unidad = instalar.ruta_unidad()
+        self.unidad.parent.mkdir(parents=True)
+        self.unidad.write_text(f"[Service]\nExecStart={act.lanzador()} serve\n")
         self.falla = self.ocupada = self.pierde = False
         self.reinicios = 0
         monkeypatch.setattr(actualizador, "ESPERA_ARRANQUE_S", 0.2)
@@ -355,6 +358,96 @@ def test_un_no_dado_durante_la_pasada_la_para(
     assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
 
 
+def test_un_no_mientras_se_copia_la_base_tambien_la_para(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copiar = actualizador.copiar_base
+
+    def copiar_y_decir_que_no(*a: Any) -> None:
+        copiar(*a)
+        act.guardar_estado(consentimiento="no")
+
+    monkeypatch.setattr(actualizador, "copiar_base", copiar_y_decir_que_no)
+    mundo.pasada()
+    assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
+
+
+@pytest.mark.parametrize("quien", ["_quitar_temporizador", "soltar"])
+def test_el_no_queda_escrito_antes_de_tocar_el_servicio(
+    mundo: Mundo, quien: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if quien == "_quitar_temporizador":  # ya actualizada
+        nueva = act.dir_versiones() / ("a" * 12)
+        nueva.mkdir()
+        act.apuntar(act.dir_versiones() / "actual", nueva)
+    visto: list[str] = []
+    monkeypatch.setattr(act, quien, lambda ejec: visto.append(act.leer_estado()["consentimiento"]))
+    act.decidir(False)
+    assert visto == ["no"]
+
+
+@pytest.mark.parametrize("cuando", ["probando", "arrancando", "rearrancado"])
+def test_repetir_el_instalador_durante_la_pasada_no_da_la_version_por_mala(
+    mundo: Mundo, cuando: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def soltar(*a: Any) -> None:
+        mundo.unidad.write_text("[Service]\nExecStart=/x/bin/bandeja serve\n")
+
+    def reiniciar() -> None:
+        mundo.reinicios += 1
+        mundo.falla = True  # quien responde ya no es la nueva
+        if cuando == "arrancando":
+            soltar()
+        else:  # la app del instalador ya volvió a preparar el enlace
+            act.apuntar(act.dir_versiones() / "actual", mundo.vieja)
+
+    if cuando == "probando":
+        monkeypatch.setattr(actualizador, "probar", soltar)
+    else:
+        monkeypatch.setattr(actualizador, "reiniciar", reiniciar)
+    mundo.pasada()
+    assert mundo.puesta() == mundo.vieja.resolve()
+    assert mundo.reinicios == (0 if cuando == "probando" else 1)
+    estado = act.leer_estado()
+    assert not estado.get("malas") and "en_curso" not in estado and "ultimo" not in estado
+
+
+@pytest.mark.parametrize("cuando", ["bien", "mal"])
+def test_instalar_mientras_se_prueba_no_se_pisa_ni_marca_la_version(
+    mundo: Mundo, cuando: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El instalador ya terminó y la app volvió a preparar el lanzador antes de acabar la prueba."""
+
+    def instalar_a_la_vez(*a: Any) -> None:
+        act.guardar_estado(soltado=1)
+        if cuando == "mal":
+            raise actualizador.Fallo("la versión de ahora no podría leer sus datos")
+
+    monkeypatch.setattr(actualizador, "probar", instalar_a_la_vez)
+    mundo.pasada()
+    assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
+    assert not act.leer_estado().get("malas")
+
+
+def test_anadir_la_voz_rehace_la_version_que_esperaba(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    construidas: list[str] = []
+
+    def uv_sync(orden: list[str], *a: Any, **k: Any) -> subprocess.CompletedProcess[str]:
+        construidas.append(" ".join(orden))
+        Path(k["env"]["UV_PROJECT_ENVIRONMENT"]).mkdir(parents=True)
+        return subprocess.CompletedProcess(orden, 0, "", "")
+
+    monkeypatch.setattr(actualizador, "_run", uv_sync)
+    monkeypatch.setattr(actualizador, "_lleva_el_codigo", lambda *a: True)
+    for extras in ([], [], ["voz"]):
+        nueva = actualizador.construir(tmp_path, "c" * 40, extras)
+    assert len(construidas) == 2 and "--extra voz" in construidas[-1]
+    act.apuntar(act.dir_versiones() / "actual", nueva)  # la que corre no se rehace
+    assert actualizador.construir(tmp_path, "c" * 40, []) == nueva and len(construidas) == 2
+
+
 def test_repetir_init_tras_actualizarse_no_se_sale_del_lanzador() -> None:
     config = Path("/x/config.toml")
     de_siempre = instalar.texto_unidad(config, "/usr/bin")
@@ -493,6 +586,8 @@ def test_cada_commit_monta_su_codigo(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert montado(segundo) == "dos"
 
     # Una carpeta marcada con el código de otra versión (las que dejó el fallo) se rehace.
-    next(segundo.glob("lib/python*/site-packages/bandeja/__init__.py")).write_text("QUE = 'uno'\n")
+    # Con otro tamaño: en el mismo segundo, Python daría por bueno el `.pyc` de «dos».
+    viejo = next(segundo.glob("lib/python*/site-packages/bandeja/__init__.py"))
+    viejo.write_text("QUE = 'el de antes'\n")
     sha = (segundo / act.MARCA_COMMIT).read_text().strip()
     assert montado(actualizador.construir(fuente, sha, [])) == "dos"

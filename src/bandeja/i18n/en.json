@@ -7210,6 +7210,7 @@
  "se añade con un comando": "added with a command",
  "se escribirá solo al acabar de descargar la voz ({0} %)": "will be written automatically when the voice download finishes ({0} %)",
  "se esperaba un objeto JSON": "expected a JSON object",
+ "se ha instalado otra cosa mientras tanto: no se cambia": "something else was installed meanwhile: not switching",
  "se llegó al límite semanal": "the weekly limit was reached",
  "se puede leer pero no enviar: {0}": "you can read but not send: {0}",
  "se reinicia en {0} ({1})": "resets in {0} ({1})",

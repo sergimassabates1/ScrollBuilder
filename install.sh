@@ -302,12 +302,15 @@ our_service() {
   grep -Eq '^ExecStart=.*(-m bandeja |bin/bandeja"? )|<string>bandeja</string>|bin/bandeja</string>' "$1"
 }
 
+# The command our self-updater points `bandeja` and `scrollbuilder` to.
+updater_launcher() { printf '%s' "${XDG_DATA_HOME:-$HOME/.local/share}/bandeja/versiones/bin/bandeja"; }
+
 # True if `scrollbuilder` exists and this program did not put it there.
 foreign_alias() {
   a="$(bin_dir)/scrollbuilder"
   [ -e "$a" ] || [ -L "$a" ] || return 1
   case "$(readlink "$a" 2> /dev/null || true)" in
-    "$(tool_dir)/bandeja/"*) return 1 ;;
+    "$(tool_dir)/bandeja/"* | "$(updater_launcher)") return 1 ;;
   esac
 }
 
@@ -341,7 +344,7 @@ check_ownership() {
   fi
   if [ -e "$exe" ] || [ -L "$exe" ]; then
     case "$(readlink "$exe" 2> /dev/null || true)" in
-      "$tools/bandeja/"*) ;;
+      "$tools/bandeja/"* | "$(updater_launcher)") ;;
       *)
         die "there is another program at $exe (not installed by this). Nothing was changed" \
           "Move or rename it (or remove it with whatever installed it), then run this again" \
@@ -410,13 +413,23 @@ spec() {
   fi
 }
 
-# Undo self-updating before touching the install: links and service go back to the uv tool.
+# Undo self-updating once the new program is in place (or before removing it): links and service go back to the uv tool.
 # What you chose is kept, and the app turns it on again when it starts.
 release_updater() {
-  launcher="${XDG_DATA_HOME:-$HOME/.local/share}/bandeja/versiones/bin/bandeja"
+  launcher="$(updater_launcher)"
   [ -x "$launcher" ] || return 0
-  run "$launcher" actualizar soltar > /dev/null ||
-    say "warning: could not turn self-updating off; see: $launcher actualizar estado"
+  run "$launcher" actualizar soltar > /dev/null 2>&1 || remove_updater_timer
+}
+
+# The launcher runs whatever is installed now: an older version has no `actualizar`. Without the
+# timer it stops looking for versions, and a newer one sets it up again.
+remove_updater_timer() {
+  units="$HOME/.config/systemd/user"
+  [ -f "$units/bandeja-actualizar.timer" ] || return 0
+  say "note: self-updating is off with this version."
+  run systemctl --user disable --now bandeja-actualizar.timer ||
+    say "warning: could not stop bandeja-actualizar.timer; stop it by hand."
+  run rm -f "$units/bandeja-actualizar.timer" "$units/bandeja-actualizar.service"
 }
 
 install_tool() { run uv tool install --python 3.13 --force --reinstall-package bandeja "$(spec)"; }
@@ -763,9 +776,9 @@ stop_remote_access() {
 
 uninstall() {
   step "$(both "Removing Scroll Builder" "Desinstalando")"
-  release_updater
   check_ownership uninstall
   stop_remote_access
+  release_updater
   if [ "$SO" = mac ]; then
     if [ -f "$(plist_file)" ]; then
       run launchctl bootout "gui/$(id -u)/com.bandeja.serve" || true
@@ -921,7 +934,6 @@ main() {
   step "$(both "Checking your system ($SO)" "Comprobando tu equipo")"
   check_git
   check_uv
-  release_updater
   check_ownership install
   if ! have_claude; then
     if [ "$DRY" = 1 ] && has_tty; then
@@ -933,6 +945,8 @@ main() {
     fi
   fi
   install_program
+  # Only now: if a check or the installation fails, self-updating stays as it was.
+  release_updater
   setup
 }
 

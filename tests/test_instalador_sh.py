@@ -720,3 +720,52 @@ def test_actualizar_sin_claude_no_dice_que_no_hay_nada_instalado(equipo: Equipo)
     salida = _en_terminal(equipo, "n\n")
     assert "nothing has been installed" not in salida
     assert "I will offer to install it" not in salida
+
+
+def _actualizandose_sola(equipo: Equipo) -> Path:
+    """Como la deja el actualizador: las órdenes y el servicio apuntan a su lanzador."""
+    _ya_instalada(equipo, f'{{ name = "bandeja", {ORIGEN} }}')
+    lanzador = equipo.home / ".local/share/bandeja/versiones/bin/bandeja"
+    _escribir(lanzador, '#!/bin/sh\necho "lanzador $*" >> "$HOME/llamadas"\n').chmod(0o755)
+    for nombre in ("bandeja", "scrollbuilder"):
+        (equipo.home / ".local/bin" / nombre).unlink(missing_ok=True)
+        (equipo.home / ".local/bin" / nombre).symlink_to(lanzador)
+    _escribir(
+        equipo.home / ".config/systemd/user/bandeja.service",
+        f"[Service]\nExecStart={lanzador} serve\n",
+    )
+    return lanzador
+
+
+def test_suelta_el_actualizador_solo_con_el_programa_ya_instalado(equipo: Equipo) -> None:
+    _actualizandose_sola(equipo)
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    llamadas = equipo.llamadas()
+    assert llamadas.index("tool install") < llamadas.index("lanzador actualizar soltar")
+
+
+@pytest.mark.parametrize("que", ["comprobacion", "instalacion"])
+def test_si_no_llega_a_instalar_no_suelta_el_actualizador(equipo: Equipo, que: str) -> None:
+    _actualizandose_sola(equipo)
+    if que == "comprobacion":
+        _escribir(equipo.home / ".local/bin/otro", "#!/bin/sh\n")
+        (equipo.home / ".local/bin/scrollbuilder").unlink()
+        _escribir(equipo.home / ".local/bin/scrollbuilder", "#!/bin/sh\n")
+    else:
+        equipo.falso("uv", UV.replace('"tool install")', '"tool install") exit 1 ;;\n  "nada")'))
+    r = equipo.instalar()
+    assert r.returncode != 0
+    assert "actualizar soltar" not in equipo.llamadas()
+
+
+def test_si_la_version_instalada_no_sabe_soltar_quita_el_temporizador(equipo: Equipo) -> None:
+    lanzador = _actualizandose_sola(equipo)
+    _escribir(lanzador, "#!/bin/sh\nexit 2\n")
+    unidades = equipo.home / ".config/systemd/user"
+    temporizador = _escribir(unidades / "bandeja-actualizar.timer", "[Timer]\n")
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    if os.uname().sysname != "Darwin":
+        assert "disable --now bandeja-actualizar.timer" in equipo.llamadas()
+    assert not temporizador.exists()
