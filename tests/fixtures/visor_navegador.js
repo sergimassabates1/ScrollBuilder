@@ -1,4 +1,5 @@
 // El visor como en el móvil, con dedos de verdad (CDP). Uso: node visor_navegador.js <playwright> <url> <carpeta>. Última línea: JSON.
+const fs = require("fs");
 const { chromium } = require(process.argv[2]);
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -146,6 +147,35 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.click(".vis-cerrar");
   await dormir(400);
   out.htmlCerrado = await p.evaluate(() => !document.querySelector(".vis-full"));
+
+  // Tirar de un HTML lo cierra como a una imagen, pero solo desde su principio (hacia abajo) o su final (hacia arriba).
+  const guiones = ["documento-gestos.js", "documento-tema.js"].map((n) => `<script>${fs.readFileSync(`${__dirname}/../../src/bandeja/web/${n}`, "utf8")}</script>`).join("");
+  await p.route(/\/api\/visuales\/(e{32}|f{32})/, (route) => {
+    const alto = route.request().url().includes("e".repeat(32)) ? 100 : 3000;
+    route.fulfill({ contentType: "text/html", body: `<meta name="viewport" content="width=device-width,initial-scale=1"><div style="height:${alto}px;background:linear-gradient(#fff,#5e6ad2)">Maqueta</div>${guiones}` });
+  });
+  const abrirHtml = async (c) => {
+    await p.evaluate((id) => window.SBV.abrir({ id, clase: "html", titulo: "Maqueta" }), c.repeat(32));
+    await dormir(900);
+  };
+  const htmlAbierto = () => p.evaluate(() => !!document.querySelector(".vis-full"));
+  const tirar = async (de, a) => { await arrastrar([[195, de]], [[195, a]]); await dormir(700); return htmlAbierto(); };
+  await abrirHtml("e");
+  out.tiron = { sinRecargar: await p.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY) };
+  out.tiron.corto = await tirar(300, 340);
+  await arrastrar([[195, 300]], [[195, 500]], 12, false); await dormir(100);
+  out.tiron.fondo = await p.evaluate(() => Number(document.querySelector(".vis-full-fondo").style.opacity || 1));
+  await p.screenshot({ path: `${carpeta}/visor-html-tirando.png` });
+  await dedos("touchEnd", []); await dormir(700);
+  out.tiron.abajo = await htmlAbierto();
+  await abrirHtml("e");
+  out.tiron.arriba = await tirar(500, 240);
+  await abrirHtml("f"); // largo: el dedo lo recorre
+  out.tiron.recorre = await tirar(600, 250);
+  out.tiron.vuelve = await tirar(300, 420); // aún queda por subir
+  await dormir(600);
+  await tirar(250, 750); await dormir(600); // hasta el principio
+  out.tiron.desdeElPrincipio = await tirar(300, 560);
 
   // En el ordenador: clic en la imagen amplía, clic fuera cierra, y el doble clic que la abre no la cierra.
   const pc = await (await b.newContext({ viewport: { width: 1280, height: 800 }, storageState: await ctx.storageState() })).newPage();

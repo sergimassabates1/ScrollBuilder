@@ -167,14 +167,18 @@ def vestir(datos: bytes) -> bytes:
 
 
 @lru_cache(maxsize=1)
-def _tema() -> bytes:
-    """El guion de día y noche (`web/documento-tema.js`, que cuenta cómo va), sin su comentario."""
-    lineas = (_WEB / "documento-tema.js").read_text("utf-8").splitlines()
+def _guion(nombre: str) -> bytes:
+    """Un guion de los que se meten en cada HTML (`web/<nombre>`, que cuenta cómo va), sin su
+    comentario."""
+    lineas = (_WEB / nombre).read_text("utf-8").splitlines()
     return "\n".join(x for x in lineas if not x.startswith("//")).encode("ascii")
 
 
 def con_tema(datos: bytes) -> bytes:
-    """El HTML con el guion de día y noche al final. Se añade al servirlo, no al guardarlo."""
+    """El HTML con los guiones de día y noche y de cerrar tirando al final. Se añaden al servirlo,
+    no al guardarlo."""
     if datos[:2] in (b"\xff\xfe", b"\xfe\xff"):  # UTF-16
         return datos
-    return datos + b"\n<script>" + _tema() + b"</script>\n"
+    # El de gestos, delante: ya escucha cuando el visor contesta al primer aviso del de tema.
+    guiones = (_guion("documento-gestos.js"), _guion("documento-tema.js"))
+    return datos + b"".join(b"\n<script>" + g + b"</script>" for g in guiones) + b"\n"

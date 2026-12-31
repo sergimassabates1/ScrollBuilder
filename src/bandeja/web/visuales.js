@@ -623,7 +623,13 @@
       pintarZoom(false);
       return true;
     }
-    return { reiniciar, reajustar, real, ajustar, recorrer };
+    // Lo que cuenta un HTML de los dedos que tiran de él (documento-gestos.js): es el mismo cierre que el de una imagen.
+    function tirar(dy) { if (!saliendo && Number.isFinite(dy)) arrastrarCierre(0, dy); }
+    function soltarTiron({ dy, v: vy, cancelado }) {
+      if (!cancelado && Z.alSoltar("y", Number(dy) || 0, Number(vy) || 0) === "cerrar") irse(dy);
+      else colocar(true);
+    }
+    return { reiniciar, reajustar, real, ajustar, recorrer, tirar, soltarTiron };
   }
 
   const VISIBLES_MS = 2500; // lo que tardan en irse los botones que flotan sobre la imagen
@@ -693,7 +699,12 @@
     const oirTema = (ev) => {
       if (!el.isConnected) { window.removeEventListener("message", oirTema); return; }
       const f = pista.querySelector("iframe");
-      if (f && ev.source === f.contentWindow && ev.data && vale(ev.data.sbTema)) { luz.hidden = temas.hidden = false; pintarTema(ev.data.sbTema); }
+      if (!f || ev.source !== f.contentWindow || !ev.data) return;
+      if (vale(ev.data.sbTema)) {
+        f.contentWindow.postMessage({ sbVisor: 1 }, "*"); // a pantalla completa, tirar de él lo cierra
+        luz.hidden = temas.hidden = false; pintarTema(ev.data.sbTema);
+      } else if ("sbTirar" in ev.data) mando.tirar(ev.data.sbTirar);
+      else if (ev.data.sbSoltar) mando.soltarTiron(ev.data.sbSoltar);
     };
 
     // Los botones se ven al abrir, al tocar o al mover el ratón, y se van solos para dejar la imagen entera.

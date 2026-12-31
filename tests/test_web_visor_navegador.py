@@ -70,3 +70,12 @@ def test_reabrir_los_dedos_no_salta_y_un_html_deja_la_barra(res: dict[str, Any])
     assert res["html"] == {"limpio": False, "clase": "html"}
     assert res["tocarAlPasar"] == {"limpio": False, "clase": "html"}
     assert res["htmlCerrado"] is True
+
+
+def test_tirar_de_un_html_lo_cierra_solo_desde_un_extremo(res: dict[str, Any]) -> None:
+    tiron = res["tiron"]
+    assert tiron["sinRecargar"] == "none"  # el navegador no lo toma por «recargar la página»
+    assert tiron["corto"] is True and tiron["fondo"] < 0.7
+    assert (tiron["abajo"], tiron["arriba"]) == (False, False)
+    assert (tiron["recorre"], tiron["vuelve"]) == (True, True)  # a mitad, el dedo recorre
+    assert tiron["desdeElPrincipio"] is False

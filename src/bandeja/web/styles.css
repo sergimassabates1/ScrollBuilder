@@ -1623,6 +1623,7 @@ a.vis-medio{cursor:pointer}
 .vis-acts a.btn,.vis-full-info a.btn{text-decoration:none;color:inherit}
 .vis-acts a.btn.pri{color:var(--on-accent)}
 .vis-acts>.btn{min-height:32px}
+html:has(.vis-full),html:has(.vis-full) body{overscroll-behavior:none} /* con el visor abierto, tirar no recarga la app */
 .vis-full{--flota:rgba(16,17,20,.62);position:fixed;inset:0;z-index:80;overscroll-behavior:contain}
 .vis-full-fondo{position:absolute;inset:0;background:rgba(8,9,11,.92)}
 /* Lo que flota: círculos de 44 px en negro translúcido, legibles sobre una imagen clara u oscura */

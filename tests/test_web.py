@@ -252,6 +252,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "ajustes-proyecto.css",
         "ajustes-proyecto.js",
         "ajustes-versiones.js",
+        "documento-gestos.js",
         "documento-tema.js",
         "areas.js",
         "errores.js",
