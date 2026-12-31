@@ -135,20 +135,34 @@ function guardarAparte(c,borrador){
 }
 const libre=()=>!campo.value.trim()&&!voz.vivo()&&!caja.enviando;
 const existe=p=>p===""||(!conocidos&&!window.SBT.proyectos().length)||window.SBT.proyectos().some(s=>s.id===p);
-/* Lo escrito en un cuadro que aún espera su dictado solo vive en la pantalla: se apunta en el móvil, y si la app se
-   recarga vuelve como borrador sin enviar. */
+/* Lo escrito en un cuadro que aún espera su dictado solo vive en la pantalla: se apunta en el móvil, cada pestaña en lo
+   suyo, y vuelve como borrador sin enviar cuando esa pestaña se cierra o se recarga. Mientras vive guarda un candado con
+   el nombre de su apunte, así que las demás no se lo llevan. */
 const KB="sb-micro-escrito";
+const MIO=`${KB}:${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`;
+const candados=navigator.locks; /* solo en contexto seguro, como el micrófono */
+if(candados) candados.request(MIO,()=>new Promise(()=>{}));
+const esApunte=k=>!!k&&(k===KB||k.startsWith(KB+":")); /* `KB` a secas: lo que dejó una versión anterior */
+const apuntes=()=>{try{return Object.keys(localStorage).filter(esApunte);}catch(e){return [];}};
 let sesionCerrada=false, rescatado=false;
 function respaldar(){
   if(sesionCerrada||!rescatado) return; /* sin haberlo recuperado aún, no hay cuadros y se borraría */
   const escrito=[...cuadros].filter(c=>c.voz.vivo()&&!c.ids.length&&c.fase!=="enviando"&&c.campo.value.trim())
     .map(c=>({texto:c.campo.value.trim(),a:c.proyecto,nombre:c.nombre}));
-  try{ if(escrito.length) localStorage.setItem(KB,JSON.stringify(escrito)); else localStorage.removeItem(KB); }catch(e){}
+  try{ if(escrito.length) localStorage.setItem(MIO,JSON.stringify(escrito)); else localStorage.removeItem(MIO); }catch(e){}
 }
-function rescatar(){
-  let escrito=[];
-  try{ escrito=JSON.parse(localStorage.getItem(KB))||[]; localStorage.removeItem(KB); }catch(e){}
-  for(const x of escrito) SBN.apartados.poner({...x,borrador:true});
+const vigilados=new Set();
+/* Espera a que la pestaña dueña suelte su candado; si ya no vive, es al momento. */
+function heredar(clave){
+  if(!rescatado||clave===MIO||!esApunte(clave)||vigilados.has(clave)) return;
+  vigilados.add(clave);
+  const coger=()=>{
+    vigilados.delete(clave);
+    let escrito=[];
+    try{ escrito=JSON.parse(localStorage.getItem(clave))||[]; localStorage.removeItem(clave); }catch(e){}
+    for(const x of escrito) SBN.apartados.poner({...x,borrador:true});
+  };
+  if(candados) candados.request(clave,coger); else coger();
 }
 /* Un cuadro apartado que ya no espera nada: vuelve entero a la hoja si está cerrada, el suyo está libre y su proyecto
    sigue ahí (`true`); si no, su texto queda aparte (`false`). `null`: no tenía texto. */
@@ -644,13 +658,15 @@ window.addEventListener("pagehide",()=>{ if(hoja){ respaldar(); voz.cortar(); } 
 /* Lo que estaba por abrir el micro se anula: al volver a la app no se pone a grabar sola. */
 document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityState==="hidden"){apertura++;voz.cortar();} });
 window.addEventListener("sb-cola",pintarAparte);
+/* Lo que otra pestaña empieza a apuntar con esta ya abierta: se queda a la espera por si se cierra. */
+window.addEventListener("storage",e=>{ if(candados&&e.newValue!==null) heredar(e.key); });
 window.addEventListener("sb-proyectos",alLlegar);
 /* Cerrada la sesión, lo escrito no se queda en un dispositivo que se deja. */
-window.addEventListener("sb-olvidar",()=>{ sesionCerrada=true; try{localStorage.removeItem(KB);}catch(e){} });
+window.addEventListener("sb-olvidar",()=>{ sesionCerrada=true; apuntes().forEach(k=>localStorage.removeItem(k)); });
 estrecho.addEventListener("change",()=>{ if(abierta()) ocultar(); mirarOferta(); });
 window.addEventListener("resize",colocar);
 /* El hueco del botón sube el contenido sin cambiar el tamaño de nada: se apunta en <html>, que es lo que mira la tira de
    «Pendiente de enviar» para recolocarse sobre el cuadro. */
-new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); if(hay&&!rescatado){rescatado=true;rescatar();} if(!hay&&abierta()) ocultar(); /* el Feed del ordenador se ha ido */ raiz.classList.toggle("hay-mic",hay);rotular(); alLlegar(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})
+new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); if(hay&&!rescatado){rescatado=true;apuntes().forEach(heredar);} if(!hay&&abierta()) ocultar(); /* el Feed del ordenador se ha ido */ raiz.classList.toggle("hay-mic",hay);rotular(); alLlegar(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})
   .observe(document.getElementById("root"),{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 })();

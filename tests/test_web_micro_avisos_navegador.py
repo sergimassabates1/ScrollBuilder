@@ -1,8 +1,9 @@
-"""Nada se tapa ni cambia sin avisar en la hoja del micrófono (SB-668), a 375 px en un navegador real."""
+"""Nada se tapa ni cambia sin avisar en la hoja del micrófono (SB-668), a 375 px en un navegador real; lo que también se ve en el ordenador, a 1280."""
 
 from pathlib import Path
 from typing import Any
 
+import pytest
 from navegador import requiere_playwright
 from test_plugins_acoplado_navegador import OidoFalso
 from test_web_barra_simple_navegador import _correr
@@ -10,6 +11,8 @@ from test_web_barra_simple_navegador import _correr
 from bandeja import llamada_ext
 
 pytestmark = requiere_playwright
+
+ANCHOS = pytest.mark.parametrize("ancho", ["", "@1280"], ids=["375", "1280"])
 
 
 # Un objetivo en Taller Ruiz: con su pregunta sin contestar, el proyecto está «parado» y hay punto.
@@ -31,28 +34,35 @@ def _caso(tmp: Path, caso: str) -> dict[str, Any]:
         mas=[caso],
         quitable=True,
         docs=(("goals", "obj-1", OBJETIVO),),
-        con=(llamada_ext,) if caso == "llamada" else (),
+        con=(llamada_ext,) if caso.startswith("llamada") else (),
     )
     assert r["errores"] == []
     return r
 
 
-def test_sin_red_dos_mensajes_salen_una_vez_y_nada_tapa_el_panel(tmp_path: Path) -> None:
+@ANCHOS
+def test_sin_red_dos_mensajes_salen_una_vez_y_nada_tapa_el_panel(
+    tmp_path: Path, ancho: str
+) -> None:
     """Si alguno se pierde o se repite al volver la conexión, o la tira tapa el panel."""
-    r = _caso(tmp_path, "sin-red")
+    r = _caso(tmp_path, f"sin-red{ancho}")
     assert sorted(list(m) for m in r["mensajes"]) == [["taller", "primero"], ["taller", "segundo"]]
     assert r["tapados"] == [] and len(r["tira"]) == 2 and r["queda"] == []
 
 
-def test_con_una_llamada_en_marcha_la_hoja_queda_entera(tmp_path: Path) -> None:
+@ANCHOS
+def test_con_una_llamada_en_marcha_la_hoja_queda_entera(tmp_path: Path, ancho: str) -> None:
     """Si la barra sube y tapa «Enviar» o los botones del dictado."""
-    r = _caso(tmp_path, "llamada")
+    r = _caso(tmp_path, f"llamada{ancho}")
     assert r["tapados"] == [] and r["conTeclado"] == []
 
 
-def test_quitar_el_proyecto_de_un_borrador_se_dice_antes_de_enviar(tmp_path: Path) -> None:
+@ANCHOS
+def test_quitar_el_proyecto_de_un_borrador_se_dice_antes_de_enviar(
+    tmp_path: Path, ancho: str
+) -> None:
     """Si el borrador pasa a otro proyecto sin decirlo, o se envía sin elegir."""
-    r = _caso(tmp_path, "quitado")
+    r = _caso(tmp_path, f"quitado{ancho}")
     for momento in (r["abre"], r["sinElegir"]):
         assert momento["marcados"] == [] and momento["borrador"] == "presupuesto del tejado"
         assert momento["nota"] == ["«Taller Ruiz» ya no está. Elige otro antes de enviar."]
@@ -128,3 +138,12 @@ def test_tras_un_envio_recargar_tampoco_pierde_lo_tecleado(tmp_path: Path) -> No
     """Si el cuadro que ya envió deja de guardar lo que se teclea en él."""
     r = _caso(tmp_path, "recarga-tras-enviar")
     assert len(r["filas"]) == 1 and "tecleado despues" in r["filas"][0]
+
+
+def test_con_dos_pestanas_lo_tecleado_no_cambia_de_una_viva_a_otra(tmp_path: Path) -> None:
+    """Si la segunda ofrece como «Sin enviar» lo de una que sigue abierta, o al cerrarla se pierde."""
+    r = _caso(tmp_path, "dos-pestanas")
+    assert r["viva"] == {"temprana": [], "tardia": []}
+    # La cerrada deja su texto a una de las que quedan, una sola vez, y sigue ahí al volver a entrar.
+    filas = r["cerrada"]["temprana"] + r["cerrada"]["tardia"]
+    assert len(filas) == 1 and len(r["despues"]) == 1

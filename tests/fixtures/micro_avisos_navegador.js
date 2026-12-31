@@ -1,20 +1,27 @@
 // La hoja del micrófono sin conexión, con una llamada, al quitar un proyecto y al descartar o recargar (SB-668).
-// Uso: node micro_avisos_navegador.js <playwright> <url> <carpeta> <caso>. Última línea: JSON.
+// Uso: node micro_avisos_navegador.js <playwright> <url> <carpeta> <caso[@1280]>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const [base, carpeta, caso] = process.argv.slice(3);
+const [base, carpeta, pedido] = process.argv.slice(3);
+const [caso, ancho] = pedido.split("@");
+// En el móvil, el botón de la barra; en el ordenador, el que hay encima de «Tus proyectos».
+const BOTON = ancho ? ".pr-mic" : ".bb-mic";
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
   const out = { errores: [] };
-  const ctx = await b.newContext({ permissions: ["microphone"], serviceWorkers: "block", viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
-  const p = await ctx.newPage();
-  p.setDefaultTimeout(20000);
-  p.on("pageerror", (e) => out.errores.push(e.message));
+  const ctx = await b.newContext({ permissions: ["microphone"], serviceWorkers: "block", ...(ancho ? { viewport: { width: Number(ancho), height: 800 } } : { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }) });
+  const pestana = async () => {
+    const nueva = await ctx.newPage();
+    nueva.setDefaultTimeout(20000);
+    nueva.on("pageerror", (e) => out.errores.push(e.message));
+    return nueva;
+  };
+  let p = await pestana();
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
   await p.click("#form-login button[type=submit]");
-  await p.waitForSelector(".bb-mic");
+  await p.waitForSelector(BOTON);
   await p.waitForSelector(".cj-post");
   await dormir(600);
 
@@ -44,53 +51,53 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   if (caso === "sin-red") {
     await sinVoz();
     await p.reload();
-    await p.waitForSelector(".bb-mic");
+    await p.waitForSelector(BOTON);
     await dormir(600);
     await ctx.setOffline(true);
     out.tapados = [];
     for (const x of ["primero", "segundo"]) {
-      await p.click(".bb-mic");
+      await p.click(BOTON);
       await chip("Taller Ruiz");
       await escribir(x);
       await enviar();
       await dormir(1500);
       out.tapados.push(...(await tapados(DE_LA_HOJA)));
       await dormir(10500);
-      await p.click(".bb-mic");
+      await p.click(BOTON);
       await dormir(400);
       await caja().blur();
       await dormir(200);
       out.tapados.push(...(await tapados([...DE_LA_HOJA, ".mic-hoja textarea"])));
-      await p.screenshot({ path: `${carpeta}/sin-red-${x}.png` });
+      await p.screenshot({ path: `${carpeta}/sin-red-${x}${ancho || ""}.png` });
       await cerrar();
       await dormir(400);
     }
-    await p.screenshot({ path: `${carpeta}/sin-red-tira.png` });
+    await p.screenshot({ path: `${carpeta}/sin-red-tira${ancho || ""}.png` });
     out.tira = await texto("#pend-envio .pend-txt");
     await ctx.setOffline(false);
     await dormir(20000);
     out.queda = await texto("#pend-envio .pend-txt");
-    await p.screenshot({ path: `${carpeta}/sin-red-vuelve.png` });
+    await p.screenshot({ path: `${carpeta}/sin-red-vuelve${ancho || ""}.png` });
   } else if (caso === "recarga-tras-enviar") {
     // El cuadro que ya envió una vez se reutiliza: lo tecleado en él tampoco se pierde.
     await p.evaluate(() => { window.SBN_VOZ_CONTINUA.posible = () => false; });
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await chip("Taller Ruiz");
     await parar();
     await escribir("el enviado");
     await enviar();
     await dormir(3000);
     await p.route(/\/api\/voz\/(parcial|transcribir)/, (route) => route.abort());
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await grabando();
     await dictado("tecleado despues");
     await dormir(1200);
     await cerrar();
     await dormir(1000);
     await p.reload();
-    await p.waitForSelector(".bb-mic");
+    await p.waitForSelector(BOTON);
     await dormir(1500);
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await dormir(800);
     out.filas = await texto(".mic-hoja .mic-ap");
   } else if (caso === "llamada") {
@@ -104,11 +111,11 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
       document.body.append(n);
     });
     await dormir(300);
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await grabando();
     await dormir(1500);
     out.tapados = await tapados([...DE_LA_HOJA, ".mic-hoja .mic-onda", ".mic-hoja .mic-pausa"]);
-    await p.screenshot({ path: `${carpeta}/llamada-hoja.png` });
+    await p.screenshot({ path: `${carpeta}/llamada-hoja${ancho || ""}.png` });
     await p.click(".mic-hoja .mic-onda");
     await enReposo();
     await caja().focus();
@@ -118,18 +125,18 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   } else if (caso === "quitado") {
     await sinVoz();
     await p.reload();
-    await p.waitForSelector(".bb-mic");
+    await p.waitForSelector(BOTON);
     await dormir(600);
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await chip("Taller Ruiz");
     await escribir("presupuesto del tejado");
     await cerrar();
     await quitarTaller();
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await dormir(500);
     const ver = async () => ({ nota: await texto(".mic-nota"), quien: await texto(".mic-a"), marcados: await texto('.mic-hoja .chip[aria-checked="true"]'), borrador: await caja().inputValue() });
     out.abre = await ver();
-    await p.screenshot({ path: `${carpeta}/proyecto-quitado.png` });
+    await p.screenshot({ path: `${carpeta}/proyecto-quitado${ancho || ""}.png` });
     await enviar();
     await dormir(800);
     out.sinElegir = await ver();
@@ -141,7 +148,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     let ms = 14000;
     await p.route(/\/api\/voz\/(parcial|transcribir)/, async (route) => { if (/fin=1|transcribir/.test(route.request().url())) await dormir(ms); await route.continue().catch(() => null); });
     await p.evaluate(() => { window.SBN_VOZ_CONTINUA.posible = () => false; });
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await grabando();
     await dormir(1200);
     await p.click(".mic-hoja .mic-enviar");
@@ -154,7 +161,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     // Un texto que el PC rechazó y quedó aparte: descartarlo se puede deshacer.
     await p.evaluate(() => window.SBN.apartados.poner({ texto: "el que rechazan", a: "taller", nombre: "Taller Ruiz" }));
     await dormir(600);
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await dormir(600);
     out.antes = await texto(".mic-hoja .mic-ap");
     await p.locator(".mic-hoja .mic-ap .mic-x").first().click();
@@ -183,7 +190,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     // Dictar en vivo en el cuadro cuyo mensaje anterior aún está saliendo.
     await p.route(/\/api\/sesiones/, async (route) => { if (route.request().method() === "POST") await dormir(5000); await route.continue().catch(() => null); });
     await p.evaluate(() => { window.SBN_VOZ_CONTINUA.posible = () => false; });
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await parar();
     await escribir("primero");
     await enviar();
@@ -199,7 +206,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     // Un dictado apartado que espera al PC, con algo tecleado: al recargar, lo tecleado sigue.
     await p.route(/\/api\/voz\/(parcial|transcribir)/, (route) => route.abort());
     await p.evaluate(() => { window.SBN_VOZ_CONTINUA.posible = () => false; });
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await chip("Taller Ruiz");
     await grabando();
     await dictado("tecleado a mano");
@@ -216,16 +223,52 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
       await p.setViewportSize({ width: 375, height: 667 });
       await p.evaluate(() => window.SBT.setView("cartas"));
     } else await p.reload();
-    await p.waitForSelector(".bb-mic");
+    await p.waitForSelector(BOTON);
     await dormir(1500);
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await dormir(800);
     out.filas = await texto(".mic-hoja .mic-ap");
     await p.screenshot({ path: `${carpeta}/tras-recargar.png` });
+  } else if (caso === "dos-pestanas") {
+    // Lo tecleado en un dictado que espera al PC es de su pestaña mientras siga abierta; al cerrarla, pasa a la que quede.
+    await ctx.route(/\/api\/voz\/(parcial|transcribir)/, (route) => route.abort());
+    const primera = p, temprana = await pestana(); // ya abierta antes de que se teclee nada
+    const entrar = async (n) => { p = n; await p.goto(base); await p.waitForSelector(BOTON); await dormir(1500); };
+    const ofrecidos = async (n) => {
+      p = n;
+      await p.click(BOTON);
+      await dormir(800);
+      const filas = (await texto(".mic-hoja .mic-ap")).filter((t) => t.includes("tecleado a mano"));
+      await cerrar();
+      await dormir(400);
+      return filas;
+    };
+    await entrar(temprana);
+    p = primera;
+    await p.evaluate(() => { window.SBN_VOZ_CONTINUA.posible = () => false; });
+    await p.click(BOTON);
+    await chip("Taller Ruiz");
+    await grabando();
+    await dictado("tecleado a mano");
+    await dormir(1200);
+    await cerrar();
+    await dormir(800);
+    const tardia = await pestana(); // abierta después
+    await entrar(tardia);
+    out.viva = { temprana: await ofrecidos(temprana), tardia: await ofrecidos(tardia) };
+    await primera.close();
+    await dormir(1500);
+    out.cerrada = { temprana: await ofrecidos(temprana), tardia: await ofrecidos(tardia) };
+    await temprana.close();
+    await tardia.close();
+    const otra = await pestana();
+    await entrar(otra);
+    out.despues = await ofrecidos(otra);
+    await p.screenshot({ path: `${carpeta}/dos-pestanas.png` });
   } else if (caso === "audio-descartado") {
     await p.route(/\/api\/voz\/(parcial|transcribir)/, (route) => route.abort());
     await p.evaluate(() => { window.SBN_VOZ_CONTINUA.posible = () => false; });
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await chip("Taller Ruiz");
     await grabando();
     await dormir(1200);
@@ -239,19 +282,19 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     // Se recupera un texto, se envía sin red y la app se recarga: no se vuelve a ofrecer.
     await sinVoz();
     await p.reload();
-    await p.waitForSelector(".bb-mic");
+    await p.waitForSelector(BOTON);
     await p.evaluate(() => window.SBN.apartados.poner({ texto: "recuperame", a: "taller", nombre: "Taller Ruiz" }));
     await dormir(600);
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await p.click(".mic-hoja .mic-ap .btn");
     await dormir(600);
     await p.route(/\/api\/sesiones/, (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
     await enviar();
     await dormir(1500);
     await p.reload();
-    await p.waitForSelector(".bb-mic");
+    await p.waitForSelector(BOTON);
     await dormir(1500);
-    await p.click(".bb-mic");
+    await p.click(BOTON);
     await dormir(800);
     out.filas = await texto(".mic-hoja .mic-ap");
     out.tira = await p.locator("#pend-envio .pend-txt").allTextContents();
