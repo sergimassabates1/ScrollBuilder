@@ -258,6 +258,7 @@ class Push:
         self._feed_mirado: datetime | None = None
         self._urgentes: set[str] = set()  # las de entonces: si cambian, se mira ya
         self._total = 0  # cuántas cosas había en el Feed la última vez que se miró
+        self._dicho: tuple[int, ...] | None = None  # lo último que se apuntó en el registro
 
     # --- almacén -------------------------------------------------------------------------------
 
@@ -331,6 +332,7 @@ class Push:
             datos["subs"] = subs
             self._claves(datos)
             self._escribir(datos)
+        log.info(i18n.t("avisos: alta en %s; dispositivos: %s"), _aud(endpoint), len(subs))
 
     def baja(self, endpoint: Any) -> bool:
         with self._candado:
@@ -341,7 +343,8 @@ class Push:
                 return False
             datos["subs"] = quedan
             self._escribir(datos)
-            return True
+        log.info(i18n.t("avisos: baja; dispositivos: %s"), len(quedan))
+        return True
 
     def n_suscripciones(self) -> int:
         with self._candado:
@@ -420,6 +423,9 @@ class Push:
             datos = self._leer()
         estado = datos.get("feed")
         if not datos.get("subs"):
+            if self._dicho != (0,):
+                self._dicho = (0,)
+                log.info(i18n.t("avisos: sin dispositivos dados de alta, no se envía nada"))
             if estado is not None:
                 self._guardar_feed(None)
             self._total = 0  # al volver a encenderlos no se dice un número viejo
@@ -452,6 +458,11 @@ class Push:
                 visto = set(feed_visto.leer(store))  # sin olvidar nada: la lista está incompleta
             self._total = sum(c.n for k, c in cartas.items() if k not in visto)
             self._urgentes = set(al_momento)
+            sin_ver = len(cartas.keys() - visto)
+            dicho = (len(datos["subs"]), len(cartas), sin_ver)
+            if dicho != self._dicho:  # solo al cambiar: el sondeo es cada pocos segundos
+                self._dicho = dicho
+                log.info(i18n.t("avisos: dispositivos: %s, en el Feed: %s, sin ver: %s"), *dicho)
             avisados = self._revisar_feed(cartas, visto, al_momento, estado, ahora)
             sueltos = [(k, a) for k, a in extras if str(a.get("mazo") or "") not in cartas]
             return [*avisados, *self._revisar_sueltos(sueltos)]  # después: ocupan su sitio

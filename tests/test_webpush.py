@@ -257,6 +257,25 @@ def test_cada_envio_queda_en_el_registro_sin_la_direccion_del_movil(
     assert caplog.messages == [f"push a https://web.push.apple.com: código {codigo}"]
 
 
+def test_altas_bajas_y_lo_que_decide_el_sondeo_quedan_en_el_registro(
+    push: Push, store: Store, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Sin esto, «no llega ningún aviso» no se puede distinguir de «no hay ningún móvil de alta»."""
+    with caplog.at_level("INFO", logger="bandeja.webpush"):
+        push.revisar(store, AHORA)
+        push.revisar(store, AHORA)  # sin cambios no se repite
+        push.suscribir(_navegador()[1], AHORA)
+        push.revisar(store, AHORA)
+        push.revisar(store, AHORA + timedelta(seconds=10))
+        push.baja(APPLE)
+    assert caplog.messages == [
+        "avisos: sin dispositivos dados de alta, no se envía nada",
+        "avisos: alta en https://web.push.apple.com; dispositivos: 1",
+        "avisos: dispositivos: 1, en el Feed: 0, sin ver: 0",
+        "avisos: baja; dispositivos: 0",
+    ]
+
+
 # --- el sondeo -----------------------------------------------------------------------------------
 
 
