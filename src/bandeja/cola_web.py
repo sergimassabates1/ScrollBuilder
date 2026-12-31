@@ -2,7 +2,7 @@
 Encenderla, pedir o no revisión y decir cómo se prueba solo se puede aquí, con su sesión.
 
 - `GET  /api/cola/{id}`: ajustes y últimos cambios.
-- `PUT  /api/cola/{id}` `{encendida?, revision?, pruebas?}`.
+- `PUT  /api/cola/{id}` `{encendida?, revision?, avisos?, pruebas?}`.
 - `POST /api/cola/{id}/reintentar`: vuelve a probar lo apartado.
 """
 
@@ -32,7 +32,7 @@ def _config() -> Path:
 
 
 def _poner(c: cola.Cola, pid: str, cuerpo: dict[str, Any]) -> dict[str, Any]:
-    if not cuerpo or set(cuerpo) - {"encendida", "revision", "pruebas"}:
+    if not cuerpo or set(cuerpo) - {"encendida", "revision", "avisos", "pruebas"}:
         raise ValueError(i18n.t("faltan los cambios"))
     if len(str(cuerpo.get("pruebas") or "")) > PRUEBAS_MAX:
         raise ValueError(i18n.t("la orden de pruebas es demasiado larga"))

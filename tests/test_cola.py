@@ -121,6 +121,27 @@ def test_junta_cuatro_aparta_el_roto_y_entran_los_otros_tres(mundo: Mundo) -> No
     assert avisos == ["No se ha publicado: cambio roto"]
 
 
+def test_con_avisos_apagados_se_aparta_sin_recordatorio(mundo: Mundo) -> None:
+    mundo.cola.poner("demo", avisos=False)
+    mundo.entra("roto", ROTO)
+    mundo.cola.pasada("demo")
+    assert mundo.estados() == {"cambio roto": cola.PARADO}
+    assert mundo.store.list("tasks") == []
+    assert mundo.cola.ajustes("demo")["avisos"] is False
+
+
+def test_con_avisos_apagados_main_roto_sigue_avisando(mundo: Mundo) -> None:
+    mundo.cola.poner("demo", avisos=False)
+    mundo.entra("a", {"a.txt": "a"})
+    commit(mundo.repo, ROTO, "main roto")
+    if mundo.origen:
+        git(mundo.repo, "push", "-q", "origin", "main")
+    mundo.cola.pasada("demo")
+    assert mundo.cola.estado("demo")["aviso"] == "main ya falla: test_roto.sh"
+    titulos = [d["data"]["title"] for d in mundo.store.list("tasks")]
+    assert any(t.startswith("La publicación está parada:") for t in titulos)
+
+
 def test_sin_revisar_o_aprobado_por_su_autor_no_entra(mundo: Mundo) -> None:
     sha = mundo.entra("a", {"a.txt": "a"}, revisor="")
     for quien in ("autor-a", ""):
@@ -190,7 +211,13 @@ def test_apagada_no_admite_ni_publica(mundo: Mundo) -> None:
 def test_de_serie_apagada_y_pide_revision(tmp_path: Path) -> None:
     m = Mundo(tmp_path, origen=False)
     c = cola.Cola(config(tmp_path, "demo"), Store(tmp_path / "s.db"), carpeta=tmp_path / "cola")
-    assert c.ajustes("demo") == {"encendida": False, "revision": True, "pruebas": "", "aviso": ""}
+    assert c.ajustes("demo") == {
+        "encendida": False,
+        "revision": True,
+        "avisos": True,
+        "pruebas": "",
+        "aviso": "",
+    }
     assert c.encendidos() == [] and m.main() == ["base"]
 
 
@@ -363,6 +390,8 @@ def test_la_herramienta_toma_autor_y_revisor_de_la_conversacion(
     texto, error = usar("autor", accion="revisar", sha=sha, aprueba=True, revisor="otra")
     assert error and "nadie aprueba lo suyo" in texto
     assert not usar("otra", accion="revisar", sha=sha, aprueba=True)[1]
+    assert not usar("otra", accion="avisos", activo=False)[1]
+    assert m.cola.ajustes("demo")["avisos"] is False
     m.cola.pasada("demo")
     assert m.main() == ["cambio a", "base"]
     assert "en producción" in usar("otra", accion="estado")[0]
@@ -771,6 +800,7 @@ def test_tras_subir_corre_el_guion_del_proyecto_y_su_fallo_no_deshace_nada(
 ) -> None:
     m = Mundo(tmp_path, origen=True)
     m.montar(config(tmp_path, m.pid))
+    m.cola.poner(m.pid, avisos=False)
     huella = tmp_path / "huella"
     carpeta = m.agente("a", {"a.txt": "a"})  # el guion llega con un cambio suyo
     (carpeta / "tras-publicar.sh").write_text(
@@ -787,3 +817,7 @@ def test_tras_subir_corre_el_guion_del_proyecto_y_su_fallo_no_deshace_nada(
     assert huella.read_text().strip() == git(m.origen, "rev-parse", "main")
     assert m.estados() == {"guion": cola.DENTRO}
     assert bool(m.cola.ajustes(m.pid)["aviso"]) is bool(sale)
+    avisos = [d["data"]["title"] for d in m.store.list("tasks")]
+    assert bool(avisos) is bool(sale)
+    if sale:
+        assert avisos == ["Publicado, pero falló tras-publicar.sh"]

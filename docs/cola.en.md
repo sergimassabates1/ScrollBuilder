@@ -12,7 +12,8 @@ to `main`, without pull requests. **Off by default**; you turn it on per project
   `uv sync --all-packages && uv run pytest -q`, or `npm ci && npm test`.
 - **Batches** of 3 at most; anything touching the queue, the installer or the dependencies goes alone.
 - **On a red run** it repeats only the failed pytest tests to find the culprit, sets it aside with its reason
-  (it shows in your Feed) and runs the whole suite once at the end. If `main` already fails, it stops and says so.
+  and runs the whole suite once at the end. If `main` already fails, it stops and says so. Each notice of
+  something set aside appears as a reminder in your Feed; you can turn them off in that same block («Avisos»).
 - **Scroll Builder is installed before saving to `main`** if automatic updates are on; if it does not start,
   `main` does not change. Without them it saves to `main` and says so. With a call, a dictation or a terminal
   open it neither restarts nor waits: it checks that the new version starts against a copy of your data, saves

@@ -58,8 +58,10 @@ def test_la_cola_nace_apagada_y_se_enciende_en_la_app(
     assert r["errores"] == [] and r["cabe"]
     assert r["antes"] == ["false", "true"]  # apagada y pidiendo revisión
     assert r["despues"] == ["true", "true"]
+    assert r["avisosAntes"] == "true" and r["avisosDespues"] == "false"
     assert puestas == ["demo"]
     assert c.ajustes("demo")["pruebas"] == "./ci-local.sh"
+    assert c.ajustes("demo")["avisos"] is False
     assert "falla tests/test_tablero.py::test_orden" in r["texto"]
     assert "Volver a probar" in r["texto"] and "sin revisar" in r["texto"]
 

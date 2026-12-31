@@ -35,7 +35,7 @@
     const x = C[id], d = x.datos;
     if (x.fuera) return null;
     const titulo = "Publicar lo aprobado";
-    const nota = "Junta lo revisado, lo prueba en este equipo y lo sube solo. Lo que falle se aparta y te avisa.";
+    const nota = "Junta lo revisado, lo prueba en este equipo y lo sube solo. Lo que falle se aparta y te avisa en el Feed.";
     if (!d) return ctx.bloque("cola", titulo, nota, h("p", { class: "pp-nota", role: "status" }, x.error || "Cargando…"), { sinGuardar: true });
     const poner = (cuerpo) => hacer(ctx, id, ruta, { metodo: "PUT", cuerpo });
     const fila = (nombre, ayuda, valor, alElegir) => h("div", { class: "pp-gfila" },
@@ -49,6 +49,7 @@
     return ctx.bloque("cola", titulo, nota, h("div", { class: "pp-filas" },
       fila("Encendida", "Apagada, cada uno publica como hasta ahora.", d.encendida, (v) => poner({ encendida: v })),
       fila("Pide revisión", "Cada cambio lo aprueba otra conversación.", d.revision, (v) => poner({ revision: v })),
+      fila("Avisos", "Cuando algo se aparta, sale un recordatorio en tu Feed.", d.avisos !== false, (v) => poner({ avisos: v })),
       h("div", { class: "pp-fila" }, h("b", { class: "pp-et" }, "Pruebas"), orden),
       x.error ? h("p", { class: "aj-error", role: "alert" }, x.error) : null,
       d.aviso ? h("p", { class: "aj-error", role: "status" }, d.aviso) : null,

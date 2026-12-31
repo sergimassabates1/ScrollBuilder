@@ -12,7 +12,8 @@ Necesita Linux o WSL con systemd de usuario.
   `uv sync --all-packages && uv run pytest -q`, o `npm ci && npm test`.
 - **Tandas** de 3 como mucho; lo que toca la propia cola, la instalación o las dependencias va solo.
 - **Con un rojo** repite solo las pruebas de pytest que fallaron para hallar al culpable, lo aparta con su
-  motivo (sale en tu Feed) y pasa la batería entera una vez al final. Si `main` ya falla, para y lo dice.
+  motivo y pasa la batería entera una vez al final. Si `main` ya falla, para y lo dice. Cada aviso de algo
+  apartado sale como recordatorio en tu Feed; se pueden apagar en ese mismo bloque («Avisos»).
 - **Scroll Builder se instala antes de guardar en `main`** si tiene encendida la actualización sola; si no
   arranca, `main` no cambia. Sin ella, guarda en `main` y lo dice. Con una llamada, un dictado o una
   terminal abiertos no reinicia ni se queda esperando: comprueba que arranca contra una copia de tus datos,

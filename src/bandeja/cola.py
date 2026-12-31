@@ -61,7 +61,8 @@ _CAMPOS_PR = (
 
 _TABLAS = """
 CREATE TABLE IF NOT EXISTS proyectos(pid TEXT PRIMARY KEY, encendida INT DEFAULT 0,
-  revision INT DEFAULT 1, pruebas TEXT DEFAULT '', aviso TEXT DEFAULT '');
+  revision INT DEFAULT 1, avisos INT DEFAULT 1, pruebas TEXT DEFAULT '',
+  aviso TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS cambios(id INTEGER PRIMARY KEY, pid TEXT, sha TEXT, autor TEXT,
   titulo TEXT, tarea TEXT, pr INT, revisor TEXT, estado TEXT, motivo TEXT DEFAULT '',
   solo INT DEFAULT 0, veto INT DEFAULT 0, at TEXT, UNIQUE(pid, sha));
@@ -223,6 +224,8 @@ class Cola:
             # `en_app`: el commit de `main` con el que entró, si el proyecto es la propia app.
             with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
                 c.execute("ALTER TABLE cambios ADD COLUMN en_app TEXT DEFAULT ''")
+            with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
+                c.execute("ALTER TABLE proyectos ADD COLUMN avisos INTEGER DEFAULT 1")
 
     # --- la base ---------------------------------------------------------------------------------
 
@@ -265,6 +268,7 @@ class Cola:
         return {
             "encendida": bool(f and f["encendida"]),
             "revision": bool(f["revision"]) if f else True,
+            "avisos": bool(f["avisos"]) if f else True,
             "pruebas": f["pruebas"] if f else "",
             "aviso": f["aviso"] if f else "",
         }
@@ -274,8 +278,10 @@ class Cola:
         if pid not in self.cfg.scopes:
             raise KeyError(_t("no existe el proyecto {0}", pid))
         for k, v in cambios.items():
-            tipo = bool if k in ("encendida", "revision") else str
-            if k not in ("encendida", "revision", "pruebas", "aviso") or not isinstance(v, tipo):
+            tipo = bool if k in ("encendida", "revision", "avisos") else str
+            if k not in ("encendida", "revision", "avisos", "pruebas", "aviso") or not isinstance(
+                v, tipo
+            ):
                 raise ValueError(_t("cambio desconocido: {0} (valen {1})", k, "encendida…"))
         self._hacer("INSERT OR IGNORE INTO proyectos(pid) VALUES(?)", pid)
         for k, v in cambios.items():
@@ -527,7 +533,7 @@ class Cola:
             c = self._uno("SELECT * FROM cambios WHERE id=?", i)
             assert c is not None
             log.info("%s %s: %s %s", c["pid"], c["sha"][:9], estado, motivo)
-            if estado == PARADO:
+            if estado == PARADO and self.ajustes(c["pid"])["avisos"]:
                 self._avisar(
                     c["pid"], _t("No se ha publicado: {0}", c["titulo"]), f"{motivo}\n{c['sha']}"
                 )

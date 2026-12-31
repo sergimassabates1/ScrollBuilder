@@ -12,7 +12,7 @@ from bandeja import i18n
 
 HERRAMIENTA = "cola"
 NOMBRE_COMPLETO = f"mcp__bandeja__{HERRAMIENTA}"
-ACCIONES = ("pedir", "revisar", "estado")
+ACCIONES = ("pedir", "revisar", "estado", "avisos")
 
 DEFINICION: dict[str, Any] = {
     "name": HERRAMIENTA,
@@ -21,7 +21,8 @@ DEFINICION: dict[str, Any] = {
         "no escribas en `main`: haz commit en tu worktree y llama a `pedir` con su `carpeta`. La "
         "cola lo prueba en este equipo, lo instala y lo guarda en `main`. `revisar`: la revisión "
         "independiente de un commit exacto (`sha` completo, `aprueba`, `nota`); la hace otra "
-        "conversación, nadie aprueba lo suyo. `estado`: qué espera, qué entró y qué se apartó."
+        "conversación, nadie aprueba lo suyo. `estado`: qué espera, qué entró y qué se apartó. "
+        "`avisos`: enciende o apaga los recordatorios del Feed cuando algo se aparta (`activo`)."
     ),
     "inputSchema": {
         "type": "object",
@@ -34,6 +35,7 @@ DEFINICION: dict[str, Any] = {
             "sha": {"type": "string"},
             "aprueba": {"type": "boolean"},
             "nota": {"type": "string", "maxLength": 600},
+            "activo": {"type": "boolean"},
         },
         "required": ["accion"],
     },
@@ -99,6 +101,14 @@ def _hacer(args: dict[str, Any]) -> str:
             raise ValueError(i18n.t("falta `aprueba` (true o false)"))
         sha, nota = str(args.get("sha") or ""), str(args.get("nota") or "")
         return c.revisar(pid, sha, sesion, aprueba, nota)
+    if accion == "avisos":
+        activo = args.get("activo")
+        if not isinstance(activo, bool):
+            raise ValueError(i18n.t("falta `activo` (true o false)"))
+        c.poner(pid, avisos=activo)
+        return i18n.t("Avisos de la cola: {0}.").format(
+            i18n.t("encendidos") if activo else i18n.t("apagados")
+        )
     e = c.estado(pid)
     si, no = i18n.t("la cola está encendida"), i18n.t("la cola está apagada")
     lineas = [si if e["encendida"] else no]
