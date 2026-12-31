@@ -20,6 +20,8 @@ With the queue on, **Live** draws below the circle what is running, the line and
   open it neither restarts nor waits: it checks that the new version starts against a copy of your data, saves
   to `main`, and automatic updates install it later. Until then the change shows as «en main, sin instalar»,
   not as «en producción».
+- **If a change takes longer than expected** (45 min publishing, or three test runs; 15 min approved
+  without starting) it shows up in your Feed, once. Not with «Avisos» off.
 - **After pushing** it runs `./tras-publicar.sh` if the published commit has it (projects with a remote). If it
   fails, what was published stays and it shows in your Feed. Scroll Builder uses it to tag a new version.
 - One timer per project (`scrollbuilder-cola@<id>`); no conversation needs to be open.

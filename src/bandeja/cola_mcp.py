@@ -22,7 +22,8 @@ DEFINICION: dict[str, Any] = {
         "cola lo prueba en este equipo, lo instala y lo guarda en `main`. `revisar`: la revisión "
         "independiente de un commit exacto (`sha` completo, `aprueba`, `nota`); la hace otra "
         "conversación, nadie aprueba lo suyo. `estado`: qué espera, qué entró y qué se apartó. "
-        "`avisos`: enciende o apaga los recordatorios del Feed cuando algo se aparta (`activo`)."
+        "`avisos`: enciende o apaga los recordatorios del Feed cuando algo se aparta o "
+        "tarda (`activo`)."
     ),
     "inputSchema": {
         "type": "object",

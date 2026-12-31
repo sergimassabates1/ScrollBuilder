@@ -22,6 +22,7 @@ from typing import Any
 from bandeja import (
     asesor,
     automaticas,
+    cola,
     comprobar,
     git_tareas,
     i18n,
@@ -204,6 +205,13 @@ async def ronda(
                 await asyncio.to_thread(push.avisar, aviso)
     except Exception:
         log.exception("comprobaciones: pasada fallida")
+    try:  # lo que tarda en publicarse; sin base, nadie ha encendido la cola
+        if (cola.carpeta_cola(cfg) / "cola.db").is_file():
+            tarde = await asyncio.to_thread(cola.Cola(cfg, store).vigilar, ahora)
+            if tarde:
+                hechos.append("cola")
+    except Exception:
+        log.exception("cola: vigilancia fallida")
     try:  # las tareas automáticas: apagadas de serie, y nunca si una extensión ya lanza
         if await automaticas.pasada(nucleo, ahora):
             hechos.append("automaticas")

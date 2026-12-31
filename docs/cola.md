@@ -20,6 +20,8 @@ Con la cola encendida, **En directo** dibuja bajo el círculo lo que está en ma
   terminal abiertos no reinicia ni se queda esperando: comprueba que arranca contra una copia de tus datos,
   guarda en `main` y la actualización sola la pone después. Hasta entonces el cambio sale como
   «en main, sin instalar», no como «en producción».
+- **Si un cambio tarda más de lo previsto** (45 min publicándose, o tres pasadas de las pruebas; 15 min
+  aprobado sin empezar) sale en tu Feed, una vez. Con «Avisos» apagado, no.
 - **Después de subir** corre `./tras-publicar.sh` si el commit publicado lo trae (con un origen remoto). Si
   falla, lo publicado se queda y sale en tu Feed. Scroll Builder lo usa para etiquetar la versión nueva.
 - Un temporizador por proyecto (`scrollbuilder-cola@<id>`); no hace falta ninguna conversación abierta.

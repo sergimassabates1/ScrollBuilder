@@ -40,6 +40,11 @@ log = logging.getLogger("bandeja.cola")
 
 MAX_TANDA = 3
 PLAZO_PRUEBAS_S = 3600
+# Lo previsto, para avisar de lo que tarda. Publicar: tres pasadas de las pruebas, y no menos de
+# `PREVISTO_S`. Aprobado sin que nadie lo recoja: la pasada va cada minuto.
+PREVISTO_S = 45 * 60
+SIN_RECOGER_S = 15 * 60
+HUECO_S = 5 * 60  # sin mirar más de esto (equipo apagado), la cuenta empieza de nuevo
 # Lo que, si cambia, hace que el cambio vaya solo: la propia cola, la instalación y las pruebas.
 SOLOS = re.compile(
     r"(^|/)(cola\w*\.py|actualiza\w+\.py|instalar\.py|install\.sh|ci-local\.sh|pyproject\.toml|"
@@ -71,6 +76,8 @@ CREATE TABLE IF NOT EXISTS tandas(id INTEGER PRIMARY KEY, pid TEXT, fase TEXT, m
   base TEXT, sha TEXT);
 CREATE TABLE IF NOT EXISTS pruebas(pid TEXT, arbol TEXT, orden TEXT, ok INT, fallos TEXT,
   segundos REAL, PRIMARY KEY(pid, arbol, orden));
+CREATE TABLE IF NOT EXISTS vigilados(cambio INTEGER PRIMARY KEY, que TEXT, desde TEXT,
+  visto TEXT, avisado INT DEFAULT 0);
 """
 
 
@@ -160,6 +167,11 @@ def git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> str:
     if r.returncode != 0:
         raise ErrorCola(f"git {args[0]}: {r.stderr.strip()[-300:]}")
     return r.stdout.strip()
+
+
+def _sin_numero(titulo: str) -> str:
+    """El título sin el número de PR: en el Feed no se ve nada de GitHub."""
+    return re.sub(r"\s*\(#\d+\)$", "", titulo) or titulo
 
 
 def git_ok(cwd: Path, *args: str) -> bool:
@@ -669,7 +681,8 @@ class Cola:
         except Exception:  # el aviso nunca para la cola
             log.exception("aviso de la cola")
 
-    def _pon(self, ids: Sequence[int], estado: str, motivo: str = "") -> None:
+    def _pon(self, ids: Sequence[int], estado: str, motivo: str = "", llano: str = "") -> None:
+        """`motivo` es el técnico (lo lee quien lo arregla); `llano`, el de la carta del Feed."""
         for i in ids:
             self._hacer("UPDATE cambios SET estado=?, motivo=? WHERE id=?", estado, motivo, i)
             if estado == DENTRO:
@@ -679,9 +692,80 @@ class Cola:
             assert c is not None
             log.info("%s %s: %s %s", c["pid"], c["sha"][:9], estado, motivo)
             if estado == PARADO and self.ajustes(c["pid"])["avisos"]:
-                self._avisar(
-                    c["pid"], _t("No se ha publicado: {0}", c["titulo"]), f"{motivo}\n{c['sha']}"
-                )
+                titulo = _t("No se ha publicado: {0}", _sin_numero(c["titulo"]))
+                self._avisar(c["pid"], titulo, llano or motivo)
+
+    def vigilar(self, ahora: datetime) -> int:
+        """Avisa en el Feed, una vez, de lo que tarda más de lo previsto. La llama la app y no la
+        pasada: así también se ve cuando el temporizador de la cola no corre. Devuelve cuántos."""
+        avisados = 0
+        for pid in self.encendidos():
+            a = self.ajustes(pid)
+            if not a["avisos"]:  # al encenderlos, la cuenta empieza de nuevo (`HUECO_S`)
+                continue
+            ocupado = self._uno("SELECT 1 FROM tandas WHERE pid=?", pid) is not None
+            for m in self._todos("SELECT * FROM cambios WHERE pid=?", pid):
+                que = ""
+                if m["estado"] == PUBLICANDO:
+                    que = PUBLICANDO
+                elif m["estado"] == ESPERANDO and self._aprobado(a, m):
+                    # Detrás de una tanda, o con lo publicado roto (ya avisado), esperar es normal.
+                    roto = bool(m["motivo"]) and m["motivo"] == a["aviso"]
+                    que = "" if ocupado or roto else ESPERANDO
+                if not que:
+                    if m["estado"] in (ESPERANDO, PUBLICANDO):  # sigue vivo: no olvida si avisó
+                        self._hacer("UPDATE vigilados SET que='' WHERE cambio=?", m["id"])
+                    else:
+                        self._hacer("DELETE FROM vigilados WHERE cambio=?", m["id"])
+                    continue
+                avisados += self._mirar(pid, m, que, ahora)
+        return avisados
+
+    def _mirar(self, pid: str, m: sqlite3.Row, que: str, ahora: datetime) -> int:
+        v = self._uno("SELECT * FROM vigilados WHERE cambio=?", m["id"])
+        ya = ahora.isoformat()
+        if (
+            v is None
+            or v["que"] != que
+            or (ahora - datetime.fromisoformat(v["visto"])).total_seconds() > HUECO_S
+        ):
+            self._hacer(
+                "INSERT OR REPLACE INTO vigilados VALUES(?,?,?,?,?)",
+                *(m["id"], que, ya, ya, v["avisado"] if v else 0),
+            )
+            return 0
+        self._hacer("UPDATE vigilados SET visto=? WHERE cambio=?", ya, m["id"])
+        llevado = (ahora - datetime.fromisoformat(v["desde"])).total_seconds()
+        if v["avisado"] or llevado <= self._previsto(pid, que):
+            return 0
+        if self._uno(
+            "SELECT 1 FROM vigilados v JOIN cambios c ON c.id=v.cambio"
+            " WHERE c.pid=? AND v.que=? AND v.avisado=1 AND c.motivo=?",
+            *(pid, que, m["motivo"]),
+        ):  # los que esperan juntos por lo mismo: basta una carta
+            return 0
+        minutos = int(llevado // 60)
+        if que == PUBLICANDO:
+            t = self._uno("SELECT fase FROM tandas WHERE pid=? ORDER BY id LIMIT 1", pid)
+            paso = {
+                "instalar": _t("Lleva {0} min instalándose.", minutos),
+                "guardar": _t("Lleva {0} min guardándose.", minutos),
+            }.get(t["fase"] if t else "", _t("Lleva {0} min probándose.", minutos))
+        else:
+            paso = _t("Lleva {0} min aprobado y no ha empezado a publicarse.", minutos)
+        self._hacer("UPDATE vigilados SET avisado=1 WHERE cambio=?", m["id"])
+        self._avisar(pid, _t("Está tardando en publicarse: {0}", _sin_numero(m["titulo"])), paso)
+        return 1
+
+    def _previsto(self, pid: str, que: str) -> float:
+        if que != PUBLICANDO:
+            return SIN_RECOGER_S
+        f = self._uno(
+            "SELECT MAX(segundos) AS s FROM (SELECT segundos FROM pruebas WHERE pid=? AND ok=1"
+            " ORDER BY rowid DESC LIMIT 5)",
+            pid,
+        )
+        return max(PREVISTO_S, 3 * float(f["s"] or 0) if f else 0)
 
     # --- git de la cola --------------------------------------------------------------------------
 
@@ -951,8 +1035,10 @@ class Cola:
     def _cerrar_tanda(self, tid: int) -> None:
         self._hacer("DELETE FROM tandas WHERE id=?", tid)
 
-    def _quitar(self, t: sqlite3.Row, ids: list[int], i: int, estado: str, motivo: str) -> None:
-        self._pon([i], estado, motivo)
+    def _quitar(
+        self, t: sqlite3.Row, ids: list[int], i: int, estado: str, motivo: str, llano: str = ""
+    ) -> None:
+        self._pon([i], estado, motivo, llano)
         if estado == ESPERANDO:
             self._hacer("UPDATE cambios SET solo=1 WHERE id=?", i)
         quedan = [x for x in ids if x != i]
@@ -981,7 +1067,8 @@ class Cola:
                 motivo = _t("choca con otro de la tanda: va en la siguiente")
                 self._quitar(t, ids, choca, ESPERANDO, motivo)
             else:
-                self._quitar(t, ids, choca, PARADO, _t("choca con lo publicado"))
+                llano = _t("Choca con otro cambio que ya está publicado. Hay que rehacerlo.")
+                self._quitar(t, ids, choca, PARADO, _t("choca con lo publicado"), llano)
             return True
         if sha == base:  # todo estaba ya dentro
             self._dentro(pid, repo, ids, base)
@@ -1028,7 +1115,8 @@ class Cola:
         ):
             self._quitar(t, ids, malo, ESPERANDO, _t("falla junto a otro: va solo en la siguiente"))
         else:
-            self._quitar(t, ids, malo, PARADO, _t("falla {0}", nombre))
+            llano = _t("No ha pasado las comprobaciones. Lo anterior sigue funcionando.")
+            self._quitar(t, ids, malo, PARADO, _t("falla {0}", nombre), llano)
         return True
 
     def _main_roto(
@@ -1043,7 +1131,11 @@ class Cola:
             )
         self._cerrar_tanda(t["id"])
         if self.ajustes(pid)["aviso"] != aviso:
-            self._avisar(pid, _t("La publicación está parada: {0}", aviso), "")
+            self._avisar(
+                pid,
+                _t("La publicación está parada"),
+                _t("Lo que ya hay publicado no pasa las comprobaciones. No se sube nada más."),
+            )
         self.poner(pid, aviso=aviso)
 
     def _f_instalar(
@@ -1063,7 +1155,9 @@ class Cola:
         resultado, motivo = self.instalar(clon, t["sha"], self.cfg)
         if resultado == "fallo":
             if len(ids) == 1:
-                self._pon(ids, PARADO, _t("al instalarlo falló ({0}); sigue la anterior", motivo))
+                llano = _t("Al instalarlo ha fallado. Sigue la versión anterior.")
+                tecnico = _t("al instalarlo falló ({0}); sigue la anterior", motivo)
+                self._pon(ids, PARADO, tecnico, llano)
             else:
                 for i in ids:
                     self._hacer(

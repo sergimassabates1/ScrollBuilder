@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -119,6 +120,8 @@ def test_junta_cuatro_aparta_el_roto_y_entran_los_otros_tres(mundo: Mundo) -> No
     assert motivo["motivo"] == "falla test_roto.sh"
     avisos = [d["data"]["title"] for d in mundo.store.list("tasks")]
     assert avisos == ["No se ha publicado: cambio roto"]
+    carta = next(d["data"]["desc"] for d in mundo.store.list("tasks"))
+    assert carta == "No ha pasado las comprobaciones. Lo anterior sigue funcionando."
 
 
 def test_con_avisos_apagados_se_aparta_sin_recordatorio(mundo: Mundo) -> None:
@@ -139,7 +142,7 @@ def test_con_avisos_apagados_main_roto_sigue_avisando(mundo: Mundo) -> None:
     mundo.cola.pasada("demo")
     assert mundo.cola.estado("demo")["aviso"] == "main ya falla: test_roto.sh"
     titulos = [d["data"]["title"] for d in mundo.store.list("tasks")]
-    assert any(t.startswith("La publicación está parada:") for t in titulos)
+    assert any(t.startswith("La publicación está parada") for t in titulos)
 
 
 def test_sin_revisar_o_aprobado_por_su_autor_no_entra(mundo: Mundo) -> None:
@@ -729,6 +732,93 @@ def test_volver_a_probar_no_cuela_lo_apartado_que_lleva_debajo_un_no(tmp_path: P
     m.cola.reintentar("demo")
     m.cola.pasada("demo")
     assert m.main() == ["base"]
+
+
+def cartas(m: Mundo) -> list[tuple[str, str]]:
+    return [(d["data"]["title"], d["data"]["desc"]) for d in m.store.list("tasks")]
+
+
+def mirar(m: Mundo, desde_min: int, hasta_min: int) -> int:
+    """La app mira cada minuto, como el planificador."""
+    cero = datetime(2026, 1, 1, tzinfo=UTC)
+    return sum(m.cola.vigilar(cero + timedelta(minutes=i)) for i in range(desde_min, hasta_min + 1))
+
+
+def test_avisa_una_sola_vez_de_lo_aprobado_que_nadie_recoge(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    m.entra("a", {"a.txt": "a"})
+    m.entra("sin-revisar", {"b.txt": "b"}, revisor="")
+    assert mirar(m, 0, 15) == 0
+    assert mirar(m, 16, 60) == 1
+    assert cartas(m) == [
+        (
+            "Está tardando en publicarse: cambio a",
+            "Lleva 16 min aprobado y no ha empezado a publicarse.",
+        )
+    ]
+    m.cola.pasada("demo")
+    assert mirar(m, 61, 90) == 0
+
+
+def test_avisa_de_lo_que_tarda_publicandose_sin_contar_el_equipo_apagado(tmp_path: Path) -> None:
+    def ocupada(clon: Path, sha: str, cfg: Config) -> tuple[str, str]:
+        raise cola.Aplazada("hay algo abierto")
+
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"), instalar=ocupada)
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert mirar(m, 0, 30) == 0
+    assert mirar(m, 600, 645) == 0  # apagado entre medias: la cuenta empieza de nuevo
+    assert mirar(m, 646, 700) == 1
+    assert cartas(m) == [("Está tardando en publicarse: cambio a", "Lleva 46 min instalándose.")]
+
+
+def test_con_avisos_apagados_no_avisa_de_lo_que_tarda(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    m.cola.poner("demo", avisos=False)
+    m.entra("a", {"a.txt": "a"})
+    assert mirar(m, 0, 60) == 0
+    assert cartas(m) == []
+    m.cola.poner("demo", avisos=True)
+    assert mirar(m, 61, 76) == 0  # la cuenta empieza al encenderlos
+    assert mirar(m, 77, 90) == 1
+
+
+def test_varios_que_esperan_por_lo_mismo_dan_una_sola_carta(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    m.entra("a", {"a.txt": "a"})
+    m.entra("b", {"b.txt": "b"})
+    assert mirar(m, 0, 30) == 1
+    m.entra("c", {"c.txt": "c"})
+    assert mirar(m, 31, 90) == 0
+    assert len(cartas(m)) == 1
+
+
+def test_uno_atascado_por_su_cuenta_no_calla_a_los_demas(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    m.entra("a", {"a.txt": "a"})
+    m.cola._hacer("UPDATE cambios SET motivo='lleva debajo un cambio devuelto'")
+    assert mirar(m, 0, 30) == 1
+    m.entra("b", {"b.txt": "b"})
+    assert mirar(m, 31, 90) == 1
+
+
+def test_guardado_sin_instalar_no_calla_lo_que_nadie_recoge(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    m.cola.poner("demo", aviso="guardado sin instalar")
+    m.entra("a", {"a.txt": "a"})
+    assert mirar(m, 0, 30) == 1
+
+
+def test_el_numero_de_pr_no_llega_al_feed() -> None:
+    assert cola._sin_numero("Ordenar el tablero (#12)") == "Ordenar el tablero"
+    assert cola._sin_numero("Ordenar (#12) el tablero") == "Ordenar (#12) el tablero"
 
 
 @pytest.mark.parametrize(
