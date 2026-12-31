@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from bandeja import actualizacion, actualizador
+
 _FLUJO = Path(__file__).parents[1] / ".github/workflows/etiquetar.yml"
 
 
@@ -84,7 +86,8 @@ exec jq -r "$4" "{api}/$f.json"
     assert (lanzados.read_text() if lanzados.exists() else "") == (orden if etiqueta else "")
 
 
-def test_tras_publicar_etiqueta_desde_el_equipo_sin_github(tmp_path: Path) -> None:
+@pytest.mark.parametrize("con_clave", [False, True])
+def test_tras_publicar_etiqueta_desde_el_equipo_sin_github(tmp_path: Path, con_clave: bool) -> None:
     raiz = _FLUJO.parents[2]
     origen, copia = tmp_path / "origen.git", tmp_path / "copia"
     _git(tmp_path, "init", "--bare", "-b", "main", str(origen))
@@ -102,10 +105,31 @@ def test_tras_publicar_etiqueta_desde_el_equipo_sin_github(tmp_path: Path) -> No
     gh.parent.mkdir()
     gh.write_text("#!/bin/sh\n")  # ningún `macos.yml`
     gh.chmod(0o755)
-    entorno = os.environ | {"PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}"}
+    ajustes = tmp_path / "ajustes"  # nunca la clave de verdad de quien corre los tests
+    entorno = os.environ | {
+        "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
+        "XDG_CONFIG_HOME": str(ajustes),
+    }
+    entorno.pop("FIRMA", None)
+    clave = ajustes / "scrollbuilder/firma-versiones"
+    if con_clave:
+        clave.parent.mkdir(parents=True)
+        orden = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(clave)]
+        subprocess.run(orden, check=True)
 
     for _ in range(2):  # la segunda ya la encuentra puesta
         subprocess.run(["./tras-publicar.sh"], cwd=copia, env=entorno, check=True)
 
     punta = _git(copia, "rev-parse", "HEAD").strip()
-    assert _git(origen, "rev-parse", "refs/tags/v1.2.3").strip() == punta
+    assert _git(origen, "rev-parse", "refs/tags/v1.2.3^{commit}").strip() == punta
+    firmantes = tmp_path / "firmantes"
+    if con_clave:
+        publica = clave.with_suffix(".pub").read_text()
+        firmantes.write_text(f'release namespaces="git" {publica}')
+        actualizador.verificar_firma(copia, "v1.2.3", firmantes)
+    else:
+        assert _git(origen, "cat-file", "-t", "refs/tags/v1.2.3").strip() == "commit"
+
+
+def test_el_repo_dice_quien_firma_sus_versiones() -> None:
+    assert actualizacion.hay_firmantes()

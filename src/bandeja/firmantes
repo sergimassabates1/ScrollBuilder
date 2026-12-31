@@ -1,3 +1,4 @@
 # Quién puede firmar una versión publicada, en formato `allowed_signers` de ssh:
 #   release namespaces="git" ssh-ed25519 AAAA…
 # Sin ninguna línea, el canal «versiones publicadas» no se ofrece ni instala nada.
+release namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP4kgD9n9bAxll/iLcsbos0jSiVjAapb03pdq2PBqtDZ

@@ -61,7 +61,7 @@ jobs:
             trap 'rm -f "$clave"' EXIT
             printf '%s\n' "$FIRMA" > "$clave"
             git -c user.name=release -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
-              -c gpg.format=ssh -c user.signingkey="$clave" tag -s -m "v$version" "v$version"
+              -c gpg.format=ssh -c user.signingkey="$clave" tag -f -s -m "v$version" "v$version"
           else
             git tag -f "v$version" # una local de un intento sin subir no estorba
           fi

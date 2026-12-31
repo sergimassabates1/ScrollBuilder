@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Esperar turno para publicarse ya no cuenta como intento fallido.** Mientras el cambio de una tarea está en la cola de publicación, Claude no la relanza ni te pregunta por «3 intentos»; la retoma cuando el cambio está en producción o la cola lo para.
+- **Las próximas versiones van firmadas y podrán actualizarse solas.** Si tu copia es anterior a la primera firmada, repite una vez el instalador.
 - **La cola de publicación deja apagar sus avisos.** En «Ajustes › Por proyecto › Publicar lo aprobado» hay un interruptor nuevo, «Avisos»: apagado, cuando algo se aparta no sale un recordatorio en tu Feed (el motivo sigue viéndose en ese bloque). Claude también lo puede apagar por ti desde el chat.
 - Feed: las tarjetas enseñan menos texto. Ves la decisión y todas las respuestas, y el resto está tras «Detalle».
 - **El instalador de Windows y Mac ya no abre ninguna terminal** (en cuanto se publiquen los instaladores nuevos): una ventana instala, te pide entrar en Claude y crear tu cuenta, con Google o con usuario y contraseña. En Windows ya no hay que inventarse un usuario de Ubuntu. Quien crea su cuenta con Google puede ponerse una contraseña en Ajustes › Cuenta.

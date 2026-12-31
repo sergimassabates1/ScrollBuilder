@@ -42,10 +42,13 @@ goes through a pull request:
   until they comment `APROBADO <full commit sha>` (all 40 characters) on the first line.
 - Maintainers publish a version by raising `version` in `pyproject.toml` and closing "Sin publicar" in the
   changelog; a workflow tags it after CI passes on `main` and starts the desktop installers on that tag.
-  It uses the workflow's own token: there is no key or secret to set up.
+  It uses the workflow's own token. Signing is separate: see below.
 - The macOS check is its own workflow, run on `main` and by hand: GitHub sometimes has no Mac to give it.
   Tagging does not wait for it, but refuses while the last macOS run that actually executed steps failed.
   To clear that, merge a fix (or re-run macOS), then re-run CI on `main`.
+- **Signed versions.** Installed copies only update on their own to tags signed with a key listed in
+  `src/bandeja/firmantes`. `./tras-publicar.sh` signs when the maintainer's computer has the private key in
+  `~/.config/scrollbuilder/firma-versiones`. The key never goes into the repository.
 - **With the publish queue on**, the maintainer's computer also tags: the queue runs `./tras-publicar.sh`
   after pushing to `main`, so it does not depend on GitHub running anything. It builds no installers.
 - **If neither ran** (no tag), a maintainer runs `./tras-publicar.sh` from a checkout of the published commit,
