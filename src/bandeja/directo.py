@@ -342,7 +342,7 @@ def _desde(t: dict[str, Any]) -> str:
     return str(t.get("createdAt") or "")
 
 
-def _espera_a_otra(
+def espera_a_otra(
     t: dict[str, Any], id_: str, abiertas: set[str], todas: dict[str, dict[str, Any]]
 ) -> bool:
     """Solo `pending` y `frontier` dependen de sus bloqueos (con alguno abierto esperan a otra
@@ -421,7 +421,7 @@ def humanas(
             continue
         if pausada(t, scopes, en_foco) or str(t.get("snoozeUntil") or "") > ahora_s:
             continue
-        if not pregunta and _espera_a_otra(t, i, no_hechas, tareas):
+        if not pregunta and espera_a_otra(t, i, no_hechas, tareas):
             continue  # espera a otra tarea abierta, no a la persona: aún no es suya
         if t.get("kind") == "plan-epic":
             continue

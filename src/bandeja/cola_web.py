@@ -1,6 +1,8 @@
 """Lo que la persona hace con la cola desde «Ajustes, Por proyecto» (`web/cola-publicacion.js`).
 Encenderla, pedir o no revisión y decir cómo se prueba solo se puede aquí, con su sesión.
 
+- `GET  /api/vias`: la estación de «En directo» (`web/directo-vias.js`): lo que va a la vez, lo que
+  espera a otra tarea y, de cada proyecto con la cola encendida, en qué estación está cada cambio.
 - `GET  /api/cola/{id}`: ajustes y últimos cambios.
 - `PUT  /api/cola/{id}` `{encendida?, revision?, avisos?, pruebas?}`.
 - `POST /api/cola/{id}/reintentar`: vuelve a probar lo apartado.
@@ -18,7 +20,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from bandeja import actualizacion as act
-from bandeja import cola, cola_servicio, i18n
+from bandeja import cola, cola_servicio, directo, i18n
 from bandeja.config import ruta_config
 from bandeja.extensiones import ErrorHttp, Nucleo
 
@@ -47,6 +49,44 @@ def _poner(c: cola.Cola, pid: str, cuerpo: dict[str, Any]) -> dict[str, Any]:
     return ajustes
 
 
+def vias(nucleo: Nucleo) -> dict[str, Any]:
+    cfg, store = nucleo.cfg, nucleo.store
+    c = cola.Cola(cfg, store)
+    proyectos = {d["id"]: d["data"] for d in store.list("scopes")}
+
+    def proyecto(pid: str) -> dict[str, str]:
+        d = proyectos.get(pid) or {}
+        ambito = cfg.scopes.get(pid)
+        nombre = d.get("name") or (ambito.name if ambito else "") or pid
+        return {"s": pid, "proyecto": str(nombre), "color": str(d.get("color") or "")}
+
+    paralelo = []
+    for run, sesion, _rid in directo.runs_vivos(store):
+        tid = str(sesion.get("task") or "")
+        tarea = store.get("tasks", tid) if tid else None
+        titulo = (tarea["data"].get("title") if tarea else None) or sesion.get("title") or tid
+        fila = {**proyecto(str(sesion.get("scope") or "")), "titulo": str(titulo or "")}
+        paralelo.append({**fila, "desde": run.get("startedAt") or run.get("createdAt")})
+
+    tareas = {d["id"]: d["data"] for d in store.list("tasks")}
+    abiertas = {i for i, t in tareas.items() if directo.estado(t) not in ("done", "cancelled")}
+    serie = [
+        {
+            **proyecto(str(t.get("scope") or "")),
+            "titulo": str(t.get("title") or i),
+            "desde": t.get("createdAt"),
+        }
+        for i, t in tareas.items()
+        if t.get("blockedBy")
+        and not t.get("later")
+        and directo.espera_a_otra(t, i, abiertas, tareas)
+    ]
+
+    encendidos = c.encendidos()
+    cambios = [{**proyecto(pid), **x} for pid in encendidos for x in c.vias(pid)]
+    return {"paralelo": paralelo, "serie": serie, "cola": bool(encendidos), "cambios": cambios}
+
+
 def rutas(nucleo: Nucleo) -> list[Route]:
     assert nucleo.protegido and nucleo.leer_json
     protegido, leer = nucleo.protegido, nucleo.leer_json
@@ -59,6 +99,10 @@ def rutas(nucleo: Nucleo) -> list[Route]:
             return JSONResponse(await asyncio.to_thread(fn, *args))
         except cola.ErrorCola as exc:
             raise ErrorHttp(409, {"error": "cola", "detalle": str(exc)}) from exc
+
+    @protegido(False)
+    async def estacion(request: Request) -> Response:
+        return await _hacer(vias, nucleo)
 
     @protegido(False)
     async def ver(request: Request) -> Response:
@@ -87,6 +131,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         return await _hacer(_fn)
 
     return [
+        Route("/api/vias", estacion),
         Route("/api/cola/{id}", ver),
         Route("/api/cola/{id}", poner, methods=["PUT"]),
         Route("/api/cola/{id}/reintentar", reintentar, methods=["POST"]),

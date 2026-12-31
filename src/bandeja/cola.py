@@ -249,6 +249,8 @@ class Cola:
             with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
                 c.execute("ALTER TABLE cambios ADD COLUMN en_app TEXT DEFAULT ''")
             with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
+                c.execute("ALTER TABLE cambios ADD COLUMN dentro_at TEXT DEFAULT ''")
+            with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
                 c.execute("ALTER TABLE proyectos ADD COLUMN avisos INTEGER DEFAULT 1")
 
     # --- la base ---------------------------------------------------------------------------------
@@ -340,6 +342,86 @@ class Cola:
                 c["estado"], c["motivo"] = SIN_INSTALAR, self._por_que_no_esta()
         return {**self.ajustes(pid), "cambios": cambios}
 
+    def _tarea_de(self, f: sqlite3.Row) -> str:
+        """La del cambio o, sin ella, la de la conversación que lo pidió."""
+        if tid := str(f["tarea"] or ""):
+            return tid
+        sesion = self.store.get("sessions", f["autor"])
+        return str(sesion["data"].get("task") or "") if sesion else ""
+
+    def _espera(self, ajustes: dict[str, Any], f: sqlite3.Row) -> bool:
+        return f["estado"] == PUBLICANDO or (
+            f["estado"] == ESPERANDO and self._aprobado(ajustes, f)
+        )
+
+    def _manda(self, ajustes: dict[str, Any], filas: list[sqlite3.Row]) -> sqlite3.Row:
+        """De los commits de una tarea, el último que aún espera o, sin ninguno, el último que
+        pidió. Uno sin revisar con otro posterior está sustituido: no espera a nadie."""
+        esperan = [
+            f
+            for f in filas
+            if self._espera(ajustes, f) or (f is filas[-1] and f["estado"] == ESPERANDO)
+        ]
+        return (esperan or filas)[-1]
+
+    def vias(self, pid: str) -> list[dict[str, Any]]:
+        """Los cambios de un proyecto por estación, para «En directo»: `revision`, `lista`,
+        `probando`, `sin_instalar`, `apartado` y `vivo`, en el orden en que entraron. Los commits
+        de una tarea (o de un mismo título, si no la tienen) hasta que uno entra son un solo
+        cambio, y sale el que manda: `desde` es cuándo se pidió el primero, `rehecho` cuántos hubo
+        antes de ese y `fallo` por qué se cayó el anterior."""
+        ajustes = self.ajustes(pid)
+        cadenas: dict[tuple[str, str], list[sqlite3.Row]] = {}
+        entraron: list[list[sqlite3.Row]] = []
+        for f in self._todos(
+            "SELECT * FROM (SELECT * FROM cambios WHERE pid=? ORDER BY id DESC LIMIT 200)"
+            " ORDER BY id",
+            pid,
+        ):
+            tid = self._tarea_de(f)
+            clave = ("tarea", tid) if tid else ("titulo", str(f["titulo"]))
+            cadenas.setdefault(clave, []).append(f)
+            if f["estado"] == DENTRO:
+                entraron.append(cadenas.pop(clave))
+                # Lo aprobado que seguía esperando no entra con él: se sigue viendo.
+                if siguen := [x for x in entraron[-1] if self._espera(ajustes, x)]:
+                    cadenas[clave] = siguen
+        faltan: dict[str, bool] = {}
+        salen: list[tuple[int, dict[str, Any]]] = []
+        abiertas = [(c, self._manda(ajustes, c)) for c in cadenas.values()]
+        for cadena, f in [*((c, c[-1]) for c in entraron), *abiertas]:
+            antes = cadena[: cadena.index(f)]
+            estado, at = f["estado"], f["at"]
+            if estado == DENTRO:
+                estacion, at = "vivo", f["dentro_at"] or at
+                if union := f["en_app"]:
+                    if union not in faltan:
+                        faltan[union] = not self._puesta_contiene(pid, union)
+                    if faltan[union]:
+                        estacion = "sin_instalar"
+            elif estado == PUBLICANDO:
+                estacion = "probando"
+            elif estado == ESPERANDO:
+                estacion = "lista" if self._aprobado(ajustes, f) else "revision"
+            else:
+                estacion = "apartado"
+            salen.append(
+                (
+                    f["id"],
+                    {
+                        "titulo": f["titulo"],
+                        "tarea": f["tarea"],
+                        "estacion": estacion,
+                        "motivo": f["motivo"],
+                        "desde": cadena[0]["at"],
+                        "at": at,
+                        "rehecho": len(antes),
+                        "fallo": next((x["motivo"] for x in antes[::-1] if x["motivo"]), ""),
+                    },
+                )
+            )
+        return [x for _, x in sorted(salen, key=lambda par: par[0])]
+
     def turnos(self) -> dict[str, Turno]:
         """De cada tarea sin cerrar, el commit que manda: el último que aún espera o, sin
         ninguno, el último que pidió. Uno sin revisar con otro posterior está sustituido: no
@@ -347,9 +429,7 @@ class Cola:
         suyas: dict[str, list[sqlite3.Row]] = {}
         for pid in self.encendidos():
             for f in self._todos("SELECT * FROM cambios WHERE pid=? ORDER BY id", pid):
-                tid = str(f["tarea"] or "")
-                if not tid and (sesion := self.store.get("sessions", f["autor"])) is not None:
-                    tid = str(sesion["data"].get("task") or "")
+                tid = self._tarea_de(f)
                 doc = self.store.get("tasks", tid) if tid else None
                 if doc is None or doc["data"].get("scope") != pid:
                     continue
@@ -357,16 +437,7 @@ class Cola:
                     suyas.setdefault(tid, []).append(f)
         out: dict[str, Turno] = {}
         for tid, filas in suyas.items():
-            esperan = [
-                f
-                for f in filas
-                if f["estado"] == PUBLICANDO
-                or (
-                    f["estado"] == ESPERANDO
-                    and (f is filas[-1] or self._aprobado(self.ajustes(f["pid"]), f))
-                )
-            ]
-            f = (esperan or filas)[-1]
+            f = self._manda(self.ajustes(filas[0]["pid"]), filas)
             sha, at = str(f["sha"]), str(f["at"])
             if f["estado"] in (PARADO, DEVUELTO):
                 out[tid] = Turno(sha, at, motivo=str(f["motivo"] or f["estado"]))
@@ -601,6 +672,9 @@ class Cola:
     def _pon(self, ids: Sequence[int], estado: str, motivo: str = "") -> None:
         for i in ids:
             self._hacer("UPDATE cambios SET estado=?, motivo=? WHERE id=?", estado, motivo, i)
+            if estado == DENTRO:
+                ahora = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+                self._hacer("UPDATE cambios SET dentro_at=? WHERE id=?", ahora, i)
             c = self._uno("SELECT * FROM cambios WHERE id=?", i)
             assert c is not None
             log.info("%s %s: %s %s", c["pid"], c["sha"][:9], estado, motivo)

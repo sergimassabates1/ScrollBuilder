@@ -1,0 +1,34 @@
+/* La estación de «En directo» (directo-vias.js): un dibujo sin cajas. El color de cada vía es el de su
+   proyecto; el de estado, solo en lo apartado y en lo que ya está en vivo. */
+.vias{display:flex;flex-direction:column;align-items:center;gap:var(--e3);padding:var(--e2) 0}
+.vias p{margin:0}
+.vias-libre{color:var(--muted)}
+.vias-dibujo{display:block;width:100%;max-width:460px;height:auto;overflow:visible}
+.vias-via{fill:none;stroke-width:2;stroke-linecap:round}
+.vias-tronco,.vias-ramal,.vias-cadena{fill:none;stroke:var(--line);stroke-width:2;stroke-linecap:round}
+.vias-diana{fill:transparent;stroke:none}
+.vias-fondo{fill:var(--panel)}
+.vias-toca{cursor:pointer;outline:none}
+.vias-toca:focus-visible .vias-diana,.vias-toca.on .vias-diana{stroke:var(--accent);stroke-width:1}
+.vias-bola{animation:vias-corre 2.4s ease-in-out infinite alternate}
+.vias-bola.r1{animation-delay:-.7s}
+.vias-bola.r2{animation-delay:-1.3s}
+.vias-bola.r3{animation-delay:-1.9s}
+@keyframes vias-corre{to{transform:translateX(16px)}}
+.vias-punto.revision{fill:var(--panel);stroke-width:3}
+.vias-punto.sin_instalar{stroke:var(--ok);stroke-width:3}
+.vias-aro{fill:none;stroke-width:2;stroke-dasharray:60 34;transform-box:fill-box;transform-origin:center;animation:vias-gira 1.6s linear infinite}
+@keyframes vias-gira{to{transform:rotate(360deg)}}
+.vias-eslabon{fill:var(--bg);stroke:var(--muted);stroke-width:2}
+.vias-meta{fill:var(--ok-punto)}
+.vias-num{font:600 var(--letra-4) var(--font);fill:var(--text);font-variant-numeric:tabular-nums}
+.vias-cuantos{font:600 var(--letra-3) var(--font);fill:var(--on-fuerte);font-variant-numeric:tabular-nums}
+.vias-pie{font:var(--letra-1) var(--font);fill:var(--muted)}
+.vias-pie.mal{fill:var(--peligro-texto)}
+.vias-detalle{list-style:none;margin:0;padding:0;width:100%;max-width:480px;max-height:240px;overflow:auto}
+.vias-detalle li{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--e2);align-items:center;padding:var(--e2) 0;border-top:1px solid var(--line)}
+.vias-color{width:8px;height:8px;border-radius:var(--radio-pildora)}
+.vias-titulo{overflow-wrap:anywhere}
+.vias-sub{grid-column:2;font-size:var(--letra-1);color:var(--muted);overflow-wrap:anywhere}
+.vias-sub.mal{color:var(--peligro-texto);white-space:pre-line}
+@media (prefers-reduced-motion:reduce){.vias-bola,.vias-aro{animation:none}}

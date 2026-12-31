@@ -3,6 +3,7 @@
 It gathers what was reviewed, tests it on this computer, sets aside what fails and is the one that writes
 to `main`, without pull requests. **Off by default**; you turn it on per project in
 **Settings › Per project › Publish what is approved**. Needs Linux or WSL with user systemd.
+With the queue on, **Live** draws below the circle what is running, the line and what went live today.
 
 - **What goes in:** the exact commit a conversation left (`cola` tool, `pedir`) and **another** one
   approved (`revisar`). A later commit does not go in. Also a pull request with `APROBADO` on its current commit, only if the project
