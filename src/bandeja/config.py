@@ -434,6 +434,14 @@ def cargar_config(path: Path | None = None) -> Config:
     return cfg
 
 
+def nombre_efectiva(data_dir: Path) -> str:
+    """El fichero de la config efectiva de esta instalación. La carpeta de estado es común a todo el
+    usuario: con otros datos (un servidor de prueba) va con su huella y no pisa la del real."""
+    if Path(data_dir).expanduser().resolve() == dir_datos().resolve():
+        return "config-efectiva.json"
+    return f"config-efectiva-{huella_instalacion(data_dir)}.json"
+
+
 def guardar_efectiva(cfg: Config, destino: Path) -> Path:
     """Escribe la config tal como la usa esta bandeja (privada, 0600) para que otros procesos suyos
     (el servidor MCP de cada run) carguen exactamente la misma, vengan los ajustes de un TOML o

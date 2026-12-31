@@ -77,7 +77,13 @@ from bandeja.acumulado import sumar as _sumar
 from bandeja.adjuntos import Adjuntos, bloque
 from bandeja.bases import Bases
 from bandeja.bloqueo_pc import NOMBRE_COMPLETO as BLOQUEO_PC
-from bandeja.config import Config, carpetas_reales, guardar_efectiva, modelo_para
+from bandeja.config import (
+    Config,
+    carpetas_reales,
+    guardar_efectiva,
+    modelo_para,
+    nombre_efectiva,
+)
 from bandeja.contexto import Contexto
 from bandeja.entorno import quitar_claves_api, scrubbed_env
 from bandeja.esperas import (
@@ -1645,7 +1651,7 @@ class Runner:
         run. Se escribe la primera vez; None si no se puede (el servidor va sin extensiones)."""
         if self._config_ruta is None and not (self._config_intentada and not self.cfg.extensiones):
             self._config_intentada = True
-            ruta = self.runs_dir.parent / "config-efectiva.json"
+            ruta = self.runs_dir.parent / nombre_efectiva(self.cfg.data_dir)
             try:
                 self._config_ruta = guardar_efectiva(self.cfg, ruta)
             except OSError:

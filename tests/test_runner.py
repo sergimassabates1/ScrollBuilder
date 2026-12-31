@@ -13,7 +13,7 @@ import pytest
 from bandeja import hilo, i18n
 from bandeja.bandeja import items, preguntas_chat
 from bandeja.bases import VIDA_S, Bases
-from bandeja.config import Config
+from bandeja.config import Config, nombre_efectiva
 from bandeja.extensiones import Extension, PaqueteClaude, Registro
 from bandeja.runner import (
     NO_INSTALADO,
@@ -2498,7 +2498,7 @@ def test_un_run_no_se_lanza_sin_config_efectiva_si_hay_extensiones(
     cfg.extensiones = ["ext_de_prueba:cerrada"]
     runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
     runner.runs_dir.parent.mkdir(parents=True, exist_ok=True)
-    (runner.runs_dir.parent / "config-efectiva.json").mkdir()  # no se puede escribir encima
+    (runner.runs_dir.parent / nombre_efectiva(cfg.data_dir)).mkdir()  # no se puede escribir encima
     sid = runner.new_session("web", "a", None, "web-cto")
 
     async def flujo() -> dict:  # type: ignore[type-arg]

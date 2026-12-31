@@ -417,3 +417,16 @@ def test_logo_de_una_carpeta(casa: Path) -> None:
     assert [c["logo"] for c in proyectos.candidatos(cfg, ruta)[0]] == [True]
     with pytest.raises(ValueError):
         proyectos.logo_de(cfg, str(oculta), ruta)
+
+
+def test_un_servidor_con_otros_datos_no_pisa_la_config_del_real(casa: Path) -> None:
+    estado = casa / "estado" / "runs"  # la carpeta de estado, la misma para los dos
+    real = Runner(Store(casa / "r.db"), Config(runs_dir=estado))
+    prueba = Runner(Store(casa / "p.db"), Config(data_dir=casa / "datos4", runs_dir=estado))
+    del_real = real._config_efectiva()
+    assert del_real is not None
+    antes = del_real.read_text()
+    de_prueba = prueba._config_efectiva()
+    assert de_prueba is not None and de_prueba != del_real
+    assert del_real.read_text() == antes
+    assert cargar_config(de_prueba).data_dir == casa / "datos4"
