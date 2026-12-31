@@ -1,0 +1,341 @@
+{
+ "states": {
+  "wait": {
+   "title": {
+    "es": "Instalando Scroll Builder",
+    "en": "Installing Scroll Builder"
+   },
+   "text": {
+    "es": "Instalando {what} · paso {n} de 3 · puede tardar unos minutos",
+    "en": "Installing {what} · step {n} of 3 · this can take a few minutes"
+   },
+   "bar": true
+  },
+  "permission": {
+   "title": {
+    "es": "Windows te pide permiso",
+    "en": "Windows needs your permission"
+   },
+   "text": {
+    "es": "Pulsa «Sí» en la ventana de Windows.",
+    "en": "Click Yes in the Windows window."
+   }
+  },
+  "denied": {
+   "title": {
+    "es": "Falta tu permiso",
+    "en": "We need your permission"
+   },
+   "text": {
+    "es": "Sin él no se puede instalar.",
+    "en": "It can't be installed without it."
+   },
+   "button": {
+    "es": "Pedir permiso otra vez",
+    "en": "Ask again"
+   }
+  },
+  "apple": {
+   "title": {
+    "es": "Apple te pide un permiso",
+    "en": "Apple needs your OK"
+   },
+   "text": {
+    "es": "Pulsa «Instalar» en la ventana de Apple y espera aquí.",
+    "en": "Click Install in Apple's window and wait here."
+   }
+  },
+  "reboot": {
+   "title": {
+    "es": "Reinicia tu equipo",
+    "en": "Restart your computer"
+   },
+   "text": {
+    "es": "La instalación sigue sola al volver.",
+    "en": "Setup continues by itself when you're back."
+   },
+   "button": {
+    "es": "Reiniciar ahora",
+    "en": "Restart now"
+   },
+   "link": {
+    "es": "Más tarde",
+    "en": "Later"
+   }
+  },
+  "signin": {
+   "title": {
+    "es": "Entra en Claude",
+    "en": "Sign in to Claude"
+   },
+   "text": {
+    "es": "Se abre tu navegador. Vuelve aquí al terminar. Necesitas un plan de pago de Claude.",
+    "en": "Your browser will open. Come back here when you're done. You need a paid Claude plan."
+   },
+   "button": {
+    "es": "Entrar en Claude",
+    "en": "Sign in to Claude"
+   },
+   "logo": "claude"
+  },
+  "browser": {
+   "title": {
+    "es": "Termina en tu navegador",
+    "en": "Finish in your browser"
+   },
+   "link": {
+    "es": "Abrir otra vez",
+    "en": "Open again"
+   },
+   "link2": {
+    "es": "Tengo un código",
+    "en": "I have a code"
+   },
+   "spin": true
+  },
+  "code": {
+   "title": {
+    "es": "Pega el código",
+    "en": "Paste the code"
+   },
+   "text": {
+    "es": "Cópialo de la página de Claude.",
+    "en": "Copy it from the Claude page."
+   },
+   "button": {
+    "es": "Continuar",
+    "en": "Continue"
+   },
+   "link": {
+    "es": "Volver",
+    "en": "Back"
+   },
+   "fields": [
+    "code"
+   ]
+  },
+  "account": {
+   "title": {
+    "es": "Tu cuenta",
+    "en": "Your account"
+   },
+   "button": {
+    "es": "Continuar con Google",
+    "en": "Continue with Google"
+   },
+   "link": {
+    "es": "Usar usuario y contraseña",
+    "en": "Use a username and password"
+   },
+   "logo": "google",
+   "outline": true,
+   "text": {
+    "es": "Con Google se guardan tu correo y el nombre y la dirección de este equipo. Quien entre en tu cuenta podrá usarlo.",
+    "en": "With Google, your email and this computer's name and address are saved. Whoever gets into your account can use it."
+   }
+  },
+  "google": {
+   "title": {
+    "es": "Termina en tu navegador",
+    "en": "Finish in your browser"
+   },
+   "link": {
+    "es": "Abrir otra vez",
+    "en": "Open again"
+   },
+   "link2": {
+    "es": "Usar usuario y contraseña",
+    "en": "Use a username and password"
+   },
+   "spin": true
+  },
+  "password": {
+   "title": {
+    "es": "Tu cuenta",
+    "en": "Your account"
+   },
+   "text": {
+    "es": "Son nuevos, solo para Scroll Builder.",
+    "en": "They're new, only for Scroll Builder."
+   },
+   "button": {
+    "es": "Crear cuenta",
+    "en": "Create account"
+   },
+   "link": {
+    "es": "Volver",
+    "en": "Back"
+   },
+   "fields": [
+    "user",
+    "password"
+   ]
+  },
+  "done": {
+   "title": {
+    "es": "Scroll Builder está listo",
+    "en": "Scroll Builder is ready"
+   },
+   "text": {
+    "es": "Lo tienes en {where}.",
+    "en": "Find it in {where}."
+   },
+   "button": {
+    "es": "Abrir Scroll Builder",
+    "en": "Open Scroll Builder"
+   }
+  },
+  "error": {
+   "title": {
+    "es": "No se ha podido instalar",
+    "en": "Couldn't install"
+   },
+   "text": {
+    "es": "{reason}\nTu avance está guardado.",
+    "en": "{reason}\nYour progress is saved."
+   },
+   "button": {
+    "es": "Reintentar",
+    "en": "Try again"
+   },
+   "link": {
+    "es": "Ver detalle",
+    "en": "Show details"
+   }
+  }
+ },
+ "words": {
+  "apple_tools": {
+   "es": "las herramientas de Apple",
+   "en": "Apple's tools"
+  },
+  "start_menu": {
+   "es": "el menú Inicio",
+   "en": "the Start menu"
+  },
+  "applications": {
+   "es": "Aplicaciones",
+   "en": "Applications"
+  },
+  "code": {
+   "es": "Código",
+   "en": "Code"
+  },
+  "user": {
+   "es": "Usuario",
+   "en": "Username"
+  },
+  "password": {
+   "es": "Contraseña (12 o más)",
+   "en": "Password (12 or more)"
+  },
+  "bad_code": {
+   "es": "Ese código no vale. Cópialo entero.",
+   "en": "That code didn't work. Copy all of it."
+  },
+  "google_failed": {
+   "es": "No se ha podido entrar con Google. Prueba otra vez.",
+   "en": "Couldn't sign in with Google. Try again."
+  },
+  "short_password": {
+   "es": "La contraseña necesita 12 caracteres o más.",
+   "en": "The password needs 12 characters or more."
+  },
+  "need_user": {
+   "es": "Escribe un usuario.",
+   "en": "Type a username."
+  },
+  "copy": {
+   "es": "Copiar",
+   "en": "Copy"
+  }
+ },
+ "reasons": {
+  "Apple's tools are not installed yet.": {
+   "es": "Faltan las herramientas de Apple.",
+   "en": "Apple's tools aren't installed yet."
+  },
+  "Claude Code did not install.": {
+   "es": "No se ha instalado Claude Code.",
+   "en": "Claude Code didn't install."
+  },
+  "Claude Code installed, but I cannot find it.": {
+   "es": "No se ha instalado Claude Code.",
+   "en": "Claude Code didn't install."
+  },
+  "You are not signed in to Claude.": {
+   "es": "No has entrado en Claude.",
+   "en": "You're not signed in to Claude."
+  },
+  "uv did not install.": {
+   "es": "No se ha instalado Scroll Builder.",
+   "en": "Scroll Builder didn't install."
+  },
+  "Scroll Builder did not install.": {
+   "es": "No se ha instalado Scroll Builder.",
+   "en": "Scroll Builder didn't install."
+  },
+  "Scroll Builder did not start.": {
+   "es": "Está instalado, pero no arranca en este equipo.",
+   "en": "It's installed, but it won't start on this computer."
+  },
+  "ubuntu": {
+   "es": "No se ha instalado Ubuntu.",
+   "en": "Ubuntu didn't install."
+  },
+  "offline": {
+   "es": "No hay internet. Conéctate y reintenta.",
+   "en": "No internet. Connect and try again."
+  },
+  "other": {
+   "es": "Algo ha fallado.",
+   "en": "Something went wrong."
+  }
+ },
+ "colors": {
+  "light": {
+   "panel": "#ffffff",
+   "text": "#1c1d21",
+   "muted": "#6c7079",
+   "accent": "#5e6ad2",
+   "on_accent": "#ffffff",
+   "line": "#e4e5ea",
+   "danger": "#b84a1c"
+  },
+  "dark": {
+   "panel": "#16171a",
+   "text": "#e7e8eb",
+   "muted": "#8d929b",
+   "accent": "#7c86ea",
+   "on_accent": "#0f1012",
+   "line": "#25272c",
+   "danger": "#f07b4f"
+  }
+ },
+ "logos": {
+  "google": [
+   [
+    "#EA4335",
+    "M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+   ],
+   [
+    "#4285F4",
+    "M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+   ],
+   [
+    "#FBBC05",
+    "M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+   ],
+   [
+    "#34A853",
+    "M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+   ]
+  ],
+  "claude": [
+   [
+    "#D97757",
+    "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"
+   ]
+  ]
+ }
+}

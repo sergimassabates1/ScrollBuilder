@@ -65,12 +65,30 @@ def ip_cliente(headers: Mapping[str, str], peer: str) -> str:
 class Auth:
     def __init__(self, path: Path, clock: Callable[[], float] = time.time) -> None:
         datos = json.loads(path.read_text(encoding="utf-8"))
+        self._path = path
         self._usuario = str(datos["usuario"])
         self._sal = bytes.fromhex(datos["sal"])
         self._hash = bytes.fromhex(datos["hash"])
         self._secret = bytes.fromhex(datos["secret"])
         self._clock = clock
         self._fallos: dict[str, list[float]] = {}
+
+    def cambiar_password(self, password: str) -> None:
+        """Contraseña nueva sin cerrar las sesiones: el secreto de las cookies no cambia."""
+        sal = secrets.token_bytes(16)
+        huella = _hash(password, sal)
+        datos = {
+            "usuario": self._usuario,
+            "sal": sal.hex(),
+            "hash": huella.hex(),
+            "secret": self._secret.hex(),
+        }
+        tmp = self._path.with_name(self._path.name + ".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(datos, f)
+        tmp.replace(self._path)
+        self._sal, self._hash = sal, huella
 
     def _recientes(self, clave: str) -> list[float]:
         ahora = self._clock()

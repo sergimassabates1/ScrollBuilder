@@ -89,6 +89,10 @@ def _parser() -> argparse.ArgumentParser:
         metavar="CODE" if en else "CODIGO",
         help=_t("Lo que preparaste en el móvil (usuario, idioma y proyectos; nunca contraseñas)"),
     )
+    vi = sub.add_parser(
+        "vincular", help=_t("Vincula este equipo a tu cuenta (lo usa el instalador)")
+    )
+    vi.add_argument("--cancelable", action="store_true", help=argparse.SUPPRESS)
     doc = sub.add_parser("doctor", help=_t("Dice qué falla y cómo arreglarlo"))
     doc.add_argument(
         "--servicio",
@@ -606,6 +610,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _error("`try` uses its own temporary config: remove --config")
         _claude_al_alcance()
         return prueba.probar(args.port, abrir=not args.no_abrir)
+    if args.cmd == "vincular":
+        from bandeja import instalar, vincular
+        from bandeja.config import Config, cargar_config, ruta_config
+        from bandeja.cuentas import Cuentas, nombre_equipo
+
+        ruta = (args.config or ruta_config()).expanduser().resolve()
+        instalar.fijar_idioma(ruta)
+        if ruta.is_file():
+            cfg = cargar_config(args.config)
+        else:  # el puerto que elegirá `init`: el de siempre puede tenerlo otro programa
+            cfg = Config(port=instalar.puerto_para_instalar(ruta)[0])
+        cuentas = Cuentas(cfg.auth_path.parent, cfg.cuentas_url)
+        ok = vincular.vincular(cuentas, cfg.port, nombre_equipo(), cancelable=args.cancelable)
+        return 0 if ok else 1
     if args.cmd == "doctor":
         from bandeja import instalar
 

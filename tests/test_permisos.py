@@ -399,7 +399,11 @@ def test_gpu_usar_no_se_permite_solo_y_los_demas_subcomandos_siguen(
     assert not permitida("uv run bandeja actualizar activar")
     # La pasada de la cola la lanza su temporizador, no una conversación.
     assert not permitida("uv run bandeja cola pasada")
-    antes_valian = [c for c in (sub.choices or {}) if c not in ("gpu", "actualizar", "cola")]  # type: ignore[union-attr]
+    # Vincular decide quién puede entrar en este equipo: nunca sin preguntar.
+    assert not permitida("uv run bandeja vincular")
+    antes_valian = [
+        c for c in (sub.choices or {}) if c not in ("gpu", "actualizar", "cola", "vincular")
+    ]  # type: ignore[union-attr]
     for c in (*antes_valian, "proyectos", "gpu estado"):
         for antes in prefijos[:2]:
             assert permitida(f"{antes}uv run bandeja {c}"), c

@@ -72,6 +72,11 @@
   });
   const ajustar = (valor) => hacer(async () => { S.d = { ...S.d, ...(await api("/api/cuenta", { metodo: "PATCH", cuerpo: { pedirPassword: valor } })) }; });
 
+  const ponerPassword = () => hacer(async () => {
+    S.d = { ...S.d, ...(await api("/api/cuenta/password", { metodo: "POST", errorPropio: true, cuerpo: { password: S.nueva || "" } })) };
+    S.nueva = "";
+  });
+
   // Cómo se llega desde fuera: la dirección, lo que está haciendo el túnel automático o cómo activarlo.
   function fuera(d) {
     const f = d.fuera || {};
@@ -108,6 +113,20 @@
         texto("Tus proyectos y conversaciones no salen de aquí: la cuenta guarda tu correo, el nombre y la dirección de este equipo y cuándo se vincula y se usa."),
         d.pedirPassword ? null : texto("Quien entre en tu cuenta podrá usar este equipo: protégela con la verificación en dos pasos. Después puedes pedir también la contraseña aquí."),
         err, h("div", { class: "cta-b" }, btn("Vincular este equipo", vincular, true)));
+      return;
+    }
+    if (d.sinPassword) { // creada entrando con la cuenta: sin contraseña no se puede quitar
+      const nueva = h("input", { type: "password", id: "cta-nueva", autocomplete: "new-password", minlength: "12", value: S.nueva || "", oninput: (ev) => { S.nueva = ev.target.value; } });
+      poner(nodo,
+        h("h3", {}, d.correo || "Cuenta vinculada"),
+        texto(`Este equipo («${d.equipo || "PC"}») está en tu cuenta.`),
+        fuera(d),
+        texto("Entras con tu cuenta. Si quieres entrar también sin ella, pon una contraseña."),
+        h("label", { class: "cta-t", for: "cta-nueva" }, "Contraseña (12 o más)"),
+        nueva, err,
+        h("div", { class: "cta-b" }, btn("Guardar contraseña", ponerPassword, true),
+          h("a", { class: "btn", href: d.servicio, target: "_blank", rel: "noopener" }, "Ver tus equipos ↗"),
+          btn("Cerrar sesión aquí", salir)));
       return;
     }
     const casilla = h("input", { type: "checkbox", role: "switch", id: "cta-pass", onchange: (ev) => ajustar(ev.target.checked) });

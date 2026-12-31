@@ -240,6 +240,7 @@ MODULOS = (
     "vencimientos",
     "versiones",
     "versiones_web",
+    "vincular",
     "vistas_uso",
     "visuales",
     "volcado",

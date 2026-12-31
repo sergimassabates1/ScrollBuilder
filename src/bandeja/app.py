@@ -2471,6 +2471,7 @@ def crear_app(
             ),
             abrir_sesion=abrir_sesion,
             comprobar_password=comprobar_password,
+            poner_password=auth.cambiar_password,
             protegido=protegido,
             leer_json=_json,
             acceso=acceso_,

@@ -31,14 +31,20 @@ xattr -w com.apple.quarantine "0081;00000000;Safari;" "$app"
 xattr -r -w com.apple.quarantine "0081;00000000;Safari;" "$app/Contents"
 spctl --assess --type execute -vv "$app" 2>&1 | tee proof/gatekeeper.txt || true
 
-"$app/Contents/MacOS/ScrollBuilder"
+res="$app/Contents/Resources"
+osascript -l JavaScript "$res/window.js" "$res" --demo "$PWD/proof/ventanas"
+test -s proof/ventanas/es-account.png
+ok "the window paints every state"
+
+"$app/Contents/MacOS/ScrollBuilder" &
 waitfor test -x "$HOME/.local/bin/bandeja" || { shot 1-failed; exit 1; }
 sleep 15
 shot 1-installer
-ok "the app alone installed Scroll Builder, through Terminal"
+ok "the app alone installed Scroll Builder, through its own window"
 
-# The username and password are typed by the person in that window; here they are given by hand.
-pkill -f "bandeja init" || true
+# The account is chosen by the person in that window; here it is made by hand.
+pkill -f "window.js" || true
+pkill -f "setup.sh" || true
 printf '%s\n' 'contraseña-de-prueba-1' | "$HOME/.local/bin/bandeja" init --no-interactivo --usuario ci --password-stdin --no-abrir
 waitfor curl -sf -o /dev/null http://127.0.0.1:8790/ || { echo "the app does not answer"; exit 1; }
 ok "account created and the app answers"

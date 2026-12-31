@@ -59,20 +59,19 @@ the program is removed with `install.sh --uninstall`.
 ## Windows and Mac downloads
 
 In the [latest release](https://github.com/sergimassabates1/scrollbuilder/releases/latest): `ScrollBuilder-Setup.exe`
-(Windows) and `Scroll-Builder-mac.dmg` (Intel or Apple chip Macs). When you open them, a window installs whatever is
-missing: Claude Code, which asks you to sign in from your browser, uv and Scroll Builder, which asks for a username and a password.
+(Windows) and `Scroll-Builder-mac.dmg` (Intel or Apple chip Macs). When you open them, a single window (no terminal) installs
+whatever is missing, asks you to sign in to Claude in your browser and creates your account, with Google or with a username and a password.
 
 - **They are not signed, so the system warns you.** Windows: “More info” → “Run anyway”. Mac: close the warning, open
   System Settings → Privacy & Security and click “Open Anyway”.
 - **Windows:** if you do not have Ubuntu (WSL2), Windows installs it, asks for permission and may ask you to restart; it
-  continues by itself when you come back. Ubuntu asks you to make up a username and a password: then type `exit`.
+  continues by itself when you come back. The installer creates the Ubuntu user, without a password (for `sudo`: `wsl -u root`).
 - **Mac:** drag Scroll Builder to Applications and open it. If Apple's developer tools are missing, it opens their
   installer and waits for you to finish.
 - Afterwards, the same icon opens the app. Uninstalling the `.exe`, or moving the Mac app to the Trash, removes
   only the shortcut: the program is removed with `install.sh --uninstall` (on Windows, inside Ubuntu).
-- **Tested** on GitHub's machines (Windows and an Intel Mac), with Ubuntu already there and a simulated Claude. **Not
-  tested:** the installer putting Ubuntu, Claude Code or Apple's tools, the Windows restart, the real sign in and daily
-  use. On an Apple chip Mac it installed, but the test did not finish. [Tell us what breaks](https://github.com/sergimassabates1/scrollbuilder/issues).
+- The windows are new and **have not been tried on a Windows PC or a Mac yet**. **Neither have:** the installer putting Ubuntu, Claude Code or Apple's tools, the Windows restart, the real sign in and daily
+  use. [Tell us what breaks](https://github.com/sergimassabates1/scrollbuilder/issues).
 
 ## Installing it
 Requirements: Linux, macOS or Windows with WSL2, curl and your own Claude account (a paid plan or API).

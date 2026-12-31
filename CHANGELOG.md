@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - Feed: las tarjetas enseñan menos texto. Ves la decisión y todas las respuestas, y el resto está tras «Detalle».
+- **El instalador de Windows y Mac ya no abre ninguna terminal** (en cuanto se publiquen los instaladores nuevos): una ventana instala, te pide entrar en Claude y crear tu cuenta, con Google o con usuario y contraseña. En Windows ya no hay que inventarse un usuario de Ubuntu. Quien crea su cuenta con Google puede ponerse una contraseña en Ajustes › Cuenta.
 - **La onda del micro separa mejor la voz del silencio.** En silencio queda en una línea de puntos tenues; al hablar, las barras suben mucho más.
 - **El micrófono abierto nada más entrar ya enseña tus proyectos.** Con el equipo ocupado podía quedarse solo con «Sin proyecto», y no podías elegir otro. Si ya habías empezado a dictar o a escribir, eso se queda en «Sin proyecto» hasta que toques uno.
 - **El dictado ya no se queda en blanco si el navegador falla al abrir el sonido.** A veces grababa sin escribir nada y al parar se perdía lo dicho; ahora sigue solo con la otra grabación.

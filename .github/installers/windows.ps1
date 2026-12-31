@@ -30,6 +30,9 @@ $link = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 "shortcut: $($link.TargetPath)" | Tee-Object -Append proof\steps.txt
 Check (Test-Path $link.TargetPath) 'the shortcut points to a PowerShell that exists'
 
+& powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File "$dir\setup.ps1" -Demo "$pwd\proof\ventanas"
+Check (Test-Path proof\ventanas\es-account.png) 'the window paints every state'
+
 $done = $false
 foreach ($i in 1..60) {
     Start-Sleep 10
@@ -41,7 +44,7 @@ Shot '1-installer'
 Copy-Item "$dir\setup.log" proof\setup-first.log -ErrorAction SilentlyContinue
 Check $done 'the .exe alone installed Scroll Builder inside Ubuntu'
 
-# The username and password are typed by the person in that window; here they are given by hand.
+# The account is chosen by the person in that window; here it is made by hand.
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -like '*setup.ps1*' |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 wsl.exe --terminate Ubuntu

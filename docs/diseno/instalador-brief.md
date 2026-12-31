@@ -51,6 +51,7 @@ Idioma del sistema: español si es `es-*`; si no, inglés. «·» separa título
 | Claude Code did not install. · …I cannot find it. | No se ha instalado Claude Code. | Claude Code didn't install. |
 | You are not signed in to Claude. | No has entrado en Claude. | You're not signed in to Claude. |
 | uv did not install. · Scroll Builder did not install. | No se ha instalado Scroll Builder. | Scroll Builder didn't install. |
+| Scroll Builder did not start. | Está instalado, pero no arranca en este equipo. | It's installed, but it won't start on this computer. |
 | Ubuntu no queda instalado (Windows) | No se ha instalado Ubuntu. | Ubuntu didn't install. |
 | Sin conexión | No hay internet. Conéctate y reintenta. | No internet. Connect and try again. |
 | Cualquier otro | Algo ha fallado. | Something went wrong. |

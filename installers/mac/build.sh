@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds "Scroll Builder.app" as Scroll-Builder-mac.zip and, on a Mac, as Scroll-Builder-mac.dmg.
-# Double-click opens Terminal and runs the guided setup; once installed it only opens the app in the
+# Double-click opens the setup window (no Terminal); once installed it only opens the app in the
 # browser. Not notarized: macOS will ask.
 #
 #   installers/mac/build.sh [output folder]     (default: dist)
@@ -18,8 +18,9 @@ stage="$work/stage"
 app="$stage/Scroll Builder.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
 cp "$root/install.sh" "$root/installers/setup.sh" "$app/Resources/"
-cp "$here/open.command" "$app/Resources/"
-chmod 755 "$app/Resources/setup.sh" "$app/Resources/open.command"
+cp "$here/window.js" "$root/installers/ui/textos.json" "$app/Resources/"
+cp "$root/src/bandeja/web/icon-192.png" "$app/Resources/icon.png"
+chmod 755 "$app/Resources/setup.sh"
 # The icon: the app's own logo, wrapped as .icns.
 python3 - "$root/src/bandeja/web/icon-512.png" "$app/Resources/icon.icns" << 'ICNS'
 import struct, sys
@@ -30,14 +31,18 @@ open(sys.argv[2], "wb").write(b"icns" + struct.pack(">I", len(entry) + 8) + entr
 ICNS
 cat > "$app/MacOS/ScrollBuilder" << 'LAUNCH'
 #!/bin/sh
-# A downloaded app's files carry Apple's quarantine mark, and Terminal would block the script a
-# second time. A script written now has no mark: it only calls the one inside the app.
+# Once installed: open the app in the browser. Otherwise, the setup window.
 res="$(cd "$(dirname "$0")/../Resources" && pwd)"
-dir="$(mktemp -d)"
-quoted="$(printf '%s' "$res/open.command" | sed "s/'/'\\\\''/g")"
-printf "#!/bin/sh\nexec sh '%s'\n" "$quoted" > "$dir/Scroll Builder.command"
-chmod 755 "$dir/Scroll Builder.command"
-exec open -a Terminal "$dir/Scroll Builder.command"
+config="${BANDEJA_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/bandeja/config.toml}"
+port="$(sed -n 's/^port *= *\([0-9][0-9]*\).*/\1/p' "$config" 2> /dev/null | head -n 1)"
+url="http://127.0.0.1:${port:-8790}"
+if [ -f "$(dirname "$config")/auth.json" ] && curl -s -o /dev/null --max-time 2 "$url/api/yo"; then
+  exec open "$url"
+fi
+# An app gets a very short PATH: take the one the person has in Terminal.
+path="$("${SHELL:-/bin/zsh}" -lc 'printf %s "$PATH"' 2> /dev/null < /dev/null | tail -n 1)"
+case "$path" in */usr/bin*) PATH="$path"; export PATH ;; esac
+exec osascript -l JavaScript "$res/window.js" "$res"
 LAUNCH
 chmod 755 "$app/MacOS/ScrollBuilder"
 cat > "$app/Info.plist" << PLIST

@@ -66,6 +66,7 @@ PENDIENTES_MAX = 200
 PENDIENTES_POR_IP = 10
 LOCALES = ("127.0.0.1", clave_ip("::1"))
 CUERPO_MAX = 4096
+PASSWORD_MIN = 12
 SIN_RASTRO = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 SIN_SERVICIO = "No llego al servicio de cuentas. Entra con tu usuario y contraseña."
 
@@ -184,7 +185,19 @@ class Cuentas:
             "correo": d.get("correo"),
             "equipo": d.get("nombre"),
             "pedirPassword": self.pide_password,
+            "sinPassword": bool(d.get("sinPassword")),
         }
+
+    def marcar(self, **cambios: bool) -> None:
+        """Las marcas de la vinculación (`sinPassword`: la cuenta es la única forma de entrar;
+        `abrirFuera`: falta abrir el acceso desde fuera). Sin vinculación no hace nada."""
+        with self._candado:
+            d = self._leer()
+            if d:
+                self._guardar({**d, **cambios})
+
+    def pendiente_abrir(self) -> bool:
+        return bool(self._leer().get("abrirFuera"))
 
     # --- con el servicio ---------------------------------------------------------------------
 
@@ -309,6 +322,8 @@ class Cuentas:
                 "nombre": nombre,
                 "llave": r["llave"],
                 "pedirPassword": self.pide_password,
+                # Vincular otra vez no crea una contraseña.
+                **({"sinPassword": True} if previa.get("sinPassword") else {}),
             }
         )
         if previa:  # se vinculó otra vez: la entrada vieja sobra en la lista de equipos
@@ -319,6 +334,8 @@ class Cuentas:
         """Olvida la cuenta aquí siempre; queda solo si se pide la contraseña, para cuando se
         vincule otra vez. Devuelve si el servicio también se enteró."""
         d = self._leer()
+        if d.get("sinPassword"):
+            raise ErrorCuenta(409, i18n.t("Pon antes una contraseña: sin ella no podrías entrar."))
         if self.ruta.exists():
             self._guardar({"pedirPassword": self.pide_password})
         if not d:
@@ -394,6 +411,8 @@ class Cuentas:
             raise ErrorCuenta(
                 409, i18n.t("Este Scroll Builder no está vinculado a ninguna cuenta.")
             )
+        if pedir_password and d.get("sinPassword"):
+            raise ErrorCuenta(409, i18n.t("Pon antes una contraseña: sin ella no podrías entrar."))
         self._guardar({**d, "pedirPassword": pedir_password})
 
     # --- la contraseña, una vez por dispositivo -------------------------------------------------
@@ -427,6 +446,7 @@ def rutas(
     de_confianza: Callable[[Request], bool],
     abrir_sesion: Callable[[Request, bool], Response],
     comprobar_password: Callable[[Request, str], Awaitable[int]],
+    poner_password: Callable[[str], None],
     protegido: Callable[[bool], Callable[[Handler], Handler]],
     leer_json: Callable[[Request], Awaitable[dict[str, Any]]],
     acceso: Acceso,
@@ -526,6 +546,9 @@ def rutas(
             return JSONResponse({"falta": "password"}, headers=SIN_RASTRO)
         else:
             log.info(i18n.t("entrada con la cuenta"))
+            if cuentas.pendiente_abrir():  # se vinculó desde el instalador, sin servidor en marcha
+                cuentas.marcar(abrirFuera=False)
+                await _abrir_fuera()
             resp = abrir_sesion(request, False)
         return _cerrar(resp)
 
@@ -566,9 +589,25 @@ def rutas(
 
     @protegido(True)
     async def desvincular(request: Request) -> Response:
-        avisado = await _fuera(cuentas.desvincular)
+        try:
+            avisado = await _fuera(cuentas.desvincular)
+        except ErrorCuenta as exc:
+            raise ErrorHttp(exc.status, {"error": exc.detalle}) from exc
         await _fuera(acceso.cerrar_solo)
         return JSONResponse({**cuentas.estado(), "avisado": avisado})
+
+    @protegido(True)
+    async def password(request: Request) -> Response:
+        """La primera contraseña de quien creó su cuenta entrando con Google: no hay una anterior
+        que pedir. Solo vale mientras no la tenga."""
+        nueva = (await leer_json(request)).get("password")
+        if not cuentas.estado()["sinPassword"]:
+            raise ErrorHttp(409, {"error": i18n.t("Este Scroll Builder ya tiene contraseña.")})
+        if not isinstance(nueva, str) or not PASSWORD_MIN <= len(nueva) <= 1024:
+            raise ValueError(i18n.t("La contraseña necesita 12 caracteres o más."))
+        await _fuera(poner_password, nueva)
+        cuentas.marcar(sinPassword=False)
+        return JSONResponse(cuentas.estado())
 
     @protegido(True)
     async def abrir(request: Request) -> Response:
@@ -598,6 +637,7 @@ def rutas(
         Route("/api/cuenta", ver),
         Route("/api/cuenta", ajustar, methods=["PATCH"]),
         Route("/api/cuenta/vincular", vincular, methods=["POST"]),
+        Route("/api/cuenta/password", password, methods=["POST"]),
         Route("/api/cuenta/acceso", abrir, methods=["POST"]),
         Route("/api/cuenta/desvincular", desvincular, methods=["POST"]),
     ]
