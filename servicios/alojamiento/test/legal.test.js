@@ -89,6 +89,38 @@ describe("legal", () => {
     assert.equal(await e.objetos(), antes);
   });
 
+  test("restaurar no quita «Conservar»: hay que levantarlo desde el panel", async () => {
+    const otra = await e.instalacion();
+    await e.publicar(otra, "retenida", { "index.html": "x" });
+    const antes = await e.objetos();
+    await e.panel({ accion: "retirar", sitio: "retenida", hechos: "Estafa", base: "Condiciones" });
+    await e.panel({ accion: "conservar", sitio: "retenida" });
+    const ficha = (await e.panel({ buscar: "retenida" })).texto;
+    assert.ok(ficha.includes("se conserva por orden") && ficha.includes('value="soltar"'));
+    const restaurar = () => e.panel({ accion: "restaurar", sitio: "retenida", hechos: "Reclamación", base: "Condiciones" });
+    assert.ok((await restaurar()).texto.includes("No se restaura"));
+    await e.api(otra, "DELETE", "/v1/sitios/retenida");
+    assert.equal(await e.objetos(), antes);
+    assert.ok((await e.panel({ accion: "soltar", sitio: "retenida" })).texto.includes("Ya no se conserva;"));
+    assert.ok((await e.panel({ accion: "soltar", sitio: "retenida" })).texto.includes("No se conservaba"));
+    assert.ok((await restaurar()).texto.includes("Restaurada"));
+    assert.equal((await e.web("retenida")).status, 200);
+  });
+
+  test("levantado «Conservar» con el plazo vencido, la limpieza borra los ficheros", async () => {
+    const otra = await e.instalacion();
+    await e.publicar(otra, "vencida", { "index.html": "x" });
+    await e.panel({ accion: "retirar", sitio: "vencida", origen: "orden", hechos: "Orden", base: "Norma" });
+    await e.panel({ accion: "conservar", sitio: "vencida" });
+    await e.api(otra, "DELETE", "/v1/instalacion");
+    await e.db.prepare("UPDATE sitios SET retirada = retirada - ? WHERE nombre = 'vencida'").bind(185 * DIA).run();
+    const antes = await e.objetos();
+    assert.ok((await e.panel({ accion: "soltar", sitio: "vencida" })).texto.includes("próxima limpieza"));
+    await (await e.mf.getWorker()).scheduled({ cron: "17 3 * * *" });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await e.objetos(), antes - 1);
+  });
+
   test("punto de contacto para órdenes, en español e inglés", async () => {
     const t = await (await e.pedir("api", "/aviso-legal")).text();
     assert.ok(t.includes("ordenes@example.com") && t.includes('lang="en"'));
@@ -174,8 +206,8 @@ describe("legal", () => {
     await e.panel({ accion: "retirar", sitio: "sin-dueno", hechos: "Estafa", base: "Condiciones" });
     await e.api(otra, "DELETE", "/v1/instalacion");
     await e.panel({ accion: "conservar", sitio: "sin-dueno" });
-    assert.ok((await e.panel({ accion: "restaurar", sitio: "sin-dueno", hechos: "Reclamación", base: "Condiciones" })).texto.includes("no se restaura"));
-    await e.db.prepare("UPDATE sitios SET conservar = NULL WHERE nombre = 'sin-dueno'").run();
+    assert.ok((await e.panel({ accion: "restaurar", sitio: "sin-dueno", hechos: "Reclamación", base: "Condiciones" })).texto.includes("No se restaura"));
+    assert.ok((await e.panel({ accion: "soltar", sitio: "sin-dueno" })).texto.includes("Ya no se conserva;"));
     await e.panel({ accion: "restaurar", sitio: "sin-dueno", hechos: "Reclamación", base: "Condiciones" });
     await (await e.mf.getWorker()).scheduled({ cron: "17 3 * * *" });
     await new Promise((r) => setTimeout(r, 300));

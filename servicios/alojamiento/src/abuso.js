@@ -2,7 +2,7 @@
 // viaja en cada formulario, así otra web no puede disparar acciones en su nombre.
 import { cortado, cuerpo, retiradaPor } from "./api.js";
 import { enviar } from "./correo.js";
-import { purgar } from "./limpieza.js";
+import { purgar, RETIRADO_MS } from "./limpieza.js";
 import { denuncia, MOTIVOS, pagina } from "./paginas.js";
 import { enlaces } from "./textos.js";
 import { azar, cabe, correr, DIA_MS, esc, Fallo, fila, filas, iguales, redDe, sha } from "./util.js";
@@ -106,12 +106,12 @@ async function hacer(env, ctx, d, ahora) {
       await decidir(env, ctx, d, sitio, "sin_retirada", "web", ahora);
       return `Apuntado sin retirar: ${sitio}`;
     case "restaurar": {
-      // Con la cuenta borrada, restaurar borraría los ficheros: no mientras una autoridad mande guardarlos.
-      if (await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE nombre = ? AND conservar IS NOT NULL AND (instalacion IS NULL OR instalacion IN (SELECT id FROM instalaciones WHERE hash LIKE 'borrada:%'))", sitio)) return "Una autoridad manda conservarla y su cuenta está borrada: no se restaura.";
       const r = await correr(env.DB, `UPDATE sitios SET estado = CASE WHEN version IS NULL OR instalacion IS NULL
         OR instalacion IN (SELECT id FROM instalaciones WHERE hash LIKE 'borrada:%') THEN 'borrada' ELSE 'activa' END,
-        version = CASE WHEN instalacion IS NULL OR instalacion IN (SELECT id FROM instalaciones WHERE hash LIKE 'borrada:%') THEN NULL ELSE version END, retirada = NULL, conservar = NULL, reserva = NULL WHERE nombre = ? AND estado = 'retirada'`, sitio);
-      if (!r.meta.changes) return `No estaba retirada: ${sitio}`;
+        version = CASE WHEN instalacion IS NULL OR instalacion IN (SELECT id FROM instalaciones WHERE hash LIKE 'borrada:%') THEN NULL ELSE version END, retirada = NULL, reserva = NULL WHERE nombre = ? AND estado = 'retirada' AND conservar IS NULL`, sitio);
+      // Restaurada, quien publicó podría borrar los ficheros (o se borrarían solos, sin cuenta): antes se levanta la orden.
+      if (!r.meta.changes) return (await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE nombre = ? AND estado = 'retirada'", sitio))
+        ? `No se restaura: una autoridad manda conservarla. Si ya ha levantado la orden, pulsa antes «Levantar Conservar»: ${sitio}` : `No estaba retirada: ${sitio}`;
       // Una reclamación aceptada devuelve también el derecho a publicar.
       await correr(env.DB, "UPDATE instalaciones SET revocada = NULL WHERE id = (SELECT instalacion FROM sitios WHERE nombre = ?)", sitio);
       await decidir(env, ctx, d, sitio, "restaurada", "web", ahora);
@@ -126,6 +126,11 @@ async function hacer(env, ctx, d, ahora) {
     case "conservar": // una autoridad manda guardarla: no se borra al vencer el plazo ni a mano
       if (!(await correr(env.DB, "UPDATE sitios SET conservar = 1 WHERE nombre = ? AND estado = 'retirada'", sitio)).meta.changes) return "Retírala antes.";
       return `Se conserva: ${sitio}`;
+    case "soltar": // la autoridad levanta la orden: vuelven los plazos de siempre
+      if (!(await correr(env.DB, "UPDATE sitios SET conservar = NULL WHERE nombre = ? AND conservar IS NOT NULL", sitio)).meta.changes) return `No se conservaba: ${sitio}`;
+      return (await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE nombre = ? AND retirada < ?", sitio, ahora - RETIRADO_MS))
+        ? `Ya no se conserva y su plazo ha vencido: los ficheros se borran en la próxima limpieza (cada noche): ${sitio}`
+        : `Ya no se conserva; los ficheros se borran al cumplirse 6 meses de la retirada: ${sitio}`;
     case "reservar":
       return (await reservar(env, sitio, ahora)) ? `Sin avisar seis semanas más: ${sitio}` : "No se puede: no está retirada o ya se han agotado las seis semanas y su prórroga.";
     case "bloquear": {
@@ -170,7 +175,7 @@ export async function admin(request, env, ctx) {
   if (d.get("accion") === "csv") return csv(env);
   const hecho = await hacer(env, ctx, d, ahora), corte = await cortado(env);
   const buscada = campo(d, "buscar", 40).toLowerCase(), desde = Math.max(0, Number(d.get("desde")) || 0);
-  const COLS = "SELECT nombre, estado, instalacion FROM sitios";
+  const COLS = "SELECT nombre, estado, instalacion, conservar FROM sitios";
   const una = buscada ? await filas(env.DB, `${COLS} WHERE nombre = ?`, buscada) : [];
   const retiradas = await filas(env.DB, `${COLS} WHERE estado = 'retirada' ORDER BY retirada DESC LIMIT 200`);
   const sitios = await filas(env.DB, `${COLS} WHERE estado != 'retirada' ORDER BY creada DESC LIMIT 100`);
@@ -178,8 +183,8 @@ export async function admin(request, env, ctx) {
   const total = (await fila(env.DB, `SELECT COUNT(*) AS n ${sinDecidir}`, buscada)).n;
   const den = await filas(env.DB, `SELECT id, sitio, url, motivo, detalle, nombre, correo, creada ${sinDecidir}
     ORDER BY CASE motivo WHEN 'menores' THEN 0 WHEN 'terrorismo' THEN 0 WHEN 'amenazas' THEN 1 WHEN 'suplantacion' THEN 2 WHEN 'estafa' THEN 2 ELSE 3 END, creada LIMIT 100 OFFSET ?2`, buscada, desde);
-  const web = (s) => `<hr><p><strong>${esc(s.nombre)}</strong> · ${esc(s.estado)}</p>${s.estado === "retirada"
-    ? orden(clave, { sitio: s.nombre }, `${porque("Reclamación aceptada")}${boton("restaurar", "Restaurar")} ${boton("purgar", "Borrar ficheros")} ${boton("conservar", "Conservar (orden de autoridad)")} ${boton("reservar", "No avisar (6 semanas; una prórroga)")}`) +
+  const web = (s) => `<hr><p><strong>${esc(s.nombre)}</strong> · ${esc(s.estado)}${s.conservar ? " · se conserva por orden de autoridad" : ""}</p>${s.estado === "retirada"
+    ? orden(clave, { sitio: s.nombre }, `${porque("Reclamación aceptada")}${boton("restaurar", "Restaurar")} ${boton("purgar", "Borrar ficheros")} ${s.conservar ? boton("soltar", "Levantar Conservar (orden terminada)") : boton("conservar", "Conservar (orden de autoridad)")} ${boton("reservar", "No avisar (6 semanas; una prórroga)")}`) +
       orden(clave, { sitio: s.nombre, origen: "orden" }, `${porque("")}${categoria()}${noAvisar}${boton("retirar", "Apuntar orden de autoridad")}`)
     : orden(clave, { sitio: s.nombre, instalacion: s.instalacion ?? "" }, `${porque("")}${categoria()}${esOrden}${noAvisar}${boton("retirar", "Retirar")}${s.instalacion ? ` ${boton("bloquear", "Bloquear su instalación")}` : ""}`)}`;
   return pagina("Panel", `${hecho ? `<p><strong>${esc(hecho)}</strong></p>` : ""}

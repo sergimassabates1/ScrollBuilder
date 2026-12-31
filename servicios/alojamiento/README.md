@@ -68,6 +68,7 @@ reclamar, plazo_dias}`. Hay que enseñárselo a quien publicó.
 - `/condiciones` (con el encargo), `/privacidad` y `/aviso-legal`: textos en `src/textos.js`, con los datos del
   titular de las variables `TITULAR_*`. Borradores sin revisión de abogado.
 - Lo que una autoridad manda conservar no se borra a los 6 meses («Conservar» en el panel).
+  Mientras esté puesto no se restaura; si la autoridad levanta la orden, «Levantar Conservar» devuelve los plazos.
 - Correo (acuse, decisión y aviso): envío de Cloudflare (enlace `CORREO`) y variables `REMITENTE` y `AVISOS_A`.
   Sin remitente no sale.
 
