@@ -60,8 +60,9 @@ Cómo se escribe:
   hagan falta para decidir. Un término necesario se explica en pocas palabras.
 - titulo: de 2 a 6 palabras que dicen qué se decide.
 - subtitulo: una o dos frases con el porqué: qué pasa y por qué se le pregunta.
-- pregunta: la decisión, en una frase directa.
-- Cada opción: un label corto que se entiende solo y un efecto que dice qué pasa si la elige.
+- pregunta: la decisión, en una frase directa de 10 palabras como mucho.
+- Cada opción: un label de 5 palabras como mucho que se entiende solo y un efecto que dice qué
+  pasa si la elige.
 - hicimos y desbloquea: solo si la entrada lo cuenta; si no, cadena vacía.
 
 Lo que no se toca nunca:

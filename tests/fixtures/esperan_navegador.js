@@ -49,6 +49,8 @@ const [base, carpeta, idioma, ancho, lanzador] = process.argv.slice(3, 8);
   const decide = await enviado("/api/esperan/D-2/responder", "POST", () => en("D-2", "o1").click());
   const hecho = await enviado("/api/tareas/D-3", "PATCH", () => en("D-3", "hecho").click());
   await p.waitForTimeout(450);
+  if (await p.locator(".cj-nuevas").isVisible()) await p.locator(".cj-nuevas").click(); // el bocadillo va arriba: la píldora de las nuevas lo tapa hasta tocarla
+  await p.waitForTimeout(600);
   await en("D-4", "comentar").click();
   await post("D-4").locator(".cj-hoja textarea").fill("Hazlo con el logo azul");
   const comenta = await enviado("/api/esperan/D-4/responder", "POST", () => post("D-4").locator(".cj-hoja .c-enviar").click());
@@ -59,6 +61,7 @@ const [base, carpeta, idioma, ancho, lanzador] = process.argv.slice(3, 8);
   };
   await entra("D-6");
   await p.waitForTimeout(450);
+  await post("D-5").locator(".cj-menu-b").click(); // «No la haré» y «No ahora» van en el «⋯»
   await en("D-5", "no").click();
   await p.waitForTimeout(200);
   await p.screenshot({ path: `${carpeta}/esperan-no-${idioma}-${ancho}.png` });
@@ -66,7 +69,10 @@ const [base, carpeta, idioma, ancho, lanzador] = process.argv.slice(3, 8);
   await foto("D-6", "claude");
   const claude = await enviado("/api/tareas/D-6/quien", "POST", () => en("D-6", "claude").click());
   await entra("D-7");
-  const luego = await enviado("/api/mazo/posponer", "POST", () => en("D-7", "luego").click());
+  const luego = await enviado("/api/mazo/posponer", "POST", async () => {
+    await post("D-7").locator(".cj-menu-b").click();
+    await post("D-7").locator(".cj-menu-l button", { hasText: idioma === "en" ? "Not now" : "No ahora" }).click();
+  });
   console.log(JSON.stringify({ errores, desbordaba, antes, copiado, valor, correo, decide, hecho, comenta, no, claude, luego }));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

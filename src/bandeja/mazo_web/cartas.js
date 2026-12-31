@@ -624,11 +624,15 @@
       const detalle = filas.every((f) => f.vacio) && !extra && !ficha ? [] : [hnd, extra, ficha].filter(Boolean);
       // lo que una carta no deja plegar: se lee antes de contestar
       const vista = c.aLaVista ? h("p", { class: "cj-post-vista" }, h("b", {}, c.aLaVista.k), " ", ENL(c.aLaVista.v)) : null;
-      // «Ver más», el único del post. `ajustarPosts` lo quita si no hay nada recortado ni detalle.
+      // Compacto (DESIGN.md, «Post compacto»): lo que hace falta para contestar y nada más; lo demás, tras «Detalle». Lo que se lee antes de
+      // decidir (permiso, legal, sin vuelta atrás, dinero) se queda como estaba.
+      const compacto = ["pregunta", "resultado", "espera"].includes(c.tipo) && !multiPaso && !pasos.some((p) => p.permiso || p.informativo || p.entero) && !P.pideTocar(c);
+      // «Ver más» («Detalle» en un post compacto), el único del post. `ajustarPosts` lo quita si no hay nada recortado ni detalle.
+      v.compacto = compacto;
       const btnMas = PZ.verMas((abierto) => {
         abrirPost(v, abierto);
         if (!abierto && v.el.getBoundingClientRect().top < 0) v.el.scrollIntoView({ block: "start" }); // al plegar no se pierde el sitio
-      }, "post");
+      }, "post", compacto ? "Detalle" : undefined);
       btnMas.classList.add("cj-post-mas");
       v.btnMas = btnMas;
       const cuerpo = c.texto ? PZ.texto(h("p", { class: "cj-post-texto" }, ENL(c.texto)), btnMas, "cj-post-cuerpo cortado") : null;
@@ -693,20 +697,24 @@
       btnTarde.addEventListener("click", enPost(() => masTarde(F, c)));
       btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, enteraDe(c)); }));
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
-      menuPost(cab, conv, ...enMenu, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
+      // `ui.compacta`: lo que un tipo lleva al pie y en el post compacto va arriba (el bocadillo) y en el «⋯»
+      const suyo = compacto && (uiDe(c) || {}).compacta ? uiDe(c).compacta(ctx, F, c, v) : { menu: [] };
+      menuPost(cab, conv, ...enMenu, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, ...suyo.menu, btnDescartar);
+      if (suyo.comentar) { suyo.comentar.replaceChildren(trazo(BOCADILLO), h("span", { class: "cj-oculto" }, "Comentar")); cab.querySelector(".cj-post-der").append(suyo.comentar); }
       // Las respuestas con símbolo comparten fila al pie con comentar y «abrir en vivo». Sin símbolos ni pulgares (una pregunta, un Sí / No)
       // esos dos van arriba, junto al «⋯», y la publicación no gasta una fila más.
       const arriba = !resp.classList.contains("simbolos") && votar.hidden;
       if (arriba) cab.querySelector(".cj-post-der").append(...[comentar, vivo].filter(Boolean));
       const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, votar.hidden ? null : votar, arriba ? null : comentar, arriba ? null : vivo);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
-      const enlaces = h("div", { class: "cj-post-enlaces" }, cuerpo ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
+      if (compacto) cab.querySelector(".cj-post-der").prepend(btnMas);
+      const enlaces = h("div", { class: "cj-post-enlaces" }, cuerpo || compacto ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
       const alto = P.conMiniatura(c, medios)
         ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, manual, cuerpo, enlaces, lamina), portadas), vista, metas]
         : [titulo, manual, cuerpo, enlaces, lamina, vista, portadas, metas];
       // crear un proyecto: se ve entero lo que se va a ejecutar antes de decir que sí
-      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
+      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}${compacto ? " compacto" : ""}${compacto && P.preguntaDePost(c) ? " preguntada" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
         cab, c.para ? h("p", { class: "cj-post-para" }, "El proyecto espera tu respuesta para seguir") : null, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);

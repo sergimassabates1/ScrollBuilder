@@ -668,3 +668,13 @@ textarea.esp-campo{display:block;max-height:46vh;overflow-y:auto}
 .esp-pie{display:flex;flex-wrap:wrap;gap:0 var(--e4)}
 .cj-post .esp-pie .cj-link,.esp-pie .cj-link{min-height:44px;padding:0;color:var(--muted);font-size:var(--letra-2)}
 .cj-resp.t-espera .pasos-pc ol{max-height:none}
+
+/* Post compacto (DESIGN.md, «Post compacto»): plegado enseña la decisión y las respuestas; «Detalle», arriba, abre el resto. */
+.cj-post.compacto .cj-post-der .cj-post-mas{position:relative;order:0;min-height:24px;padding:0;border:0;background:none}
+.cj-post.compacto .cj-post-der .cj-post-mas::after{content:"";position:absolute;inset:-10px -8px} /* 44 px para el dedo */
+.cj-post.compacto:not(.abierto) .cj-lamina,.cj-post.compacto:not(.abierto) .cj-op-t small,.cj-post.compacto.preguntada:not(.abierto) .cj-post-cuerpo{display:none}
+.cj-post.compacto:not(.abierto):is([data-tipo="resultado"],[data-tipo="espera"]) .cortado>.cj-post-texto{-webkit-line-clamp:1}
+.cj-post.compacto .cj-resp:not(.letras,.dos) .cj-op-t{justify-content:center;text-align:center}
+.cj-post.compacto .cj-op.rec:not(.on,.voz-elegida){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.cj-post.compacto .cj-op.rec:not(.on,.voz-elegida) .cj-letra{border-color:var(--on-accent);color:var(--on-accent)}
+.cj-post.compacto .cj-op .pz-rec{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} /* el relleno ya lo dice; el lector de pantalla la sigue oyendo */

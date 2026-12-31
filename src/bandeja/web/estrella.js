@@ -21,7 +21,8 @@
     tarjeta = null;
     // El foco no se pierde: va a lo primero que se puede tocar del Feed.
     if (dentro && seVe(feed)) {
-      const sitio = feed.querySelector(".cj-post button, .cj-post a[href]") || feed.closest(".cj-vista")?.querySelector("button:not([hidden])");
+      // Que se vea: en un post compacto lo primero del DOM es «Detalle», que se oculta si no hay nada que abrir.
+      const sitio = [...feed.querySelectorAll(".cj-post button, .cj-post a[href]")].find(seVe) || feed.closest(".cj-vista")?.querySelector("button:not([hidden])");
       if (sitio) sitio.focus({ preventScroll: true });
     }
   }

@@ -147,10 +147,14 @@
       respuestasDe: (c) => (c.dato.ayuda && c.dato.ayuda.quien === "claude" ? [] : [{ id: "hecho", label: "Hecho", primaria: true }]).concat(deClaude(c) ? [{ id: "claude", label: "Enviar tarea a la IA" }] : []),
       ui: {
         sinComentar: true, // va al pie, con las otras dos
+        compacta: (ctx, J, c, v) => {
+          const b = (clase, texto, que, fn) => { const x = ctx.h("button", { class: clase, type: "button", "data-resp": que }, texto); x.addEventListener("click", () => { J.vista = v; fn(); }); return x; };
+          return { comentar: b("cj-comentar", "Comentar", "comentar", () => comentar(ctx, J, c, v)), menu: [b("cj-bar-b", "No la haré", "no", () => noLaHare(ctx, J, c))] };
+        },
         etiquetas: { descartar: "No ahora" },
         dom: (ctx, J, c, st, v) => {
           const falta = ayuda(c) && ayuda(c).falta;
-          return [falta ? ctx.h("p", { class: "esp-falta" }, ctx.h("b", {}, "Falta: "), falta) : null, ...cuerpo(ctx, J, c, v), pie(ctx, J, c, v)].filter(Boolean);
+          return [falta ? ctx.h("p", { class: "esp-falta" }, ctx.h("b", {}, "Falta: "), falta) : null, ...cuerpo(ctx, J, c, v), v.compacto ? null : pie(ctx, J, c, v)].filter(Boolean);
         },
         accion: (ctx, J, c, r) => (r.id === "claude" ? aClaude(ctx, c) : hecha(ctx, c)),
         descartar: (ctx, J, c) => ahoraNo(ctx, c),
