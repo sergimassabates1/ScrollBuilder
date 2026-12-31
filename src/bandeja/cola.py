@@ -26,11 +26,12 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import actualizacion, ci, i18n, recordatorios
+from bandeja import actualizacion, ci, i18n
 from bandeja.config import Config
 from bandeja.git_proyectos import efectivo
 from bandeja.store import Store
@@ -71,6 +72,29 @@ CREATE TABLE IF NOT EXISTS tandas(id INTEGER PRIMARY KEY, pid TEXT, fase TEXT, m
 CREATE TABLE IF NOT EXISTS pruebas(pid TEXT, arbol TEXT, orden TEXT, ok INT, fallos TEXT,
   segundos REAL, PRIMARY KEY(pid, arbol, orden));
 """
+
+
+@dataclass(frozen=True)
+class Turno:
+    """En qué está el commit de una tarea: lo que miran el lanzador y la entrega sola."""
+
+    sha: str
+    at: str  # cuándo entró en la cola
+    revisado: bool = False
+    publicado: bool = False  # en producción
+    union: str = ""  # el commit de `main` con el que entró en la propia app
+    motivo: str = ""  # la cola lo paró o lo devolvió, y por qué
+
+
+def turnos(cfg: Config, store: Store) -> dict[str, Turno]:
+    """Tarea sin cerrar → su commit en una cola encendida. Sin cola, nada."""
+    if not (carpeta_cola(cfg) / "cola.db").is_file():
+        return {}
+    try:
+        return Cola(cfg, store).turnos()
+    except (ErrorCola, OSError, sqlite3.Error, subprocess.SubprocessError):
+        log.exception("cola: no pude mirar qué tareas esperan")
+        return {}
 
 
 class ErrorCola(Exception):
@@ -316,6 +340,50 @@ class Cola:
                 c["estado"], c["motivo"] = SIN_INSTALAR, self._por_que_no_esta()
         return {**self.ajustes(pid), "cambios": cambios}
 
+    def turnos(self) -> dict[str, Turno]:
+        """De cada tarea sin cerrar, el commit que manda: el último que aún espera o, sin
+        ninguno, el último que pidió. Uno sin revisar con otro posterior está sustituido: no
+        espera a nadie."""
+        suyas: dict[str, list[sqlite3.Row]] = {}
+        for pid in self.encendidos():
+            for f in self._todos("SELECT * FROM cambios WHERE pid=? ORDER BY id", pid):
+                tid = str(f["tarea"] or "")
+                if not tid and (sesion := self.store.get("sessions", f["autor"])) is not None:
+                    tid = str(sesion["data"].get("task") or "")
+                doc = self.store.get("tasks", tid) if tid else None
+                if doc is None or doc["data"].get("scope") != pid:
+                    continue
+                if doc["data"].get("status") not in ("done", "cancelled"):
+                    suyas.setdefault(tid, []).append(f)
+        out: dict[str, Turno] = {}
+        for tid, filas in suyas.items():
+            esperan = [
+                f
+                for f in filas
+                if f["estado"] == PUBLICANDO
+                or (
+                    f["estado"] == ESPERANDO
+                    and (f is filas[-1] or self._aprobado(self.ajustes(f["pid"]), f))
+                )
+            ]
+            f = (esperan or filas)[-1]
+            sha, at = str(f["sha"]), str(f["at"])
+            if f["estado"] in (PARADO, DEVUELTO):
+                out[tid] = Turno(sha, at, motivo=str(f["motivo"] or f["estado"]))
+            elif f["estado"] == DENTRO:
+                union = str(f["en_app"] or "")
+                # Sin la actualización sola nadie la va a instalar: no hay nada que esperar
+                puesta = (
+                    not union
+                    or actualizacion.leer_estado().get("consentimiento") != "si"
+                    or self._puesta_contiene(str(f["pid"]), union)
+                )
+                out[tid] = Turno(sha, at, revisado=True, publicado=puesta, union=union)
+            else:
+                revisado = f["estado"] == PUBLICANDO or self._aprobado(self.ajustes(f["pid"]), f)
+                out[tid] = Turno(sha, at, revisado=revisado)
+        return out
+
     def _puesta_contiene(self, pid: str, sha: str) -> bool:
         """La app instalada ya lleva ese commit. Se mira cada vez: puede haber vuelto atrás."""
         try:
@@ -514,6 +582,9 @@ class Cola:
 
     def _avisar(self, pid: str, titulo: str, detalle: str) -> None:
         """Lo que no entra sale en el Feed: nada se queda sin subir en silencio."""
+        # Aquí y no arriba: el lanzador importa la cola, y esto lo importa a él
+        from bandeja import recordatorios
+
         try:
             manana = datetime.now(UTC) - timedelta(minutes=1)
             tid, doc = recordatorios.nuevo(

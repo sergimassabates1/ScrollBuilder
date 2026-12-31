@@ -109,7 +109,7 @@ def foto(store: Store, cfg: Config, registro: Registro, ahora: datetime) -> dict
     esperas = _esperas(store, ahora)
     hoy = ahora.astimezone().date().isoformat()
     proyectos = [_proyecto(store, cfg, s, esperas, hoy) for s in scopes]
-    leido = automaticas.foto_del_tablero(store, ahora)
+    leido = automaticas.foto_del_tablero(store, ahora, cfg)
     primera, otras, encendidas, listas = automaticas.siguientes(store, cfg, registro, ahora, leido)
     if not primera and not any(p["objetivos"] or p["esperan"] for p in proyectos):
         return None

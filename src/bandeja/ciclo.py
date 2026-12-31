@@ -74,6 +74,10 @@ def _no_hacer(store: Store, tid: str, at: str) -> None:
     return None
 
 
+def _nunca(tid: str) -> bool:
+    return False
+
+
 @dataclass(frozen=True)
 class Reglas:
     """Lo propio de cada instalación."""
@@ -86,6 +90,8 @@ class Reglas:
     al_esperar: Callable[[Store, str, str], None] = _no_hacer
     # Tareas sin fin (un servicio): su sesión cortada no las devuelve.
     es_servicio: Callable[[dict[str, Any]], bool] = _ninguna
+    # La tarea solo espera a que se publique su cambio (`bandeja.cola`): no se devuelve.
+    retenida: Callable[[str], bool] = _nunca
 
 
 class Runner(Protocol):
@@ -382,7 +388,7 @@ def devolver_sin_entrega(
         propio = lane.get("session") == sid or (
             not lane.get("session") and lane.get("note") == t.nota
         )
-        if lane.get("entregada") or not propio or por_revisar(previo):
+        if lane.get("entregada") or not propio or por_revisar(previo) or r.retenida(tid):
             continue
         presencia = presencia or atascos.Presencia(store)
         if presencia.ocupada({**previo, "id": tid}):  # otra conversación sigue en ella
@@ -529,7 +535,7 @@ def devolver_huerfanas(
         sid = lane.get("bandejaSession")
         if not isinstance(sid, str) or not sid or sid in de_trabajo or lane.get("entregada"):
             continue
-        if por_revisar(previo):  # ya fusionado: lo entrega `integradas`
+        if por_revisar(previo) or r.retenida(tid):
             continue
         if r.es_servicio(previo):
             continue

@@ -63,10 +63,12 @@ from bandeja import (
     atascos,
     bloqueos,
     ciclo,
+    cola,
     concurrencia,
     cuotas,
     directivas,
     i18n,
+    integradas,
     modelo_tarea,
     modelos,
     pausas,
@@ -415,6 +417,22 @@ class _Foto:
     solo_prio: frozenset[str] = frozenset()  # proyectos con «solo lo prioritario»
     sin_parte: frozenset[str] = frozenset()  # encendidos a 0 % en el reparto (`_sin_parte`)
     gasto: dict[datetime, list[tuple[str, str | None, float]]] = field(default_factory=dict)
+    turnos: dict[str, cola.Turno] = field(default_factory=dict)  # su commit en la cola
+
+    def en_turno(self, tid: str) -> bool:
+        """Su commit, ya revisado, aún no está en producción: no hay nada que hacer con ella."""
+        t = self.turnos.get(tid)
+        return t is not None and t.revisado and not t.publicado and not t.motivo
+
+    def retenida(self, tid: str) -> bool:
+        """Solo espera a la cola (o a que la entrega sola la recoja): ni se lanza, ni vuelve a
+        la cola de tareas, ni gasta un intento."""
+        if self.en_turno(tid):
+            return True
+        turno, task = self.turnos.get(tid), self.tablero.tasks.get(tid)
+        if turno is None or task is None or tid in self.en_pausa:  # la pausada no se entrega
+            return False
+        return integradas.por_entregar(task, turno)
 
     @cached_property
     def presencia(self) -> atascos.Presencia:
@@ -572,7 +590,7 @@ class _Foto:
         return instante_o_none(run.get("endedAt")) if run.get("status") == "failed" else None
 
 
-def _foto(store: Store, ahora: datetime) -> _Foto:
+def _foto(store: Store, ahora: datetime, cfg: Config | None = None) -> _Foto:
     sesiones = {d["id"]: d["data"] for d in store.list("sessions")}
     de_tarea: dict[str, list[str]] = {}
     for sid, s in sorted(sesiones.items(), key=lambda x: (str(x[1].get("createdAt") or ""), x[0])):
@@ -600,6 +618,7 @@ def _foto(store: Store, ahora: datetime) -> _Foto:
         en_pausa,
         ilegibles,
         bloqueos.solo_prioritarias(store),
+        turnos=cola.turnos(cfg, store) if cfg else {},  # sin `cfg`, no se preguntan
     )
 
     # Lo que paró no se relanza solo. Ni se abre otra sesión sobre una conversación viva.
@@ -654,6 +673,8 @@ def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple
         return i18n.t("la paraste tú"), tareas.APARCADA  # hasta que la vuelva a dar
     if foto.con_persona(task["id"], ahora):
         return i18n.t("la estás trabajando tú"), tareas.OTRA_CAUSA
+    if foto.retenida(task["id"]) and estado(task) in ("frontier", "pending"):
+        return i18n.t("su cambio espera turno para publicarse"), tareas.OTRA_CAUSA
     # Cortada a medias por un veto o un objetivo parado: se dice eso, no solo «en pausa»
     if task["id"] in foto.en_pausa and (por_que := foto.vista.bloqueo(task)) is not None:
         return por_que, tareas.APARCADA
@@ -803,9 +824,9 @@ def _orden(task: Mapping[str, Any]) -> tuple[int, str, str, str]:
     return prioridad, _limite_de(task), creada, str(task["id"])
 
 
-def foto_del_tablero(store: Store, ahora: datetime) -> _Foto:
+def foto_del_tablero(store: Store, ahora: datetime, cfg: Config | None = None) -> _Foto:
     """Una lectura para `siguientes` y `plan`, que miran lo mismo."""
-    return _foto(store, ahora)
+    return _foto(store, ahora, cfg)
 
 
 def siguientes(
@@ -815,7 +836,7 @@ def siguientes(
     encendido, todas las listas). Con las automáticas apagadas, la primera de la cola entre todos
     los proyectos."""
     activos = {x for x in leer(store).proyectos if x in cfg.scopes}
-    foto = foto or _foto(store, ahora)
+    foto = foto or _foto(store, ahora, cfg)
     foto.sin_parte = _sin_parte(store, activos)
     listas = [
         t
@@ -847,7 +868,7 @@ def plan(
     activos = {x for x in a.proyectos if x in cfg.scopes}
     if not activos or registro.lanza_tareas():
         return None
-    foto = foto or _foto(store, ahora)
+    foto = foto or _foto(store, ahora, cfg)
     foto.sin_parte = _sin_parte(store, activos)
     limite, en_marcha = limite_semanal(store), ciclo.en_marcha(store)
     parada = _parada(store, cfg, activos, ahora)
@@ -1230,6 +1251,8 @@ def _que_revision(
         return None
     if e.task in foto.tablero.esperando or espera_al_usuario(e.data):
         return None
+    if foto.en_turno(e.task):  # hasta estar en producción no hay qué comprobar
+        return None
     lane = e.data.get("lane") or {}
     sids = [*foto.de_tarea.get(e.task, [])]
     if escribio := str(lane.get("bandejaSession") or ""):
@@ -1285,6 +1308,8 @@ def _sin_revisar(
         return None
     if _sin_entregar(foto, tid, lane.get("entregada")) and foto.con_persona(tid, ahora):
         return i18n.t("La estás trabajando tú.")
+    if foto.en_turno(tid):
+        return i18n.t("Su cambio espera turno para publicarse: la reviso cuando esté.")
     if foto.cuenta_revision(tid).al_tope():
         return i18n.t("Ha llegado al tope de revisiones.")
     revisiones, trabajos = foto.revisiones(tid), foto.trabajos(tid)
@@ -1308,7 +1333,7 @@ def salidas(store: Store, cfg: Config, tid: str, ahora: datetime) -> dict[str, b
     """Lo que la ficha de una tarea no sabe por sí sola: `pausa` (la paró la persona y Claude no
     la sigue hasta que se la vuelva a dar) y `suelta` (en marcha, sin nadie y sin entrega). Con
     cualquiera de las dos se puede cambiar de manos aunque figure en marcha."""
-    return _salidas(store, cfg, tid, _foto(store, ahora))
+    return _salidas(store, cfg, tid, _foto(store, ahora, cfg))
 
 
 def _salidas(store: Store, cfg: Config, tid: str, foto: _Foto) -> dict[str, bool]:
@@ -1408,7 +1433,7 @@ def ficha(
     (`pausable`), si está pausada a medias (`reanudable`), por qué no arranca (`motivo`, lo suyo;
     `espera`, sin nada suyo, la frase de lo que para a todas o del cupo lleno) y por qué no se
     revisa su entrega (`sinRevisar`)."""
-    foto = _foto(store, ahora)
+    foto = _foto(store, ahora, cfg)
     activos = {x for x in leer(store).proyectos if x in cfg.scopes}
     foto.sin_parte = _sin_parte(store, activos)
     out: dict[str, Any] = dict(_salidas(store, cfg, tid, foto))
@@ -1459,7 +1484,7 @@ def quien_retoma(
     activos = {x for x in leer(store).proyectos if x in cfg.scopes}
     if not activos or _parada(store, cfg, activos, ahora)["parado"] is not None:
         return lambda _tid: False
-    foto = _foto(store, ahora)
+    foto = _foto(store, ahora, cfg)
     foto.sin_parte = _sin_parte(store, activos)
 
     def retoma(tid: str) -> bool:
@@ -1761,7 +1786,8 @@ class _Pasada:
             log.exception(i18n.t("automáticas: falló %s"), getattr(paso, "__name__", paso))
 
     async def _mirar(self) -> _Foto:
-        foto = await asyncio.to_thread(_foto, self.store, self.ahora)  # sin parar el servidor
+        # En un hilo, sin parar el servidor
+        foto = await asyncio.to_thread(_foto, self.store, self.ahora, self.cfg)
         foto.sin_parte = _sin_parte(self.store, self._activos())
         return foto
 
@@ -1851,7 +1877,7 @@ class _Pasada:
     async def _cortar_una(self, tid: str) -> None:
         # Parar una tarea tarda hasta ~20 s, y en ese rato la persona puede escribir en otra: se
         # decide con lo que hay ahora, sin ningún `await` entre mirar y parar.
-        foto = _foto(self.store, self.ahora)
+        foto = _foto(self.store, self.ahora, self.cfg)
         if (toca := self._por_cortar(tid, foto)) is None:
             return
         por_que, vivas = toca
@@ -1976,9 +2002,12 @@ class _Pasada:
 
     async def _devolver(self) -> None:
         arranque = self.nucleo.extra["automaticas_arranque"]
-        huerfanas = ciclo.devolver_huerfanas(self.store, self.ahora, arranque, reglas=self.reglas)
-        self.hecho = self.hecho or any(d.fallo is None for d in huerfanas)
         foto = await self._mirar()
+        reglas = replace(self.reglas, retenida=foto.retenida)
+        huerfanas = ciclo.devolver_huerfanas(self.store, self.ahora, arranque, reglas=reglas)
+        self.hecho = self.hecho or any(d.fallo is None for d in huerfanas)
+        if huerfanas:
+            foto = await self._mirar()
         mirados = self._activos() | self.vigilar
         for tid, task in foto.tablero.tasks.items():
             if estado(task) != "running" or task["scope"] not in mirados:
@@ -1994,7 +2023,7 @@ class _Pasada:
         lane = task.get("lane")
         lane = lane if isinstance(lane, dict) else {}
         nota = self.reglas.textos.nota
-        if lane.get("entregada"):
+        if lane.get("entregada") or foto.retenida(tid):
             return
         suyas = [*foto.de_tarea.get(tid, [])]
         suyas += [str(x) for k in ("session", "bandejaSession") if (x := lane.get(k))]
@@ -2166,7 +2195,7 @@ class _Pasada:
             e.task,
             e.entregada,
             self.ahora,
-            reglas=revision.Reglas(modelo_fijo=True),
+            reglas=_reglas_de_revision(foto.turnos.get(e.task)),
         )
         if fallo is None:
             self.hecho = True
@@ -2266,11 +2295,13 @@ class _Pasada:
                         return
                     continue  # solo ella (su modelo sin cuota, un chat detrás): la siguiente
                 self._ocupar()
-                await self._lanzar(tid, scope, tipo, modelo)
+                await self._lanzar(tid, scope, tipo, modelo, foto.turnos.get(tid))
             except Exception:  # una tarea mal escrita no para a las demás
                 log.exception(i18n.t("%s: no se pudo arrancar"), tid)
 
-    async def _lanzar(self, tid: str, scope: str, tipo: str, modelo: str) -> None:
+    async def _lanzar(
+        self, tid: str, scope: str, tipo: str, modelo: str, turno: cola.Turno | None = None
+    ) -> None:
         doc = self.store.get("tasks", tid)
         if doc is None or not es_ia(doc["data"]):
             return
@@ -2294,7 +2325,14 @@ class _Pasada:
                 tipo=tipo,
                 auto=False,  # solo Claude: es de quien se mide el uso
             )
-            prompt = ciclo.prompt_de({**previo, "id": tid}, reglas=self.reglas)
+            extra = (
+                i18n.t("La cola de publicación no publicó tu commit {0}: {1}").format(
+                    turno.sha, turno.motivo
+                )
+                if turno and turno.motivo
+                else ""
+            )
+            prompt = ciclo.prompt_de({**previo, "id": tid}, extra, reglas=self.reglas)
             await self.runner.start(sid, prompt, display=f"{tid} · {titulo}")
         except Exception:
             log.exception(i18n.t("%s: no se pudo arrancar"), tid)
@@ -2328,6 +2366,20 @@ class _Pasada:
             if suya and (estado(task) == "running" or sin_contestar):
                 quedan.add(str(task.get("scope")))
         self.vigilar = quedan
+
+
+def _reglas_de_revision(turno: cola.Turno | None) -> revision.Reglas:
+    """Con el commit de la tarea en la cola sin revisar, quien revisa la entrega lo revisa."""
+    if turno is None or turno.revisado or turno.motivo:
+        return revision.Reglas(modelo_fijo=True)
+    aviso = i18n.t(
+        "Su commit {0} espera revisión en la cola de publicación: revísalo y dilo con "
+        "`mcp__bandeja__cola` (`revisar`). Que aún no esté en producción no es motivo para "
+        "devolver la tarea."
+    ).format(turno.sha)
+    return revision.Reglas(
+        modelo_fijo=True, prompt=lambda tid: f"{revision.prompt_de(tid)}\n\n{aviso}"
+    )
 
 
 async def pasada(nucleo: Nucleo, ahora: datetime) -> bool:
@@ -2514,7 +2566,7 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
     store, cfg = nucleo.store, nucleo.cfg
     a = leer(store)
     activos = {x for x in a.proyectos if x in cfg.scopes}
-    foto = _foto(store, ahora)
+    foto = _foto(store, ahora, cfg)
     foto.sin_parte = _sin_parte(store, activos)
     registro = nucleo.registro or Registro()
     reparto = estado_del_reparto(store, activos)
