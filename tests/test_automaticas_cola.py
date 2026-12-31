@@ -1,5 +1,6 @@
 """Esperar turno para publicarse no es un intento: ni se relanza, ni se devuelve, ni se pregunta."""
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -188,3 +189,79 @@ def test_la_pantalla_dice_que_espera_turno(m: Mundo) -> None:
     _cola(m, cola.ESPERANDO)
     ficha: dict[str, Any] = automaticas.ficha(m.store, m.nucleo.cfg, "T-1", m.ahora)
     assert ficha["motivo"] == "su cambio espera turno para publicarse"
+
+
+@pytest.mark.parametrize(
+    ("espera", "dice"),
+    [
+        ({"start": "2099-01-01"}, "empieza más tarde"),
+        ({"blockedBy": ["T-0"]}, "espera a"),
+        ({}, "su cambio ya está puesto: pasa a revisión"),
+    ],
+)
+def test_sin_turno_pendiente_no_dice_que_espera_turno(
+    m: Mundo, espera: dict[str, Any], dice: str
+) -> None:
+    """Devuelta con su commit ya en producción: se dice por qué espera de verdad."""
+    from bandeja import automaticas
+
+    m.tarea("T-0", status="running")
+    historial = [{"at": _iso(m.ahora), "status": s} for s in ("running", "frontier")]
+    m.tarea("T-1", timeline=historial, **espera)
+    _cola(m, cola.DENTRO)
+    ficha: dict[str, Any] = automaticas.ficha(m.store, m.nucleo.cfg, "T-1", m.ahora)
+    assert ficha["motivo"].startswith(dice)
+
+
+def _fusionada(m: Mundo, fase: str) -> dict[str, Any]:
+    pr = {"repo": "ana/web", "n": 7, "state": "merged", "mergeSha": SHA, "at": _iso(m.ahora)}
+    return {"fase": fase, "prs": [pr]}
+
+
+def _a_la_cola(m: Mundo, **mas: Any) -> None:
+    historial = [*(m.datos("T-1").get("timeline") or [])]
+    historial.append({"at": _iso(m.ahora), "status": "frontier"})
+    m.cambiar("T-1", status="frontier", lane={"__delete__": True}, timeline=historial, **mas)
+
+
+def test_parada_y_vuelta_a_dar_con_su_cambio_en_main_no_se_queda_quieta(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(integradas, "ejecutar", lambda argv: (1, ""))
+    _lanzada(m)
+    m.cambiar("T-1", git=_fusionada(m, "integrado"))
+    m.acabar("stopped")
+    m.runner.reloj += timedelta(hours=1)
+    _a_la_cola(m, dadaAt=_iso(m.ahora))
+    m.runner.reloj += timedelta(minutes=1)
+    integradas.pasada(m.nucleo.cfg, m.store, m.ahora)  # aquí se ve puesto, ya devuelta
+    m.pasada()
+    assert m.datos("T-1")["lane"]["entregada"]
+    assert m.sesiones("task") == ["T-1"] and m.sesiones("review") == ["T-1"]
+
+
+def test_parada_sin_volver_a_darla_ni_se_lanza_ni_dice_que_pasa_a_revision(m: Mundo) -> None:
+    from bandeja import automaticas
+
+    _lanzada(m)
+    m.acabar("stopped")
+    _a_la_cola(m, git=_fusionada(m, "integrado"))
+    m.runner.reloj += timedelta(hours=1)
+    integradas.pasada(m.nucleo.cfg, m.store, m.ahora)
+    _ronda(m)
+    assert m.sesiones("task") == ["T-1"] and m.sesiones("review") == []
+    ficha: dict[str, Any] = automaticas.ficha(m.store, m.nucleo.cfg, "T-1", m.ahora)
+    assert "pasa a revisión" not in ficha["motivo"]
+
+
+def test_devuelta_sin_desplegar_se_vuelve_a_trabajar(m: Mundo) -> None:
+    """Lo que falta puede ser justo desplegar: si se retiene, nadie lo hace."""
+    _lanzada(m)
+    m.cambiar("T-1", git=_fusionada(m, "fusionado"))
+    m.entregar("T-1")
+    integradas.pasada(m.nucleo.cfg, m.store, m.ahora)
+    m.pasada(60)
+    m.acabar()
+    _a_la_cola(m)
+    _ronda(m)
+    assert m.sesiones("task") == ["T-1", "T-1"] and m.sesiones("review") == ["T-1"]

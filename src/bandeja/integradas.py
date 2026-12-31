@@ -10,6 +10,10 @@ commit espera una revisión que ya nadie va a pedir, se entrega para que la haya
 
 Una vez por commit fusionado: `integrada.commits` apunta los ya entregados (a mano o aquí), así que
 si la revisión la devuelve no se vuelve a entregar lo mismo.
+
+De una devuelta a la cola solo cuenta lo que llegó a producción después: `integrada.vistos` apunta
+cuándo se vio cada commit ya puesto. No vale la fecha del commit ni la de su turno en la cola, que
+son anteriores a publicarlo.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from bandeja import atascos, ciclo, cola, git_tareas, i18n, pausas
+from bandeja import actualizacion, atascos, ciclo, cola, git_tareas, i18n, pausas
 from bandeja.config import Config
 from bandeja.esperas import esperando_del_store
 from bandeja.github_estado import ejecutar
@@ -50,20 +54,24 @@ A_CIEGAS = timedelta(minutes=45)
 
 def instalado() -> tuple[str, str] | None:
     """`(dueño/repo, commit)` de la versión de Scroll Builder que está corriendo; None si no se
-    instaló desde git (entonces no se sabe)."""
+    sabe. Lo que pone la cola sale de un clon local: el commit lo dice la marca del actualizador."""
+    if commit := actualizacion.commit_instalado():
+        url = actualizacion.repositorio()
+        if m := git_tareas._SLUG.match(url):
+            return m.group(1), commit
+        carpeta = url.removeprefix("file://")
+        slug = git_tareas.slug_de(Path(carpeta)) if carpeta else None
+        return (slug, commit) if slug else None
     try:
         texto = metadata.distribution("bandeja").read_text("direct_url.json")
         info = json.loads(texto or "{}")
     except (metadata.PackageNotFoundError, ValueError):
         return None
     url = str(info.get("url") or "")
-    if commit := (info.get("vcs_info") or {}).get("commit_id"):
-        m = git_tareas._SLUG.match(url)
-        return (m.group(1), str(commit)) if m else None
     if url.startswith("file://") and (info.get("dir_info") or {}).get("editable"):
-        carpeta = Path(url.removeprefix("file://"))
-        slug = git_tareas.slug_de(carpeta)
-        head = git_tareas._git(carpeta, "rev-parse", "HEAD")
+        carpeta_suya = Path(url.removeprefix("file://"))
+        slug = git_tareas.slug_de(carpeta_suya)
+        head = git_tareas._git(carpeta_suya, "rev-parse", "HEAD")
         return (slug, head) if slug and head else None
     return None
 
@@ -81,7 +89,12 @@ def _contiene(repo: Path, slug: str, commit: str, en: str) -> bool:
     return codigo == 0 and salida.strip() in ("ahead", "identical")
 
 
-def _instalada(cfg: Config, task: Mapping[str, Any], version: tuple[str, str] | None) -> bool:
+def _en_produccion(
+    cfg: Config,
+    task: Mapping[str, Any],
+    fusion: Mapping[str, Any],
+    version: tuple[str, str] | None,
+) -> bool:
     """`fusionado` es que la copia desplegada aún no lo tiene. Y lo que es de este mismo programa,
     además tiene que estar en la versión que corre."""
     if task["git"].get("fase") == "fusionado":
@@ -90,11 +103,9 @@ def _instalada(cfg: Config, task: Mapping[str, Any], version: tuple[str, str] | 
     if version is None or proyecto is None:
         return True
     slug, commit = version
-    return all(
-        _contiene(proyecto.repo, slug, p["mergeSha"], commit)
-        for p in fusiones(task)
-        if str(p.get("repo")).lower() == slug.lower()
-    )
+    if str(fusion.get("repo")).lower() != slug.lower():
+        return True
+    return _contiene(proyecto.repo, slug, fusion["mergeSha"], commit)
 
 
 def _quieta(
@@ -107,7 +118,7 @@ def _quieta(
         return False
     ids = pres.ids(propia)
     runs = store.list_in("runs", "session", ids, sin=("steps",)) if ids else []
-    if ciclo.parada_al_final(r["data"] for r in runs):
+    if ciclo.parada_al_final((r["data"] for r in runs), task.get("dadaAt")):
         return False
     marcas = [instante_o_none(r["data"].get("endedAt")) for r in runs]
     lane = task.get("lane")
@@ -119,19 +130,40 @@ def _quieta(
     return ultima is None or ahora - ultima >= (QUIETA if a_la_vista else A_CIEGAS)
 
 
-def _devuelta_despues(task: Mapping[str, Any], cambio: datetime | None = None) -> bool:
-    """En la cola: solo cuenta lo que se fusionó (o `cambio`) después de que volviera a ella
-    (quien la devolvió antes ya tenía el cambio a la vista). Sin haber estado en marcha no hay
-    nada que entregar."""
+def _vistos(task: Mapping[str, Any]) -> dict[str, str]:
+    """De cada commit, cuándo se vio por primera vez en producción."""
+    return dict((task.get("integrada") or {}).get("vistos") or {})
+
+
+def _devuelta_despues(task: Mapping[str, Any], turno: cola.Turno | None = None) -> bool:
+    """En la cola de tareas: solo cuenta lo que llegó a producción después de que volviera a ella
+    (quien la devolvió antes ya lo tenía puesto); lo que aún no se ha visto allí, llegará después.
+    De un commit que espera revisión cuenta cuándo entró en la cola de publicación. Sin haber
+    estado en marcha no hay nada que entregar, ni con lo de antes de cerrarse una reabierta."""
     historial = [h for h in task.get("timeline") or [] if isinstance(h, dict)]
     if not any(h.get("status") == "running" for h in historial):
         return False
-    vueltas = [instante_o_none(h.get("at")) for h in historial if h.get("status") == "frontier"]
-    vuelta = max((v for v in vueltas if v), default=None)
-    fusion = cambio or max(
-        (f for p in fusiones(task) if (f := instante_o_none(p.get("at")))), default=None
+
+    def ultima(*estados: str) -> datetime | None:
+        marcas = [instante_o_none(h.get("at")) for h in historial if h.get("status") in estados]
+        return max((m for m in marcas if m), default=None)
+
+    vuelta, cierre = ultima("frontier"), ultima("done", "cancelled")
+    if turno and not turno.publicado:
+        entro = instante_o_none(turno.at)
+        return entro is not None and (vuelta is None or entro > vuelta)
+    cambios = (
+        [(turno.sha, turno.at)] if turno else [(p["mergeSha"], p.get("at")) for p in fusiones(task)]
     )
-    return fusion is not None and (vuelta is None or fusion > vuelta)
+    vistos, entregados = _vistos(task), _entregados(task)
+    for sha, fecha in cambios:
+        hecho = instante_o_none(fecha)
+        if sha in entregados or (cierre and hecho and hecho <= cierre):
+            continue
+        visto = instante_o_none(vistos.get(sha))
+        if vuelta is None or visto is None or visto > vuelta:
+            return True
+    return False
 
 
 def _toca(task: Mapping[str, Any]) -> bool:
@@ -169,8 +201,49 @@ def por_entregar(task: Mapping[str, Any], turno: cola.Turno) -> bool:
     return (
         estado(task) == "frontier"
         and task.get("later") is not True
-        and _devuelta_despues(task, instante_o_none(turno.at))
+        and _devuelta_despues(task, turno)
     )
+
+
+def por_entregar_sin_turno(task: Mapping[str, Any]) -> bool:
+    """Una devuelta con todo su cambio ya visto en producción: `pasada` la entregará en cuanto
+    llegue su momento, y quien lanza no la pone a rehacerlo. Con algo aún sin poner no se retiene:
+    puede que lo que falte sea justo ponerlo."""
+    puestos = {*_vistos(task), *_entregados(task)}
+    return (
+        estado(task) == "frontier"
+        and _toca(task)
+        and all(p["mergeSha"] in puestos for p in fusiones(task))
+    )
+
+
+def _recien_puestos(
+    cfg: Config,
+    task: Mapping[str, Any],
+    version: tuple[str, str] | None,
+    turno: cola.Turno | None,
+) -> list[str]:
+    """Commits de la tarea que ya están en producción y aún no se habían apuntado."""
+    if estado(task) in ("done", "cancelled"):  # al reabrirla ya cuenta desde que se cerró
+        return []
+    ya = {*_vistos(task), *_entregados(task)}
+    shas = [
+        p["mergeSha"]
+        for p in fusiones(task)
+        if p["mergeSha"] not in ya and _en_produccion(cfg, task, p, version)
+    ]
+    if turno and turno.publicado and turno.sha not in ya:
+        shas.append(turno.sha)
+    return shas
+
+
+def _aplazada(store: Store, task: Mapping[str, Any], ahora: datetime) -> bool:
+    """Una devuelta que espera a otra tarea o una fecha: su revisión aún no podría cerrarla."""
+    if estado(task) != "frontier":
+        return False
+    bloqueantes = (store.get("tasks", str(b)) for b in task.get("blockedBy") or [])
+    tareas = {d["id"]: d["data"] for d in bloqueantes if d}
+    return atascos.espera_su_momento(task, tareas, ahora)
 
 
 def _prueba_del_pr(slug: str, numero: Any) -> list[str]:
@@ -293,9 +366,14 @@ def pasada(cfg: Config, store: Store, ahora: datetime) -> list[str]:
     for doc in docs:
         tid, task = doc["id"], doc["data"]
         try:
+            turno = turnos.get(tid)
+            previo = task.get("integrada") or {}
+            nuevos = dict.fromkeys(_recien_puestos(cfg, task, version, turno), iso(ahora))
+            vistos = {**_vistos(task), **nuevos}
+            if nuevos:
+                task = {**task, "integrada": {**previo, "vistos": vistos}}
             lane = task.get("lane")
             ya = isinstance(lane, dict) and bool(lane.get("entregada"))
-            turno = turnos.get(tid)
             suyo = turno is not None and por_entregar(task, turno)
             # Con su commit aún esperando en la cola, lo de `git` todavía no es todo
             espera = turno is not None and not turno.motivo and not turno.publicado
@@ -304,26 +382,30 @@ def pasada(cfg: Config, store: Store, ahora: datetime) -> list[str]:
             if ya and estado(task) == "running":  # la entregó quien la hizo: se apunta
                 if turno and turno.publicado:
                     apuntados = [turno.sha, turno.union]
-                elif not por_revisar(task):
-                    continue
             elif (
-                not (suyo or (not espera and _toca(task)))
-                or tid in en_pausa
-                or tid in esperando
-                or not _quieta(store, pres, tid, task, ahora)
-                or not (suyo or _instalada(cfg, task, version))
+                (suyo or (not espera and _toca(task)))
+                and tid not in en_pausa
+                and tid not in esperando
+                and not _aplazada(store, task, ahora)
+                and _quieta(store, pres, tid, task, ahora)
+                and (suyo or all(_en_produccion(cfg, task, p, version) for p in fusiones(task)))
             ):
-                continue
-            else:
                 cambios = _cambios(task, ahora, turno if suyo else None)
                 if turno and suyo and turno.publicado:
                     apuntados = [turno.sha, turno.union]
-            previos = _entregados(task)
-            fusionados = [p["mergeSha"] for p in fusiones(task)]
-            commits = list(dict.fromkeys(x for x in [*previos, *fusionados, *apuntados] if x))
-            if not cambios and commits == previos:
+            previos = commits = _entregados(task)
+            if cambios or (ya and estado(task) == "running"):
+                # Solo lo puesto: lo demás, si la devuelven, se entrega al instalarse
+                pendientes = {turno.sha, turno.union} if turno and not turno.publicado else set()
+                fusionados = [
+                    p["mergeSha"]
+                    for p in fusiones(task)
+                    if p["mergeSha"] not in pendientes and _en_produccion(cfg, task, p, version)
+                ]
+                commits = list(dict.fromkeys(x for x in [*previos, *fusionados, *apuntados] if x))
+            if not cambios and not nuevos and commits == previos:
                 continue
-            cambios["integrada"] = {"at": iso(ahora), "commits": commits}
+            cambios["integrada"] = {"at": iso(ahora), "commits": commits, "vistos": vistos}
             store.update("tasks", tid, cambios, doc["version"])
         except VersionConflict:
             continue  # la siguiente pasada la recoge

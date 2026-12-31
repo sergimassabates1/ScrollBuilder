@@ -22,7 +22,7 @@ from bandeja import i18n, modelos, uso
 from bandeja.esperas import esperando_del_store, pregunta_viva
 from bandeja.linea import anadir, entrada, iso
 from bandeja.store import DELETE, Store, VersionConflict, Write
-from bandeja.tareas import estado, por_revisar
+from bandeja.tareas import estado, instante_o_none, por_revisar
 
 log = logging.getLogger(__name__)
 
@@ -342,11 +342,14 @@ def sesion_cortada(run: Mapping[str, Any], ahora: datetime, arranque: datetime) 
     return fin is not None and ahora - max(fin, arranque) >= GRACIA_HUERFANA
 
 
-def parada_al_final(runs: Iterable[Mapping[str, Any]]) -> bool:
+def parada_al_final(runs: Iterable[Mapping[str, Any]], dada: Any = None) -> bool:
     """Lo último que corrió en la tarea, en cualquiera de sus conversaciones, lo paró la persona.
-    Una parada anterior a algo que se retomó ya no cuenta."""
+    Una parada anterior a algo que se retomó, o a que la volviera a dar (`dada`), ya no cuenta."""
     ultimo = max(runs, key=lambda r: str(r.get("createdAt") or ""), default=None)
-    return ultimo is not None and la_paro(ultimo)
+    if ultimo is None or not la_paro(ultimo):
+        return False
+    creado, cuando = instante_o_none(ultimo.get("createdAt")), instante_o_none(dada)
+    return creado is None or cuando is None or cuando <= creado
 
 
 def devolver_sin_entrega(

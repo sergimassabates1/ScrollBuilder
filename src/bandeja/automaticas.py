@@ -424,15 +424,33 @@ class _Foto:
         t = self.turnos.get(tid)
         return t is not None and t.revisado and not t.publicado and not t.motivo
 
+    def sin_publicar(self, tid: str) -> bool:
+        """Tiene un commit en la cola que aún no está en producción."""
+        t = self.turnos.get(tid)
+        return t is not None and not t.publicado and not t.motivo
+
     def retenida(self, tid: str) -> bool:
         """Solo espera a la cola (o a que la entrega sola la recoja): ni se lanza, ni vuelve a
         la cola de tareas, ni gasta un intento."""
         if self.en_turno(tid):
             return True
         turno, task = self.turnos.get(tid), self.tablero.tasks.get(tid)
-        if turno is None or task is None or tid in self.en_pausa:  # la pausada no se entrega
+        if task is None or tid in self.en_pausa:  # la pausada no se entrega
             return False
+        if estado(task) == "frontier" and self.parada_al_final(task):  # la parada, tampoco
+            return False
+        if turno is None:
+            return integradas.por_entregar_sin_turno(task)
         return integradas.por_entregar(task, turno)
+
+    def parada_al_final(self, task: Mapping[str, Any]) -> bool:
+        """Lo último de la tarea lo paró la persona, y no la ha vuelto a dar."""
+        lane = task.get("lane")
+        lane = lane if isinstance(lane, dict) else {}
+        suyas = [*self.de_tarea.get(str(task.get("id")), [])]
+        suyas += [str(x) for k in ("session", "bandejaSession") if (x := lane.get(k))]
+        runs = (r["data"] for s in suyas for r in self.runs.get(s, []))
+        return ciclo.parada_al_final(runs, task.get("dadaAt"))
 
     @cached_property
     def presencia(self) -> atascos.Presencia:
@@ -673,7 +691,8 @@ def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple
         return i18n.t("la paraste tú"), tareas.APARCADA  # hasta que la vuelva a dar
     if foto.con_persona(task["id"], ahora):
         return i18n.t("la estás trabajando tú"), tareas.OTRA_CAUSA
-    if foto.retenida(task["id"]) and estado(task) in ("frontier", "pending"):
+    retenida = estado(task) in ("frontier", "pending") and foto.retenida(task["id"])
+    if retenida and foto.sin_publicar(task["id"]):
         return i18n.t("su cambio espera turno para publicarse"), tareas.OTRA_CAUSA
     # Cortada a medias por un veto o un objetivo parado: se dice eso, no solo «en pausa»
     if task["id"] in foto.en_pausa and (por_que := foto.vista.bloqueo(task)) is not None:
@@ -697,6 +716,8 @@ def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple
         vetada = crudo == foto.vista.bloqueo(task)
         grupo = tareas.APARCADA if vetada else _GRUPO_DE.get(crudo, tareas.OTRA_CAUSA)
         return _para_leer(crudo), grupo
+    if retenida and not foto.presencia.con_chat(task):  # la recoge la entrega sola: no se lanza
+        return i18n.t("su cambio ya está puesto: pasa a revisión"), tareas.OTRA_CAUSA
     if foto.bloqueos.todo:
         return i18n.t("todo en pausa"), tareas.APARCADA
     if foto.bloqueos.bloquea(str(task.get("scope"))):
@@ -2026,10 +2047,9 @@ class _Pasada:
         nota = self.reglas.textos.nota
         if lane.get("entregada") or foto.retenida(tid):
             return
-        suyas = [*foto.de_tarea.get(tid, [])]
-        suyas += [str(x) for k in ("session", "bandejaSession") if (x := lane.get(k))]
-        parada = ciclo.parada_al_final(r["data"] for s in suyas for r in foto.runs.get(s, []))
-        if por_revisar(task) and not parada:  # ya fusionado: lo entrega `integradas`
+        if por_revisar(task) and not foto.parada_al_final(
+            task
+        ):  # ya fusionado: lo entrega `integradas`
             return
         if not (foto.lanzada(tid) or lane.get("note") == nota):
             self._retomar_ajena(tid, task, lane, foto)

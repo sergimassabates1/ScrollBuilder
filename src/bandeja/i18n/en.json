@@ -7371,6 +7371,7 @@
  "solo ver": "view only",
  "sondeo de avisos push": "push notification poll",
  "su cambio espera turno para publicarse": "its change is waiting its turn to be published",
+ "su cambio ya está puesto: pasa a revisión": "its change is already in place: off to review",
  "su objetivo ": null,
  "su objetivo {0} espera a {1}": "its goal {0} is waiting for {1}",
  "su parte del reparto es 0 %": "its share of the split is 0%",

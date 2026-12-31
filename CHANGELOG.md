@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Una tarea devuelta se entrega sola cuando su arreglo ya está puesto.** Si la revisión la devolvía antes de publicarse el cambio, se quedaba sin entregar para siempre. Si espera una fecha u otra tarea, se revisa cuando le toque.
 - **Comentar un resultado ya no lo manda a rehacer.** El comentario se guarda y la carta sigue esperando que pulses Aceptar o Rehacer; el que pulses se lo lleva.
 - **En directo enseña las vías, bajo el círculo:** lo que va a la vez, la fila para publicarse y lo que ya está en vivo hoy. Toca un punto y ves qué tarea es, cuánto lleva y si hubo que rehacerla.
 ## 0.13.0 · 2026-12-31 · Publicar tu web con un toque y un Feed más claro

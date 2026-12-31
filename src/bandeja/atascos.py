@@ -383,7 +383,7 @@ def _de_epica(task: Mapping[str, Any], hechas: int) -> tuple[str, str | None]:
     return i18n.t("Todas sus tareas están canceladas."), "cerrar"
 
 
-def _espera_su_momento(
+def espera_su_momento(
     task: Mapping[str, Any], tasks: Mapping[str, dict[str, Any]], ahora: datetime
 ) -> bool:
     """Espera a otra tarea, o tiene una fecha de inicio o un «más tarde» por llegar."""
@@ -407,7 +407,7 @@ def entrega_atascada(
     git = task.get("git")
     if not isinstance(git, dict) or not git.get("atascada"):
         return None
-    if _espera_su_momento(task, tasks, ahora):
+    if espera_su_momento(task, tasks, ahora):
         return None
     fase = git.get("fase")
     if fase == "sin-pr":
