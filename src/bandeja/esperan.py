@@ -1,6 +1,7 @@
 """Las tareas que esperan algo de la persona, en el Feed: las que son suyas (`owner: "yo"`) y se
 pueden hacer ya. Sus preguntas, recordatorios y resultados tienen cada uno su carta; esto es el
-resto, que antes solo se veía en «En directo».
+resto, que antes solo se veía en «En directo». La que puede hacer Claude no sale nunca: se le pasa
+sola (`pasar_a_claude`), sin pedir permiso para empezarla.
 
 Cada tarea es una carta, y a la vez salen como mucho `A_LA_VEZ`: primero las que solo puede hacer la
 persona, luego lo que más frena o antes vence, y al resolver una entra la siguiente. Llegan ya
@@ -27,7 +28,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import automaticas, bandeja, correo, directo, i18n, integraciones, mazo_voz
+from bandeja import automaticas, bandeja, correo, directo, i18n, integraciones, mazo_voz, pausas
 from bandeja.editar_tarea import editar
 from bandeja.esperan_ayuda import COLECCION as AYUDAS
 from bandeja.esperan_ayuda import Ayudante
@@ -179,8 +180,13 @@ def tarjetas(store: Store, cfg: Config, scope: str | None, ahora: datetime) -> l
         haciendo, ayuda = _AYUDANTE[-1].de(fila["id"], doc["data"], frena.get(fila["id"], []))
         if haciendo:
             continue
-        orden = 1 if ayuda is None else 0 if ayuda["quien"] == "persona" else 2
-        listas.append((orden, fila, doc, ayuda))
+        if ayuda and ayuda["quien"] == "claude":
+            # No espera nada de la persona. Aquí también, y no solo al prepararla: una que vuelve a
+            # su nombre con el mismo texto ya tiene la ayuda hecha.
+            if pasar := _AYUDANTE[-1].pasar:
+                pasar(fila["id"])
+            continue
+        listas.append((ayuda is None, fila, doc, ayuda))
     listas.sort(key=lambda x: x[0])
     return [
         {**_carta(store, cfg, f, d, a), "esperan": len(frena.get(f["id"], []))}
@@ -240,23 +246,35 @@ def _suya(store: Store, cfg: Config, tid: str) -> dict[str, Any]:
     return doc["data"]
 
 
+def _retenida(t: dict[str, Any]) -> bool:
+    """Si se quedó con la persona: la cogió («La hago yo»), Claude se la devolvió porque ella lo
+    paró, o contestó la pregunta de un tope. Solo vuelve a Claude si ella se la da."""
+    ultima = t.get("lastAction")
+    # El resumen reconoce las que se quedó antes de que existiera `laHagoYo`
+    devueltas = (i18n.t("La haces tú"), i18n.t("Te la devuelve"))
+    if t.get("laHagoYo") or (isinstance(ultima, dict) and ultima.get("summary") in devueltas):
+        return True
+    dada = str(t.get("dadaAt") or "")
+    return any(
+        isinstance(q, dict) and bandeja.es_de_tope(q) and str(q.get("answeredAt") or "") > dada
+        for q in t.get("qlog") or []
+    )
+
+
 def pasar_a_claude(store: Store, cfg: Config, tid: str, ahora: datetime) -> bool:
-    """Le deja a Claude una tarea que apuntó él a nombre de la persona y que puede hacer él: no
-    tiene por qué verla. Solo la que nadie ha tocado: ni la persona, ni una conversación. Así, la
-    que Claude ya intentó o la que ella se quedó no vuelve sola."""
+    """Le deja a Claude una tarea a nombre de la persona que puede hacer él, la apuntara quien la
+    apuntara: ella no tiene por qué verla. No la que se quedó (`_retenida`) ni la pausada. La que
+    Claude ya intentó también vuelve: no entra en bucle porque no se escribe `dadaAt` y sus
+    intentos siguen contando (`automaticas.MAX_INTENTOS`)."""
     doc = store.get("tasks", tid)
     if doc is None:
         return False
     t = doc["data"]
-    ultima = t.get("lastAction")
     if (
-        str(t.get("source") or "").split(":", 1)[0] != "ia"
-        or (isinstance(ultima, dict) and ultima.get("by") == "yo")
-        or t.get("qlog")
-        or t.get("lane")
+        _retenida(t)
         or t.get("scope") not in automaticas.leer(store).proyectos
         or not automaticas.puede_darse(store, cfg, t)
-        or any(s["data"].get("task") == tid for s in store.list("sessions"))
+        or store.get(pausas.COLECCION, tid) is not None
     ):
         return False
     at, owner = iso(ahora), cfg.owner_de(str(t["scope"]))

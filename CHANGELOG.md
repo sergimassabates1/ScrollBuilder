@@ -10,6 +10,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## 0.13.0 · 2026-12-31 · Publicar tu web con un toque y un Feed más claro
 
 - Avisos al móvil: cada envío queda apuntado en el registro (servicio y respuesta), para saber por qué no llega uno.
+- **El Feed ya no te pide permiso para que la IA trabaje.** Una tarea que puede hacer la IA no sale en tu Feed: en los proyectos con tareas automáticas la empieza sola. En los demás sigue en «En directo». Si pulsas «La hago yo», la paras o contestas cuando la IA se rinde con ella, se queda contigo.
 - **Esperar turno para publicarse ya no cuenta como intento fallido.** Mientras el cambio de una tarea está en la cola de publicación, Claude no la relanza ni te pregunta por «3 intentos»; la retoma cuando el cambio está en producción o la cola lo para.
 - **Las próximas versiones van firmadas y podrán actualizarse solas.** Si tu copia es anterior a la primera firmada, repite una vez el instalador.
 - **Los avisos cuentan solo lo que no has visto.** El aviso del móvil, el número del icono y el «(3)» de la pestaña dicen cuántas publicaciones nuevas hay. Lo que ya viste y no puedes resolver ahora sigue en el Feed, pero no vuelve a contar ni a sonar. Vale para todos tus dispositivos. La barra de la app sigue diciendo cuántas quedan por contestar.

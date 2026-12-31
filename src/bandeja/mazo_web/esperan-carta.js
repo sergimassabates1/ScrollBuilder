@@ -127,10 +127,8 @@
       const { h } = ctx;
       const a = ayuda(c);
       const claude = { id: "claude", label: "Enviar tarea a la IA" }, hecho = { id: "hecho", label: "Hecho" };
-      const ver = () => { const b = h("button", { class: a ? "cj-r pri" : "cj-r", type: "button", "data-resp": "ver" }, "Ver la tarea"); b.addEventListener("click", () => abrir(c.dato.id)); return b; };
+      const ver = () => { const b = h("button", { class: "cj-r", type: "button", "data-resp": "ver" }, "Ver la tarea"); b.addEventListener("click", () => abrir(c.dato.id)); return b; };
       if (!a) return [h("div", { class: "esp-acts" }, boton(ctx, J, c, hecho, true), deClaude(c) ? boton(ctx, J, c, claude) : ver())];
-      // Con la tarea sin enseñar entera (o con otro lanzador) no se le da a Claude desde aquí: se abre antes.
-      if (a.quien === "claude") return [h("div", { class: "esp-acts" }, deClaude(c) ? boton(ctx, J, c, claude, true) : ver())];
       if (a.tipo === "correo") return correo(ctx, J, c);
       if (a.tipo === "decision") return decision(ctx, J, c, v);
       return [window.SBPASOS.dom(a.pasos.map((p) => ({ texto: p.texto, comando: "", valor: p.copiar }))), h("div", { class: "esp-acts" }, boton(ctx, J, c, hecho, true))];
@@ -144,7 +142,7 @@
         detalle: [it.ayuda && it.original !== it.title ? it.original : "", it.detalle].filter(Boolean),
         cifras: it.bloquea ? [{ k: "Desbloquea", v: String(it.bloquea) }] : [],
       }),
-      respuestasDe: (c) => (c.dato.ayuda && c.dato.ayuda.quien === "claude" ? [] : [{ id: "hecho", label: "Hecho", primaria: true }]).concat(deClaude(c) ? [{ id: "claude", label: "Enviar tarea a la IA" }] : []),
+      respuestasDe: (c) => [{ id: "hecho", label: "Hecho", primaria: true }].concat(deClaude(c) ? [{ id: "claude", label: "Enviar tarea a la IA" }] : []),
       ui: {
         sinComentar: true, // va al pie, con las otras dos
         compacta: (ctx, J, c, v) => {

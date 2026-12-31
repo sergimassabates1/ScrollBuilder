@@ -17,6 +17,7 @@ from bandeja import (
     bandeja,
     ciclo,
     cli_tablero,
+    esperan,
     i18n,
     pausas,
     planificador,
@@ -499,6 +500,7 @@ def test_una_pregunta_del_revisor_o_una_parada_del_usuario_no_abren_otra(m: Mund
     tarea = m.datos("T-1")
     assert (tarea["status"], tarea["owner"]) == ("frontier", "yo")
     assert tarea["deliverable"] == {"verdict": "cumple"} and m.sesiones("review") == ["T-1"]
+    assert not esperan.pasar_a_claude(m.store, m.nucleo.cfg, "T-1", m.ahora)  # no se relanza
 
 
 def test_no_se_revisa_mientras_el_revisor_pregunta_o_alguien_escribe(m: Mundo) -> None:

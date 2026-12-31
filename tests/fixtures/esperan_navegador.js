@@ -1,4 +1,4 @@
-// Lo que espera algo de la persona, en el Feed: una carta por tarea, ya preparada (correo, decisión, pasos) o para Claude.
+// Lo que espera algo de la persona, en el Feed: una carta por tarea, ya preparada (correo, decisión, pasos).
 // Uso: node esperan_navegador.js <playwright> <url> <capturas> <idioma> <ancho> [ajeno].
 const { chromium } = require(process.argv[2]);
 const [base, carpeta, idioma, ancho, lanzador] = process.argv.slice(3, 8);
@@ -54,7 +54,7 @@ const [base, carpeta, idioma, ancho, lanzador] = process.argv.slice(3, 8);
   await en("D-4", "comentar").click();
   await post("D-4").locator(".cj-hoja textarea").fill("Hazlo con el logo azul");
   const comenta = await enviado("/api/esperan/D-4/responder", "POST", () => post("D-4").locator(".cj-hoja .c-enviar").click());
-  // al resolver, las siguientes esperan en la píldora de arriba: la que nadie va a hacer y la que puede hacer Claude
+  // al resolver, las siguientes esperan en la píldora de arriba: la que nadie va a hacer y la que se le da a Claude
   const entra = async (id) => {
     for (let k = 0; k < 80 && !(await post(id).count()); k++) { if (await p.locator(".cj-nuevas").isVisible()) await p.locator(".cj-nuevas").click(); await p.waitForTimeout(250); }
     await post(id).waitFor();

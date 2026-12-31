@@ -54,13 +54,6 @@ AYUDAS: dict[str, dict[str, Any]] = {
             {"texto": "Pon este nombre de empresa:", "copiar": "Tienda Lumbre"},
         ],
     },
-    "D-6": {
-        "quien": "claude",
-        "tipo": "pasos",
-        "titulo": "Compara tres proveedores de cajas",
-        "porque": "Claude busca los precios y te enseña una tabla.",
-        "falta": "",
-    },
 }
 
 

@@ -1399,6 +1399,7 @@ def cambiar_de_manos(
         "owner": "yo",
         "updatedAt": at,
         "lastAction": {"at": at, "by": "yo", "summary": i18n.t("La haces tú")},
+        "laHagoYo": {DELETE: True} if claude else True,  # `esperan` no se la pasa sola a Claude
     }
     if claude:
         cambios["owner"] = cfg.owner_de(str(task["scope"]))
@@ -2146,6 +2147,7 @@ class _Pasada:
         cambios: dict[str, Any] = {
             "status": "frontier",
             "owner": "yo",
+            "laHagoYo": True,  # la paró o contestó un tope: `esperan` no se la devuelve a Claude
             "lane": {DELETE: True},
             "timeline": anadir(doc["data"].get("timeline"), entrada(self.at, "frontier", por)),
             "updatedAt": self.at,

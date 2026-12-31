@@ -117,7 +117,8 @@ conversación revisa cada entrega. Gasta tu suscripción.
 Solo hace las tareas cuyo responsable es Claude: en la ficha de una tarea tuya, **Que la haga Claude** (y **La hago yo** para
 recuperarla mientras no esté en marcha). Si la paraste tú, la ficha dice «En pausa: la paraste tú»; si
 quedó en marcha sin nadie ni entrega, «Nadie la está trabajando ahora». En las dos, **Que siga Claude** o
-**La hago yo** con un toque. Una tarea sin `owner` es tuya. Las personales y los
+**La hago yo** con un toque. Una tarea a tu nombre que puede hacer Claude se le pasa sola en los proyectos encendidos y no sale en
+tu Feed; la que recuperas con **La hago yo** se queda contigo. Una tarea sin `owner` es tuya. Las personales y los
 recordatorios no se dan.
 
 - **Todas / Solo lo prioritario**, en cada proyecto encendido: con lo segundo solo empiezan solas las

@@ -59,7 +59,7 @@ def test_una_carta_por_tarea_y_pocas_a_la_vez(tmp_path: Path) -> None:
     assert len(otras) == esperan.A_LA_VEZ and "T-9" not in {c["id"] for c in otras}
 
 
-def test_lo_que_solo_puede_hacer_ella_va_antes_que_lo_de_claude(
+def test_lo_que_puede_hacer_claude_se_le_pasa_y_no_sale(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store, cfg = _mundo(tmp_path)
@@ -72,8 +72,12 @@ def test_lo_que_solo_puede_hacer_ella_va_antes_que_lo_de_claude(
         "PREPARANDO": (True, None),
     }
     monkeypatch.setattr(Ayudante, "de", lambda _s, tid, _t, _f: ayudas.get(tid, (False, None)))
+    pasadas: list[str] = []
+    ayudante = Ayudante()
+    ayudante.pasar = pasadas.append
+    monkeypatch.setattr(esperan, "_AYUDANTE", [ayudante])
     cartas = esperan.tarjetas(store, cfg, None, AHORA)
-    assert [c["id"] for c in cartas] == ["SUYA", "SIN-AYUDA", "DE-CLAUDE"]
+    assert [c["id"] for c in cartas] == ["SUYA", "SIN-AYUDA"] and pasadas == ["DE-CLAUDE"]
     assert (cartas[0]["title"], cartas[0]["original"]) == ("Paga el dominio", "Tarea SUYA")
 
 
@@ -212,26 +216,44 @@ def test_apartada_no_vuelve_hasta_su_hora(tmp_path: Path) -> None:
     assert len(esperan.tarjetas(store, cfg, None, datetime(2026, 12, 22, tzinfo=UTC))) == 1
 
 
-def test_lo_que_apunta_claude_y_puede_hacer_el_no_se_queda_a_nombre_de_la_persona(
-    tmp_path: Path,
-) -> None:
-    """Si no pasa, le llega como suyo un trabajo de código; si pasa de más, se relanza lo que ya
-    falló o se le quita lo que se quedó."""
+def test_lo_que_puede_hacer_claude_no_se_queda_a_nombre_de_la_persona(tmp_path: Path) -> None:
+    """Si no pasa, el trabajo se para hasta que ella dé permiso; si pasa de más, se le quita lo que
+    se quedó o se relanza sin tope lo que ya falló."""
     store, cfg = _mundo(tmp_path)
     automaticas.guardar(
         store, proyectos=["web"], a_la_vez=1, limite=70, if_version=0, conocidos=cfg.scopes
     )
-    ia = {"source": "ia:web-cto"}
-    _tarea(store, "CODIGO", **ia)
-    _tarea(store, "PEDIDA", source="usuario")
-    _tarea(store, "SE-LA-QUEDO", **ia, lastAction={"by": "yo"})
-    _tarea(store, "INTENTADA", **ia)
-    store.set("sessions", "s", {"task": "INTENTADA"}, None)
-    _tarea(store, "APAGADO", "blog", **ia)  # nadie la arrancaría y dejaría de verse
-    tids = ("CODIGO", "PEDIDA", "SE-LA-QUEDO", "INTENTADA", "APAGADO")
-    assert [t for t in tids if esperan.pasar_a_claude(store, cfg, t, AHORA)] == ["CODIGO"]
-    doc = store.get("tasks", "CODIGO")
+    _tarea(store, "CODIGO", source="ia:web-cto")
+    _tarea(store, "PEDIDA", source="usuario", lastAction={"by": "yo"})
+    _tarea(store, "DEVUELTA", source="usuario", qlog=[{"answer": "Sí"}])
+    store.set("sessions", "s", {"task": "DEVUELTA"}, None)
+    _tarea(store, "SE-LA-QUEDO", owner="web-cto")
+    automaticas.cambiar_de_manos(store, cfg, "SE-LA-QUEDO", claude=False, if_version=1, ahora=AHORA)
+    _tarea(store, "PARADA")
+    store.set("pausas", "PARADA", {}, None)
+    _tarea(store, "APAGADO", "blog")  # nadie la arrancaría
+    tids = ("CODIGO", "PEDIDA", "DEVUELTA", "SE-LA-QUEDO", "PARADA", "APAGADO")
+    pasan = [t for t in tids if esperan.pasar_a_claude(store, cfg, t, AHORA)]
+    assert pasan == ["CODIGO", "PEDIDA", "DEVUELTA"]
+    doc = store.get("tasks", "DEVUELTA")
     assert doc and doc["data"]["owner"] == cfg.owner_de("web")
+    assert "dadaAt" not in doc["data"]  # con él, sus intentos empezarían de cero
+
+
+def test_lo_que_se_quedo_la_persona_no_vuelve_solo_a_claude(tmp_path: Path) -> None:
+    """Parar algo, contestar un tope o cogerlo antes de `laHagoYo` y que se relance solo sería
+    saltarse a la persona."""
+    store, cfg = _mundo(tmp_path)
+    automaticas.guardar(
+        store, proyectos=["web"], a_la_vez=1, limite=70, if_version=0, conocidos=cfg.scopes
+    )
+    tope = {"id": automaticas.PREGUNTA + "trabajo", "answeredAt": "2026-12-20T10:00:00Z"}
+    _tarea(store, "DE-ANTES", lastAction={"by": "yo", "summary": "La haces tú"})
+    _tarea(store, "DEVUELTA", lastAction={"by": "web-cos", "summary": "Te la devuelve"})
+    _tarea(store, "TOPE", qlog=[tope])
+    _tarea(store, "DADA-DESPUES", qlog=[tope], dadaAt="2026-12-21T10:00:00Z")
+    tids = ("DE-ANTES", "DEVUELTA", "TOPE", "DADA-DESPUES")
+    assert [t for t in tids if esperan.pasar_a_claude(store, cfg, t, AHORA)] == ["DADA-DESPUES"]
 
 
 def test_con_muchas_a_la_vez_ninguna_sale_sin_preparar_y_las_de_claude_se_pasan(
