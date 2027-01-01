@@ -38,13 +38,14 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
 
 ## `.deb` package (Ubuntu and Debian)
 
-[Download the `.deb`](https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/scrollbuilder_0.12.0_all.deb).
-If your system does not open it: `sudo apt install ./scrollbuilder_0.12.0_all.deb`, in the folder where it is. You do not
+[Download the `.deb`](https://github.com/sergimassabates1/scrollbuilder/releases/latest/download/Scroll-Builder-linux.deb).
+If your system does not open it: `sudo apt install ./Scroll-Builder-linux.deb`, in the folder where it is. You do not
 have to download another one with each version: the first time it installs the latest.
 
 To check that it downloaded in full, also download
-[`SHA256SUMS`](https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/SHA256SUMS) to the
-same folder and run `sha256sum -c SHA256SUMS` in it: it must say `OK`. It detects a broken download; it is not
+[`SHA256SUMS`](https://github.com/sergimassabates1/scrollbuilder/releases/latest/download/SHA256SUMS) to the
+same folder and run `sha256sum -c --ignore-missing SHA256SUMS` in it: it must say
+`Scroll-Builder-linux.deb: OK`. It detects a broken download; it is not
 a signature. If you do not want to trust the release, build it yourself from its tag and compare the checksum.
 
 Opened from the menu, it finds Claude Code on the PATH, in `~/.local/bin` and in nvm (the newest node version
@@ -52,7 +53,8 @@ that has it), without running your `.bashrc`.
 
 `deb/build.sh` generates `dist/scrollbuilder_<version>_all.deb` and `dist/SHA256SUMS` (reproducible: same commit,
 same bytes). It adds “Scroll Builder” to the applications menu. It does not carry the program: the first time it
-opens a terminal and runs the usual `install.sh` (for your user, without sudo); after that it starts
+opens a terminal and runs the usual `install.sh` (for your user, without sudo): the one of the latest version,
+checked against its checksum, or the one in the package if it cannot download it; after that it starts
 what is installed and opens the app. Removing the package (`sudo apt remove scrollbuilder`) removes only the icon;
 the program is removed with `install.sh --uninstall`.
 

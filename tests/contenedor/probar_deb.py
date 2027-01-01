@@ -10,6 +10,7 @@ e instalan desde un repo git hecho con esta carpeta.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -33,6 +34,8 @@ RUN cp /src/terminal /usr/local/bin/x-terminal-emulator && cp /src/abrir /usr/lo
 USER tester
 WORKDIR /home/tester
 RUN mkdir -p .local/bin && cp /src/claude .local/bin/claude
+# Una release de mentira: el lanzador baja de aquí el instalador y lo comprueba.
+ENV SCROLLBUILDER_RELEASES=file:///src/release
 """
 LANZADOR = "/usr/lib/scrollbuilder/launch"
 
@@ -117,6 +120,10 @@ def main() -> int:
             ("node", NODE),
         ):
             (contexto / nombre).write_text(texto, encoding="utf-8")
+        (contexto / "release").mkdir()
+        shutil.copy2(RAIZ / "install.sh", contexto / "release")
+        suma = hashlib.sha256((RAIZ / "install.sh").read_bytes()).hexdigest()
+        (contexto / "release" / "SHA256SUMS").write_text(f"{suma}  install.sh\n", encoding="ascii")
         (contexto / "Dockerfile").write_text(DOCKERFILE, encoding="utf-8")
         rc, s = docker("build", "-q", "-t", cont, str(contexto))
         ok("el .deb se instala con apt y trae sus dependencias", rc == 0, s)
@@ -151,6 +158,7 @@ def main() -> int:
                 return 1
             time.sleep(0.5)
             os.write(t.fd, (respuesta + "\r").encode())
+        ok("usa el instalador de la última versión", "in this package" not in t.texto(), t.texto())
         ok(
             "instala para el usuario y arranca la web",
             t.leer(re.compile("while this window")),

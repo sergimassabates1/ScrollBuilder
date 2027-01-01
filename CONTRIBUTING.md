@@ -74,7 +74,8 @@ goes through a pull request:
   create it yourself (below); when GitHub runs workflows again: `gh workflow run installers.yml --ref vX.Y.Z`.
 - **Never create a version's Release by hand**: the website's download buttons point at the latest one. Run
   `installers/release.sh vX.Y.Z` (also repairs a Release without installers): it publishes only once the
-  Windows and Mac installers are on it, the previous ones unless you pass tried new ones with `--from`.
+  Windows and Mac installers (the previous ones unless you pass tried new ones with `--from`), the tag's `.deb`
+  and its `install.sh` are on it. It needs `dpkg-deb`.
 - Add a line under "Sin publicar" in [CHANGELOG.md](CHANGELOG.md) if users will notice the change.
 
 Never commit secrets or personal data: everything you push, including commit messages, branch names

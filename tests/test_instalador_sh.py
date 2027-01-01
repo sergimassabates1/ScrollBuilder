@@ -539,6 +539,8 @@ def _desde_el_menu(equipo: Equipo) -> "subprocess.CompletedProcess[str]":
             "HOME": str(equipo.home),
             "PATH": str(equipo.bin),
             "SCROLLBUILDER_SHARE": str(SCRIPT.parent),
+            # Sin release de la que bajar: los tests no salen a la red.
+            "SCROLLBUILDER_RELEASES": f"file://{equipo.home}/release",
         },
         stdin=subprocess.DEVNULL,
         start_new_session=True,  # sin /dev/tty: no hay a quién preguntar

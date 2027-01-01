@@ -1,16 +1,23 @@
 #!/bin/sh
-# Publishes the GitHub Release of a version tag, never without the Windows and Mac installers: the
-# download buttons point at releases/latest/download/<file>, so a latest release missing one is a 404.
-# The release stays a draft until the three files are on it. Runs on any computer with `gh`.
+# Publishes the GitHub Release of a version tag, never without all its installers: the download
+# buttons point at releases/latest/download/<file>, so a latest release missing one is a 404.
+# The release stays a draft until every file is on it. Runs on a computer with `gh`, `git` and
+# `dpkg-deb` (Linux), from a clone that can get the tag.
 #
 #   installers/release.sh [--dry-run] [--from <folder>] vX.Y.Z
 #
-# Each file comes from, in order: --from (freshly built and tried installers), the release itself, or
-# the newest earlier release that has all three (they install the newest tag, so they stay valid).
-# Running it again on a release published without them repairs it.
+# Windows and Mac come from, in order: --from (freshly built and tried installers), the release
+# itself, or the newest earlier release that has all three (they install the newest tag, so they
+# stay valid). The .deb and install.sh are always those of the tag: kept if the release has them,
+# else built from it.
+# Running it again on a release published without some file repairs it.
 set -eu
 
-files="ScrollBuilder-Setup.exe Scroll-Builder-mac.dmg Scroll-Builder-mac.zip"
+carried="ScrollBuilder-Setup.exe Scroll-Builder-mac.dmg Scroll-Builder-mac.zip"
+# No version in the names: releases/latest/download/<file> has to stay valid.
+deb="Scroll-Builder-linux.deb"
+files="$carried $deb install.sh"
+root="$(cd "$(dirname "$0")/.." && pwd)"
 usage="usage: installers/release.sh [--dry-run] [--from <folder>] vX.Y.Z"
 die() { echo "$*" >&2; exit 1; }
 
@@ -26,7 +33,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$tag" ] || die "$usage"
 if [ -n "$from" ]; then
-  for f in $files; do [ -s "$from/$f" ] || die "$from/$f is missing"; done
+  for f in $carried; do [ -s "$from/$f" ] || die "$from/$f is missing"; done
 fi
 
 work="$(mktemp -d)"
@@ -34,7 +41,21 @@ trap 'rm -rf "$work"' EXIT
 
 assets() { gh release view "$1" --json assets -q '.assets[].name'; }
 has() { printf '%s\n' "$1" | grep -qxF "$2"; }
-all_there() { for f in $files; do has "$1" "$f" || return 1; done; }
+# all_there <asset list> <files>
+all_there() { for f in $2; do has "$1" "$f" || return 1; done; }
+
+# The .deb of the tag's own tree, not of whatever is checked out here.
+build_deb() {
+  git -C "$root" rev-parse -q --verify "refs/tags/$tag" > /dev/null ||
+    git -C "$root" fetch -q origin "refs/tags/$tag:refs/tags/$tag" || die "cannot get the tag $tag"
+  mkdir "$work/src"
+  git -C "$root" archive -o "$work/src.tar" "$tag"
+  tar -xf "$work/src.tar" -C "$work/src"
+  built="$(SOURCE_DATE_EPOCH="$(git -C "$root" log -1 --format=%ct "$tag" -- .)" \
+    sh "$work/src/deb/build.sh" "$work/deb")" || die "the .deb of $tag could not be built"
+  cp "$built" "$work/$deb"
+  cp "$work/src/install.sh" "$work/install.sh"
+}
 
 all="$(gh release list --limit 100 --json tagName,isDraft -q '.[] | [.tagName, .isDraft] | @tsv')" ||
   die "cannot read the releases"
@@ -44,18 +65,18 @@ if printf '%s\n' "$all" | cut -f1 | grep -qxF "$tag"; then
   mine="$(assets "$tag")"
 fi
 
-# The newest published release with the three files, only looked for if one is needed.
+# The newest published release with the Windows and Mac files, only looked for if one is needed.
 source_tag=""
-if [ -z "$from" ] && ! all_there "$mine"; then
+if [ -z "$from" ] && ! all_there "$mine" "$carried"; then
   for t in $(printf '%s\n' "$all" | awk -F '\t' '$2 == "false" { print $1 }'); do
     [ "$t" != "$tag" ] || continue
-    if all_there "$(assets "$t")"; then source_tag="$t"; break; fi
+    if all_there "$(assets "$t")" "$carried"; then source_tag="$t"; break; fi
   done
-  [ -n "$source_tag" ] || die "no earlier release has the three installers: build them and pass --from"
+  [ -n "$source_tag" ] || die "no earlier release has the Windows and Mac installers: build them and pass --from"
 fi
 
 upload=""
-for f in $files; do
+for f in $carried; do
   if [ -n "$from" ]; then
     cp "$from/$f" "$work/$f"
     upload="$upload $f"
@@ -63,6 +84,15 @@ for f in $files; do
     gh release download "$tag" -p "$f" -D "$work"
   else
     gh release download "$source_tag" -p "$f" -D "$work"
+    upload="$upload $f"
+  fi
+  [ -s "$work/$f" ] || die "$f came out empty"
+done
+all_there "$mine" "$deb install.sh" || build_deb
+for f in $deb install.sh; do
+  if has "$mine" "$f"; then
+    gh release download "$tag" -p "$f" -D "$work" --clobber
+  else
     upload="$upload $f"
   fi
   [ -s "$work/$f" ] || die "$f came out empty"
@@ -75,7 +105,7 @@ if [ -n "$source_tag" ]; then
   fi
 fi
 
-# Checksums: keep the lines of other files (the .deb), replace ours.
+# Checksums: keep the lines of other files, replace ours.
 if has "$mine" SHA256SUMS; then
   gh release download "$tag" -p SHA256SUMS -D "$work"
   grep -vE "  ($(echo "$files" | tr ' ' '|'))\$" "$work/SHA256SUMS" > "$work/others" || true
@@ -99,7 +129,7 @@ if [ -n "$upload" ]; then
   gh release upload "$tag" $paths --clobber
 fi
 now="$(assets "$tag")"
-all_there "$now" || die "the installers are not all on $tag: left as it is"
+all_there "$now" "$files" || die "the installers are not all on $tag: left as it is"
 if [ "$exists" = 0 ] || printf '%s\n' "$all" | grep -qxF "$(printf '%s\ttrue' "$tag")"; then
   gh release edit "$tag" --draft=false
 fi

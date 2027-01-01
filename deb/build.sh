@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds scrollbuilder_<version>_all.deb: a menu entry that runs the per-user installer the first
 # time and then opens the app, and its SHA256SUMS. It does not carry the program: install.sh downloads it.
+# installers/release.sh publishes it as Scroll-Builder-linux.deb.
 # Reproducible: same commit, same bytes (SOURCE_DATE_EPOCH = date of that commit).
 #
 #   deb/build.sh [output folder]     (default: dist)

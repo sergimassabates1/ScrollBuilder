@@ -1,10 +1,13 @@
 #!/bin/sh
 # Scroll Builder, from the applications menu (.deb). The first time it runs the usual per-user
 # installer (install.sh: no sudo) in a terminal, because it asks for a username and a password.
+# It takes the install.sh of the latest release, checked against its SHA256SUMS; without network
+# (or if it does not match), the one that came in the package.
 # After that it only starts what is installed and opens the app.
 set -eu
 
 SHARE="${SCROLLBUILDER_SHARE:-/usr/share/scrollbuilder}"
+RELEASES="${SCROLLBUILDER_RELEASES:-https://github.com/sergimassabates1/scrollbuilder/releases/latest/download}"
 # The PATH a new terminal starts from: install.sh prints commands that work there, not only here.
 SCROLLBUILDER_PATH="${SCROLLBUILDER_PATH:-$PATH}"
 PATH="$PATH:${XDG_BIN_HOME:-$HOME/.local/bin}"
@@ -56,6 +59,27 @@ tell() {
     zenity --info --title="Scroll Builder" --text="$1" 2> /dev/null || printf '%s\n' "$1"
 }
 
+# latest_installer <folder>: leaves there the latest install.sh, only if its checksum matches.
+latest_installer() {
+  for f in install.sh SHA256SUMS; do
+    curl -fsSL --proto '=https,file' --connect-timeout 10 --max-time 60 \
+      -o "$1/$f" "$RELEASES/$f" 2> /dev/null || return 1
+  done
+  (cd "$1" && grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | sha256sum -c - > /dev/null 2>&1)
+}
+
+run_installer() {
+  status=0
+  if tmp="$(mktemp -d)" && latest_installer "$tmp"; then
+    sh "$tmp/install.sh" || status=$?
+  else
+    printf 'Could not get the latest installer: using the one in this package.\n'
+    sh "$SHARE/install.sh" || status=$?
+  fi
+  [ -z "${tmp:-}" ] || rm -rf "$tmp"
+  return "$status"
+}
+
 start_service() { systemctl --user start bandeja.service > /dev/null 2>&1; }
 
 # The service is starting: only wait for it. A second server here would fight it for the port.
@@ -97,7 +121,7 @@ case "${1:-}" in
   --setup)
     if ! installed; then
       printf 'Setting up Scroll Builder for your user (no sudo).\n'
-      if ! sh "$SHARE/install.sh"; then
+      if ! run_installer; then
         pause
         exit 1
       fi

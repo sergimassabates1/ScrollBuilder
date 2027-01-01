@@ -39,13 +39,14 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
 
 ## Paquete `.deb` (Ubuntu y Debian)
 
-[Descargar el `.deb`](https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/scrollbuilder_0.12.0_all.deb).
-Si el sistema no lo abre: `sudo apt install ./scrollbuilder_0.12.0_all.deb`, en la carpeta donde esté. No
+[Descargar el `.deb`](https://github.com/sergimassabates1/scrollbuilder/releases/latest/download/Scroll-Builder-linux.deb).
+Si el sistema no lo abre: `sudo apt install ./Scroll-Builder-linux.deb`, en la carpeta donde esté. No
 hay que bajar otro con cada versión: la primera vez instala la última.
 
 Para comprobar que ha bajado entero, baja también
-[`SHA256SUMS`](https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/SHA256SUMS) a la
-misma carpeta y ejecuta en ella `sha256sum -c SHA256SUMS`: tiene que decir `OK`. Detecta una descarga
+[`SHA256SUMS`](https://github.com/sergimassabates1/scrollbuilder/releases/latest/download/SHA256SUMS) a la
+misma carpeta y ejecuta en ella `sha256sum -c --ignore-missing SHA256SUMS`: tiene que decir
+`Scroll-Builder-linux.deb: OK`. Detecta una descarga
 rota; no es una firma. Para no fiarte de la release, constrúyelo tú desde su etiqueta y compara la suma.
 
 Desde el menú encuentra Claude Code en el PATH, en `~/.local/bin` y en nvm (la versión de node más nueva
@@ -53,7 +54,8 @@ que lo tenga), sin ejecutar tu `.bashrc`.
 
 `deb/build.sh` genera `dist/scrollbuilder_<versión>_all.deb` y `dist/SHA256SUMS` (reproducible: mismo commit,
 mismos bytes). Añade «Scroll Builder» al menú de aplicaciones. No lleva el programa: la primera vez
-abre una terminal y ejecuta el `install.sh` de siempre (para tu usuario, sin sudo); después arranca
+abre una terminal y ejecuta el `install.sh` de siempre (para tu usuario, sin sudo): el de la última versión,
+comprobado con su suma, o el que trae el paquete si no puede bajarlo; después arranca
 lo instalado y abre la app. Quitar el paquete (`sudo apt remove scrollbuilder`) quita solo el icono;
 el programa se quita con `install.sh --uninstall`.
 
