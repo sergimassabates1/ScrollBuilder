@@ -262,6 +262,32 @@ def carpetas_escribibles(cfg: Config, data: Path, repo: Path | None) -> list[Pat
     return vistas
 
 
+def _pr_indirecto() -> list[str]:
+    """Las otras formas de abrir un PR, además de `gh pr create`: la opción delante, la API REST y
+    GraphQL, y cualquiera de ellas dentro de `sh -c`. Son reglas de texto, no un muro."""
+    # `gh -R repo pr create` y `gh pr -R repo create`
+    orden = ["gh pr create*", "gh pr new*"]
+    orden += [f"gh {a} {o}*" for a in ("-* pr", "pr -*") for o in ("create", "new")]
+    # Con el paréntesis: `createPullRequestReview` revisa un PR, no lo abre
+    orden += [
+        f"gh api*{m}{e}(*" for m in ("createPullRequest", "revertPullRequest") for e in ("", " ")
+    ]
+    # REST: `gh api` hace POST si lleva campos o cuerpo. Solo la colección `…/pulls`: lo que cuelga
+    # de un PR (`/pulls/3/comments`) se lee y se escribe como antes
+    escritura: tuple[str, ...] = ("-f", "-F", "--field", "--raw-field", "--input")
+    escritura += tuple(f"{o}*{m}" for o in ("-X", "--method") for m in ("POST", "post"))
+    dentro = [*orden]
+    for f in escritura:
+        for c in ("", "'", '"'):  # la ruta, suelta o entre comillas, y la opción detrás
+            orden += [f"gh api*/pulls{c} {f}*", f"gh api*/pulls{c} * {f}*"]
+        orden.append(f"gh api* {f}*/pulls")  # la opción delante
+        orden += [f"gh api* {f}*/pulls{c}*" for c in (" ", "'", '"')]
+        # dentro de `sh -c` basta una forma más ancha: ahí solo se pierde escribir en un PR
+        dentro += [f"gh api*/pulls* {f}*", f"gh api* {f}*/pulls*"]
+    # `*sh -*c ` son `sh -c`, `bash -lc`, `/bin/zsh -c`…; `xargs` con opciones no se quita al casar
+    return [*orden, *(f"*sh -*c *{r}" for r in dentro), "xargs*gh*pr create*", "xargs*gh*pr new*"]
+
+
 def reglas_git(git: GitPermisos) -> tuple[list[str], list[str]]:
     """Reglas `allow` y `deny` de git push y gh de un proyecto.
 
@@ -304,7 +330,7 @@ def reglas_git(git: GitPermisos) -> tuple[list[str], list[str]]:
         deny += [f"{pref}*--force*", f"{pref} -f*", f"{pref}* -f*"]
         deny += [f"{pref} -{a}f*" for a in "uqvn"] + [f"{pref}* -{a}f*" for a in "uqvn"]
     # Scroll Builder publica sin PR: no hay ajuste que lo permita (`new` es un alias de `create`)
-    deny += ["gh pr create*", "gh pr new*"]
+    deny += _pr_indirecto()
     if git.push or git.merge:
         allow += [*_GH_PR_LECTURA, *_GH_LECTURA]
     if git.merge:

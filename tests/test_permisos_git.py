@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from bandeja.config import Config, GitPermisos
-from bandeja.permisos import reglas_git, reglas_nucleo
+from bandeja.permisos import ordenes_git_denegadas, reglas_git, reglas_nucleo
 from bandeja.runner import argv_claude
 
 
@@ -450,3 +450,83 @@ def test_lo_frecuente_y_acotado_sigue_pasando(tmp_path: Path, comando: str) -> N
 @pytest.mark.parametrize("comando", ["git rebase -ix 'sh /tmp/x.sh'", "git rebase -i HEAD~2"])
 def test_un_rebase_con_opciones_no_pasa_por_regla(tmp_path: Path, comando: str) -> None:
     assert decision(_reglas(_cfg(tmp_path), tmp_path), comando) != "allow", comando
+
+
+# --- Abrir un PR por caminos indirectos --------------------------------------------------------
+
+
+_PR_INDIRECTOS = [
+    # opción delante
+    "gh -R usuario/docs pr create --title t",
+    "gh --repo usuario/docs pr new",
+    "gh --repo=usuario/docs pr create",
+    "gh pr -R usuario/docs create --title t",
+    "gh pr --repo usuario/docs new",
+    "echo x | xargs -n1 gh pr create --title",
+    # REST
+    "gh api repos/x/y/pulls -f title=t -f head=h -f base=main",
+    "gh api repos/x/y/pulls -ftitle=t",
+    "gh api repos/x/y/pulls -F draft=true",
+    "gh api repos/x/y/pulls --field title=t",
+    "gh api repos/x/y/pulls --raw-field title=t",
+    "gh api repos/x/y/pulls --input pr.json",
+    "gh api repos/x/y/pulls -X POST",
+    "gh api repos/x/y/pulls -XPOST",
+    "gh api repos/x/y/pulls --method post",
+    "gh api repos/x/y/pulls --method=POST",
+    "gh api /repos/{owner}/{repo}/pulls -H 'Accept: application/json' -f title=t",
+    "gh api 'repos/x/y/pulls' -f title=t",
+    'gh api "repos/x/y/pulls" --input -',
+    "gh api -X POST repos/x/y/pulls",
+    "gh api --method POST 'repos/x/y/pulls' --input pr.json",
+    'gh api -f title=t -f head=h "repos/x/y/pulls"',
+    "gh api -f title=t repos/x/y/pulls --jq .html_url",
+    # GraphQL
+    "gh api graphql -f query='mutation { createPullRequest(input: {}) { clientMutationId } }'",
+    "gh api graphql -f query='mutation($i: ID!) { createPullRequest (input: {}) { x } }'",
+    "gh api graphql -f query='mutation { revertPullRequest(input: {}) { x } }'",
+    # dentro de otro intérprete
+    "sh -c 'gh pr create --title t'",
+    'bash -c "gh pr new"',
+    "bash -lc 'gh -R usuario/docs pr create'",
+    "/bin/sh -c 'gh pr -R usuario/docs create'",
+    "bash -c 'gh api repos/x/y/pulls -f title=t'",
+    "sh -c 'gh api -X POST repos/x/y/pulls'",
+    "bash -c \"gh api graphql -f query='mutation { createPullRequest(input: {}) { x } }'\"",
+]
+
+
+@pytest.mark.parametrize("comando", _PR_INDIRECTOS)
+def test_abrir_un_pr_por_un_camino_indirecto_se_deniega(tmp_path: Path, comando: str) -> None:
+    assert decision(_reglas(_cfg(tmp_path), tmp_path), comando) == "deny", comando
+    # OpenCode casa la orden entera con las mismas reglas
+    ordenes = ordenes_git_denegadas(GitPermisos())
+    sin_variable = comando.removeprefix("echo x | ")
+    assert any(_casa(p, sin_variable) for p in ordenes), comando
+
+
+@pytest.mark.parametrize(
+    "comando",
+    [
+        "gh api repos/x/y/pulls",
+        "gh api repos/x/y/pulls/3",
+        "gh api 'repos/x/y/pulls?state=open&per_page=5' --jq '.[].title'",
+        "gh api repos/x/y/pulls/3/files --paginate",
+        "gh api -X GET repos/x/y/pulls/3",
+        "gh api repos/x/y/pulls -H 'Accept: application/json'",
+        # escriben sobre un PR que ya existe: no lo abren
+        "gh api repos/x/y/pulls/3/comments -f body=ok",
+        "gh api repos/x/y/pulls/3/reviews -f event=APPROVE",
+        "gh api graphql -f query='{ repository { pullRequest(number: 3) { title } } }'",
+        "gh api graphql -f query='mutation { createPullRequestReview(input: {}) { x } }'",
+        "gh -R usuario/docs pr view 3",
+        "gh -R usuario/docs pr list",
+        "sh -c 'gh pr view 3'",
+        "bash -c 'gh api repos/x/y/pulls/3'",
+        "gh pr view 3",
+        "gh pr list --state all",
+    ],
+)
+def test_leer_y_revisar_prs_no_se_deniega(tmp_path: Path, comando: str) -> None:
+    assert decision(_reglas(_cfg(tmp_path), tmp_path), comando) != "deny", comando
+    assert not any(_casa(p, comando) for p in ordenes_git_denegadas(GitPermisos())), comando

@@ -243,7 +243,12 @@ Read this before installing: **this app lets Claude run commands on your compute
   table as well: the configuration would not load. A project can have its own values under
   `[proyectos.<id>.git]`. Force pushes are always denied. Scroll Builder never opens pull requests:
   with `push` on, changes go straight to `main`. A branch that only accepts pull requests will reject
-  them.
+  them. Sessions are denied the commands that open one: `gh pr create` / `new` (also with `-R` in
+  front), writing to `…/pulls` with `gh api`, the GraphQL mutations that create one, and those inside
+  `sh -c` or `bash -c`. These are text rules, **a rule, not a wall**: they do not see a script, an
+  alias, `curl`, another GitHub client or connector, a query read from a file or an unusual way of
+  writing the same command (for example `gh` by its full path). To list pull requests with `gh api`,
+  put the filters in the address (`…/pulls?state=open`): with `-f` it counts as writing.
   **Installed before this change?** If your `config.toml` has neither that line nor a `[git]` table,
   all three are **on**: add the line above the first line starting with `[`.
   You can also change it per project, without restarting, in **Settings → By project**. With Codex

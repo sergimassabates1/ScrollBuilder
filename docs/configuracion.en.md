@@ -72,7 +72,8 @@ git = { push = false, merge = false }  # `remote = "origin"` is the remote that 
 
 To turn something on, change it to `true` **on that line** and restart: `push` is `git push` (straight
 to `main`) and `merge` is `gh pr merge` (and reviewing pull requests opened by others). Scroll Builder
-never opens pull requests. Do not add a `[git]` table as well: the key would be duplicated and the
+never opens pull requests (the usual commands that do are denied; [what that does not
+cover](guide.md#security-and-privacy)). Do not add a `[git]` table as well: the key would be duplicated and the
 config would not load. For a single project (what it does not say is inherited), at the end of the file:
 
 ```toml
