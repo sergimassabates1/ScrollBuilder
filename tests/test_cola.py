@@ -31,6 +31,7 @@ def git(cwd: Path, *args: str) -> str:
 
 def commit(carpeta: Path, ficheros: dict[str, str], titulo: str) -> str:
     for nombre, texto in ficheros.items():
+        (carpeta / nombre).parent.mkdir(parents=True, exist_ok=True)
         (carpeta / nombre).write_text(texto)
     git(carpeta, "add", "-A")
     git(carpeta, "commit", "-qm", titulo)
@@ -673,6 +674,14 @@ def test_el_servicio_pone_un_temporizador_por_proyecto(
     assert unidad.startswith(unidades[0].name.split("@")[0]) and unidad.endswith("demo.timer")
     cola_servicio.desactivar("demo", ejec)
     assert ordenes[-1][2] == "disable"
+    # La versión periódica: su propio temporizador, dos veces al día y sin recuperar de más.
+    assert cola_servicio.activar_version("demo", tmp_path / "config.toml", ejec) == ""
+    servicio, reloj = sorted((tmp_path / ".config/systemd/user").glob("*-version@.*"))
+    assert "cola version %i" in servicio.read_text()
+    assert "OnCalendar=*-*-* 09,21:00:00\nPersistent=true" in reloj.read_text()
+    assert ordenes[-1][-1].partition("-version@")[2] == "demo.timer"
+    cola_servicio.desactivar_version("demo", ejec)
+    assert ordenes[-1][2] == "disable"
 
 
 def test_con_pytest_solo_repite_lo_que_fallo_y_la_bateria_entera_una_vez_al_final(
@@ -773,7 +782,7 @@ def test_la_app_se_instala_con_el_actualizador_antes_de_main(
     assert pedir() == ("sin_instalar", "")
     monkeypatch.setattr(act, "repositorio", lambda: str(m.origen))
     assert pedir()[0] == "sin_instalar" and "apagada" in pedir()[1]
-    act.guardar_estado(consentimiento="si")
+    act.guardar_estado(consentimiento="si", canal="main")
     (act.dir_versiones() / "actual").symlink_to(tmp_path)
     ocupada = {"ocupada": True}
     monkeypatch.setattr(actualizador, "construir", lambda *a: tmp_path / "nueva")
@@ -801,6 +810,9 @@ def test_la_app_se_instala_con_el_actualizador_antes_de_main(
     monkeypatch.setattr(actualizador, "cambiar", lambda *a: True)
     assert pedir() == ("instalada", "")
     assert act.leer_estado()["de_la_cola"] == "c" * 40
+    # Como el público: en «publicadas» la cola no le pone nada antes de que salga firmado.
+    act.guardar_estado(canal="publicadas", de_la_cola=None)
+    assert pedir() == ("sin_instalar", "") and "de_la_cola" not in act.leer_estado()
 
 
 def test_un_no_no_lo_levanta_un_pr_ni_entra_lo_apilado_encima(
@@ -1104,7 +1116,7 @@ def test_con_la_app_ocupada_entra_en_main_y_no_dice_en_produccion_hasta_instalar
     puesta.mkdir(parents=True)
     vieja = git(m.repo, "rev-parse", "HEAD")
     (puesta / act.MARCA_COMMIT).write_text(vieja)
-    act.guardar_estado(consentimiento="si")
+    act.guardar_estado(consentimiento="si", canal="main")
     monkeypatch.setattr(actualizador, "construir", lambda *a: tmp_path / "nueva")
     monkeypatch.setattr(actualizador, "probar", lambda *a: None)
     monkeypatch.setattr(actualizador, "salud", lambda puerto: {"ocupada": True})

@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Versiones cada 12 horas.** Si hay cambios probados, sale una versión nueva firmada a las 9:00 y a las 21:00, sin gastar tokens. Quien está en «publicadas» se actualiza solo con ellas, y quien publica la app en ese canal recibe lo mismo y a la vez que el resto. Las copias 0.12.1 o anteriores tienen que repetir una vez el instalador.
 - Si hay sitio libre, ya no se queda nada parado sin motivo: lo que espera revisión en la cola la recibe sola, las tareas que ya no esperan a nadie se sueltan y «En directo» dice por qué no arranca más. Solo te avisa si depende de tu foco.
 - **El Feed ya no te esconde cosas que no has visto solo porque se llamen igual.** Dos conversaciones sin proyecto no se tapan, una sola no sustituye a dos, y lo que no sale por estar repetido ya no oculta lo anterior.
 - **Si un cambio no pasa las pruebas, lo arregla Claude.** Con las tareas automáticas encendidas, la cola de publicación ya no te avisa: Claude retoma su tarea, o crea una para corregirlo y volver a publicarlo. Te avisa si tras tres arreglos sigue sin entrar.

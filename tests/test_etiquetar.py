@@ -103,8 +103,15 @@ def test_tras_publicar_etiqueta_desde_el_equipo_sin_github(tmp_path: Path, con_c
     _git(copia, "tag", "v1.2.3")  # quedó de un intento que no llegó a subir
     gh = tmp_path / "bin/gh"
     gh.parent.mkdir()
-    gh.write_text("#!/bin/sh\n")  # ningún `macos.yml`
+    ficheros = tmp_path / "en-la-release"  # ningún `macos.yml`; la Release, lo que haya aquí
+    gh.write_text(f'#!/bin/sh\n[ "$1" != release ] || cat "{ficheros}" 2>/dev/null\n')
     gh.chmod(0o755)
+    hechas = tmp_path / "releases"
+    (copia / "installers").mkdir()
+    nombres = "ScrollBuilder-Setup.exe Scroll-Builder-mac.dmg Scroll-Builder-mac.zip"
+    (copia / "installers/release.sh").write_text(
+        f'echo "$1" >> "{hechas}"\nprintf "%s\\n" {nombres} > "{ficheros}"\n'
+    )
     ajustes = tmp_path / "ajustes"  # nunca la clave de verdad de quien corre los tests
     entorno = os.environ | {
         "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
@@ -122,6 +129,7 @@ def test_tras_publicar_etiqueta_desde_el_equipo_sin_github(tmp_path: Path, con_c
 
     punta = _git(copia, "rev-parse", "HEAD").strip()
     assert _git(origen, "rev-parse", "refs/tags/v1.2.3^{commit}").strip() == punta
+    assert hechas.read_text() == "v1.2.3\n"  # una vez: la segunda ya tiene sus instaladores
     firmantes = tmp_path / "firmantes"
     if con_clave:
         publica = clave.with_suffix(".pub").read_text()

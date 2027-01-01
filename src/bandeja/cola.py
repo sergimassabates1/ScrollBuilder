@@ -589,6 +589,8 @@ class Cola:
     def _por_que_no_esta(self) -> str:
         if actualizacion.leer_estado().get("consentimiento") != "si":
             return _t("la actualización sola está apagada")
+        if actualizacion.leer_estado().get("canal", actualizacion.CANALES[0]) == "publicadas":
+            return _t("llega con la próxima versión publicada")
         return _t("la pone la actualización sola en cuanto no haya nada abierto")
 
     def _dentro(self, pid: str, repo: Path, ids: Sequence[int], sha: str) -> None:

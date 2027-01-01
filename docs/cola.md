@@ -37,4 +37,17 @@ Con la cola encendida, **En directo** dibuja bajo el círculo lo que está en ma
 - Un temporizador por proyecto (`scrollbuilder-cola@<id>`); no hace falta ninguna conversación abierta.
   `bandeja cola estado` enseña qué espera, qué entró y qué se apartó.
 
+## La versión periódica
+
+Para un proyecto con la versión en `pyproject.toml` y un `CHANGELOG.md` con «Sin publicar».
+`bandeja cola version-activar <proyecto>` pone un temporizador (9:00 y 21:00, y al encender el equipo si
+se saltó uno); `version-desactivar` lo quita y `bandeja cola version <proyecto>` lo lanza ahora. No usa
+Claude. Si la rama principal trae cambios desde la última etiqueta, sube el último número, cierra
+«Sin publicar» y mete ese commit en la cola. Ese commit no lo revisa una conversación: la cola comprueba
+que es exactamente eso, byte a byte, y pasa las mismas pruebas que los demás. `tras-publicar.sh` lo
+etiqueta (firmado si el equipo tiene la clave) y crea la Release con los instaladores.
+
+Con la actualización sola en el canal «publicadas», la cola ya no instala la app antes de publicar: llega
+con la versión, como a los demás.
+
 **Límite:** no es un aislamiento. Claude trabaja con tu mismo usuario en este equipo.

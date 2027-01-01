@@ -14,4 +14,14 @@ if [[ -z "${FIRMA:-}" && -r "$clave" ]]; then
   export FIRMA
 fi
 repo="$(git remote get-url origin | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##')"
-HAY_CLAVE=true GITHUB_REPOSITORY="$repo" exec bash -e -c "$paso"
+estado=0
+HAY_CLAVE=true GITHUB_REPOSITORY="$repo" bash -e -c "$paso" || estado=$?
+version="$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' pyproject.toml | head -n 1)"
+# Sin etiqueta no hay Release que hacer: vale lo que haya dicho el paso.
+[[ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]] || exit "$estado"
+# La Release con sus instaladores sale desde aquí: no depende de que GitHub ejecute `installers.yml`.
+hay="$(GH_REPO="$repo" gh release view "v$version" --json isDraft,assets \
+  -q 'select(.isDraft | not) | .assets[].name' 2>/dev/null || true)"
+for f in ScrollBuilder-Setup.exe Scroll-Builder-mac.dmg Scroll-Builder-mac.zip; do
+  grep -qxF "$f" <<< "$hay" || { GH_REPO="$repo" sh installers/release.sh "v$version"; break; }
+done

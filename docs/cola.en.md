@@ -37,4 +37,17 @@ With the queue on, **Live** draws below the circle what is running, the line and
 - One timer per project (`scrollbuilder-cola@<id>`); no conversation needs to be open.
   `bandeja cola estado` shows what is waiting, what went in and what was set aside.
 
+## The periodic release
+
+For a project with its version in `pyproject.toml` and a `CHANGELOG.md` with «Sin publicar».
+`bandeja cola version-activar <project>` installs a timer (09:00 and 21:00, and on boot if one was
+missed); `version-desactivar` removes it and `bandeja cola version <project>` runs it now. It does not
+use Claude. If the main branch has changes since the last tag, it raises the patch number, closes
+«Sin publicar» and puts that commit in the queue. No conversation reviews it: the queue checks it is
+exactly that, byte for byte, and runs the same tests as for any change. `tras-publicar.sh` tags it
+(signed if the computer has the key) and creates the Release with the installers.
+
+With self-updating on the «publicadas» channel, the queue no longer installs the app before publishing:
+it arrives with the release, as for everyone else.
+
 **Limit:** this is not isolation. Claude works with your same user on this computer.

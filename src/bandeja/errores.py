@@ -80,6 +80,7 @@ MODULOS = (
     "cola_lista",
     "cola_mcp",
     "cola_servicio",
+    "cola_version",
     "cola_web",
     "comprobar",
     "comprobar_web",

@@ -609,6 +609,8 @@ def instalar_probada(
     actual = act.dir_versiones() / "actual"
     if estado.get("consentimiento") != "si" or not actual.exists():
         return "sin_instalar", _t("guardado sin instalar: la actualización sola está apagada")
+    if estado.get("canal", act.CANALES[0]) == "publicadas":
+        return "sin_instalar", ""  # como el resto: solo lo que llega en una versión firmada
     config = act.config_del_servicio() if ruta is None else ruta()
     puerto = act.puerto_del_servicio(cfg.port)
     with _turno() as libre:

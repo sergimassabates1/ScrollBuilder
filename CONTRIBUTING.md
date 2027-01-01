@@ -50,7 +50,8 @@ goes through a pull request:
   `src/bandeja/firmantes`. `./tras-publicar.sh` signs when the maintainer's computer has the private key in
   `~/.config/scrollbuilder/firma-versiones`. The key never goes into the repository.
 - **With the publish queue on**, the maintainer's computer also tags: the queue runs `./tras-publicar.sh`
-  after pushing to `main`, so it does not depend on GitHub running anything. It builds no installers.
+  after pushing to `main`, so it does not depend on GitHub running anything. It also creates the Release
+  (`installers/release.sh`), and `bandeja cola version-activar` raises the version every 12 hours.
 - **If neither ran** (no tag), a maintainer runs `./tras-publicar.sh` from a checkout of the published commit,
   or tags by hand. Take the commit on `main`'s first-parent line that raised the version, check that the last macOS run on
   `main` that executed steps did not fail, and run:

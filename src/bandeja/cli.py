@@ -134,7 +134,9 @@ def _parser() -> argparse.ArgumentParser:
     plugins_cli.registrar(sub)
     turno_gpu.registrar(sub)
     co = sub.add_parser("cola", help=i18n.t("La cola de publicación (la enciendes en la app)"))
-    co.add_argument("accion", choices=["estado", "pasada"])
+    co.add_argument(
+        "accion", choices=["estado", "pasada", "version", "version-activar", "version-desactivar"]
+    )
     co.add_argument("proyecto", nargs="?")
     ac = sub.add_parser("actualizar", help=i18n.t("Actualizarse sola (Linux y WSL)"))
     ac.add_argument(
@@ -323,8 +325,9 @@ def _serve(args: argparse.Namespace) -> int:
 def _cola(args: argparse.Namespace) -> int:
     """`pasada` la llama el temporizador; no hay orden para pedir ni aprobar desde la terminal:
     el autor y el revisor salen de la conversación."""
+    from bandeja import cola_servicio, cola_version
     from bandeja.cola import Cola
-    from bandeja.config import cargar_config
+    from bandeja.config import cargar_config, ruta_config
     from bandeja.store import Store
 
     cfg = cargar_config(args.config)
@@ -332,7 +335,20 @@ def _cola(args: argparse.Namespace) -> int:
     logging.basicConfig(level="INFO", format="%(name)s %(message)s")
     c = Cola(cfg, Store(cfg.store_path))
     proyectos_ = [args.proyecto] if args.proyecto else c.encendidos()
+    if args.accion.startswith("version-"):
+        if not args.proyecto:
+            return _error(i18n.t("di de qué proyecto"))
+        if args.accion == "version-desactivar":
+            cola_servicio.desactivar_version(args.proyecto)
+        else:
+            ruta = (args.config or ruta_config()).expanduser().resolve()
+            if motivo := cola_servicio.activar_version(args.proyecto, ruta):
+                return _error(motivo)
+        return 0
     for pid in proyectos_:
+        if args.accion == "version":
+            print(f"{pid}: {cola_version.publicar(c, pid)}")
+            continue
         if args.accion == "pasada":
             print(f"{pid}: {c.pasada(pid)}")
             continue
