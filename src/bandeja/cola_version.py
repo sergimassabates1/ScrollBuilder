@@ -137,47 +137,48 @@ def publicar(cola: Cola, pid: str, ahora: datetime | None = None) -> str:
     url = cola._origen(pid, repo)
     if not url:
         return _t("sin repositorio remoto no hay versiones que publicar")
-    with cola._turno(pid) as libre:
-        if not libre:
-            return _t("ya hay otra pasada")
-        rama = cola._rama(pid, repo)
-        etiqueta = ultima_etiqueta(repo, url)
-        if not etiqueta:
-            return _t("no hay ninguna versión etiquetada de la que partir")
-        git(repo, "fetch", "-q", "--no-tags", url, f"refs/tags/{etiqueta}")
-        git(repo, "fetch", "-q", "--no-tags", url, f"+refs/heads/{rama}:refs/cola/version")
-        punta = git(repo, "rev-parse", "refs/cola/version")
-        # La etiqueta que hay en el remoto, no la que guarde esta carpeta con el mismo nombre.
-        marca = git(repo, "ls-remote", url, f"refs/tags/{etiqueta}").split()[0]
-        puesta = _EN_PYPROJECT.search(_leer(repo, punta, "pyproject.toml") or "")
-        if not puesta:
-            return _t("hacen falta la versión en pyproject.toml y un CHANGELOG.md")
-        if _tupla(puesta[1]) > _tupla(etiqueta[1:]):  # subida y sin etiquetar: solo falta eso
+    # Sin el turno de la cola: una pasada puede durar horas y la versión se saltaría su hora.
+    rama = cola._rama(pid, repo)
+    etiqueta = ultima_etiqueta(repo, url)
+    if not etiqueta:
+        return _t("no hay ninguna versión etiquetada de la que partir")
+    git(repo, "fetch", "-q", "--no-tags", url, f"refs/tags/{etiqueta}")
+    git(repo, "fetch", "-q", "--no-tags", url, f"+refs/heads/{rama}:refs/cola/version")
+    punta = git(repo, "rev-parse", "refs/cola/version")
+    # La etiqueta que hay en el remoto, no la que guarde esta carpeta con el mismo nombre.
+    marca = git(repo, "ls-remote", url, f"refs/tags/{etiqueta}").split()[0]
+    puesta = _EN_PYPROJECT.search(_leer(repo, punta, "pyproject.toml") or "")
+    if not puesta:
+        return _t("hacen falta la versión en pyproject.toml y un CHANGELOG.md")
+    if _tupla(puesta[1]) > _tupla(etiqueta[1:]):  # subida y sin etiquetar: solo falta eso
+        with cola._turno(pid) as libre:  # usa el clon de la cola: con una pasada en marcha, no
+            if not libre:
+                return _t("ya hay otra pasada")
             cola._guion_del_proyecto(pid, cola._preparar_clon(pid, repo, rama), punta)
-            return _t("v{0} estaba sin etiquetar: se ha vuelto a intentar", puesta[1])
-        if git(repo, "rev-list", "--count", f"{marca}..{punta}") == "0":
-            return _t("nada nuevo desde {0}", etiqueta)
-        if any(
-            c["autor"] == AUTOR and c["estado"] in (ESPERANDO, PUBLICANDO)
-            for c in cola._todos("SELECT * FROM cambios WHERE pid=?", pid)
-        ):
-            return _t("ya hay una versión esperando en la cola")
-        carpeta = cola.carpeta / pid / "version"
+        return _t("v{0} estaba sin etiquetar: se ha vuelto a intentar", puesta[1])
+    if git(repo, "rev-list", "--count", f"{marca}..{punta}") == "0":
+        return _t("nada nuevo desde {0}", etiqueta)
+    if any(
+        c["autor"] == AUTOR and c["estado"] in (ESPERANDO, PUBLICANDO)
+        for c in cola._todos("SELECT * FROM cambios WHERE pid=?", pid)
+    ):
+        return _t("ya hay una versión esperando en la cola")
+    carpeta = cola.carpeta / pid / "version"
+    shutil.rmtree(carpeta, ignore_errors=True)
+    git(repo, "worktree", "prune")
+    git(repo, "worktree", "add", "-q", "--detach", str(carpeta), punta)
+    try:
+        fecha = (ahora or datetime.now()).strftime("%Y-%m-%d")
+        nueva, cambios = transformar(repo, punta, marca, fecha)
+        for ruta, texto in cambios.items():
+            (carpeta / ruta).write_bytes(texto.encode())
+        titulo = f"Versión {nueva}"
+        git(carpeta, "commit", "-q", "--no-verify", "-m", titulo, "--", *cambios)
+        sha = git(carpeta, "rev-parse", "HEAD")
+        if not es_solo_version(carpeta, sha, marca):
+            raise ErrorCola(_t("el commit de la versión lleva algo más: no entra"))
+        cola._meter(pid, carpeta, sha, AUTOR, titulo, revisor=REVISOR)
+    finally:
         shutil.rmtree(carpeta, ignore_errors=True)
         git(repo, "worktree", "prune")
-        git(repo, "worktree", "add", "-q", "--detach", str(carpeta), punta)
-        try:
-            fecha = (ahora or datetime.now()).strftime("%Y-%m-%d")
-            nueva, cambios = transformar(repo, punta, marca, fecha)
-            for ruta, texto in cambios.items():
-                (carpeta / ruta).write_bytes(texto.encode())
-            titulo = f"Versión {nueva}"
-            git(carpeta, "commit", "-q", "--no-verify", "-m", titulo, "--", *cambios)
-            sha = git(carpeta, "rev-parse", "HEAD")
-            if not es_solo_version(carpeta, sha, marca):
-                raise ErrorCola(_t("el commit de la versión lleva algo más: no entra"))
-            cola._meter(pid, carpeta, sha, AUTOR, titulo, revisor=REVISOR)
-        finally:
-            shutil.rmtree(carpeta, ignore_errors=True)
-            git(repo, "worktree", "prune")
     return _t("{0} en la cola", titulo)

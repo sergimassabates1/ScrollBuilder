@@ -59,6 +59,20 @@ def test_con_cambios_sube_la_version_y_entra_sin_revisor_una_sola_vez(tmp_path: 
     assert _en_main(m, "uv.lock").count('"1.2.3"') == 1  # la de otro paquete no se toca
 
 
+def test_con_una_pasada_en_marcha_la_version_se_apunta_igual(tmp_path: Path) -> None:
+    """Si falla, en un día de mucho movimiento la cola está ocupada a las 9 y a las 21 y no sale
+    ninguna versión."""
+    m = _montar(tmp_path)
+    _cambiar(m, {"a.txt": "a"})
+    with m.cola._turno("demo") as libre:
+        assert libre
+        assert cola_version.publicar(m.cola, "demo", AHORA) == "Versión 1.2.4 en la cola"
+    assert m.cola.pasada("demo") == "hecho"
+    assert m.main()[0] == "Versión 1.2.4"
+    with m.cola._turno("demo"):  # falta la etiqueta: eso sí usa el clon de la cola
+        assert "otra pasada" in cola_version.publicar(m.cola, "demo", AHORA)
+
+
 def test_sin_nada_que_contar_tambien_sale_y_sin_etiquetar_no_vuelve_a_subir(
     tmp_path: Path,
 ) -> None:
