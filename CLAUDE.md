@@ -70,6 +70,7 @@ revisión de otro:
    (`git fetch origin && git merge origin/main`): ruff, format, mypy y los tests que tocan los ficheros
    cambiados. Si tocas `web/` o una carpeta `*_web/`, también sus `tests/test_web_*_navegador.py`, con
    `PLAYWRIGHT_NODE`.
+   `uv run python probar.py` pasa de una vez ruff, format, mypy y las pruebas que tocan tu cambio.
 4. **Subir:** `git push origin HEAD:main`, nunca forzado. Si lo rechaza por atrasado, vuelve al paso 3.
 5. **Batería completa** antes de instalar: `./ci-local.sh --publicar --ref origin/main` (es `./ci-local.sh`
    dejando su estado en el commit; puede tardar más de 10 minutos: plazo de 60). Una vale para todos los
