@@ -2,7 +2,7 @@
 
 import sqlite3
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -136,7 +136,9 @@ def test_dada_en_la_ficha_la_trabaja_y_la_revisa(tmp_path: Path, owner_chat: str
     runner = Runner(store)
     runner.reloj = ahora
     nucleo = Nucleo(store=store, cfg=cfg, runner=runner, registro=Registro())
-    m = Mundo(store=store, runner=runner, nucleo=nucleo, sondeos=[])
+    # Este test usa el reloj de verdad: la semana de la suscripción no puede tener fecha fija
+    renueva = (ahora + timedelta(days=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    m = Mundo(store=store, runner=runner, nucleo=nucleo, sondeos=[], renueva=renueva)
     m.encender("web")
     assert not m.pasada()  # sin `owner` es del usuario: no se lanza sola
     assert c.get("/api/automaticas").json()["proyectos"][0]["tuyas"] == 1

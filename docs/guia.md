@@ -186,8 +186,8 @@ en segundo plano. Si hay NVIDIA y `nvidia-smi` no contesta, se espera: no arranc
 
 **Tareas atascadas:** «En directo» enseña las que no van a avanzar solas (sin nadie detrás, fallidas,
 bloqueadas por algo cancelado, respondidas y paradas), con el motivo y, casi siempre, un botón. Con las
-tareas automáticas encendidas, una sin nadie detrás vuelve sola a la cola (tras 24 h sin señales; 2 h si
-su conversación está aquí, ya acabó y la tarea no lleva un latido de las últimas 24 h). Con una
+tareas automáticas encendidas, una sin nadie detrás vuelve sola a la cola (tras 6 h sin señales; 2 h si
+su conversación está aquí, ya acabó y la tarea no lleva un latido de las últimas 6 h). Con una
 conversación suya en marcha o en cola no se toca.
 
 **No hace:** sustituir a Claude Code (maneja el que tienes instalado), traer un modelo ni una

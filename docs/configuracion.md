@@ -148,14 +148,17 @@ recordatorios no se dan.
   una cuenta nueva. Cuenta toda conversación que llegó a trabajar, falle por lo que falle. La
   que no llegó no gasta intento: sin sesión de Claude no hay tope y por otra causa, a la décima, te
   pregunta.
+- Una tarea que se puede hacer arranca sola en cuanto hay sitio: como mucho espera 5 minutos desde que
+  alguien escribe en ella, para no pisarle. Con foco en un objetivo, lo que tú pidas en un chat arranca
+  aunque no tenga objetivo puesto.
 - Tras un intento fallido, la tarea espera 10 minutos y va detrás de las demás.
 - Si falla la instalación (sin sesión, sin Claude, límite de uso o error del núcleo), no arranca nada
   durante 15, 30 y hasta 60 minutos, hasta que algo acabe bien. «En directo» dice por qué está parado.
 - Nada se queda «en marcha» sin nadie: a los 10 minutos vuelve a la cola. Si después del último run
   automático la retoma otro (un chat, una terminal), se respeta mientras su latido tenga menos de
-  24 horas.
+  6 horas.
 - Si escribes en una conversación de la tarea («Hablar de esta tarea», la haya abierto quien la haya
-  abierto), es tuya: durante 24 horas desde tu último mensaje contestado no se devuelve ni se lanza
+  abierto), es tuya: durante 1 hora desde tu último mensaje contestado no se devuelve ni se lanza
   otra encima, salvo que se la vuelvas a dar o que haya una entrega que revisar. Si paras tu mensaje,
   queda en pausa hasta que se la vuelvas a dar. Lo tuyo no gasta intentos. Contestar con un botón
   lo que te preguntó no cuenta: eso es seguir.

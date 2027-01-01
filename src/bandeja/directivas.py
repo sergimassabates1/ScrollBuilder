@@ -274,9 +274,23 @@ class Vista:
     def foco(self, scope: str) -> set[str]:
         return {g for d in self.de(scope, "foco") for g in d.objetivos}
 
+    def _objetivo(self, task: Mapping[str, Any]) -> str | None:
+        """El suyo o, sin él, el de la tarea de la que cuelga o salió."""
+        vistas: set[str] = set()
+        t: Mapping[str, Any] | None = task
+        while t is not None:
+            if isinstance(g := t.get("goal"), str) and g:
+                return g
+            madre = str(t.get("epic") or t.get("from") or "")
+            if not madre or madre in vistas:
+                return None
+            vistas.add(madre)
+            t = self.tasks.get(madre)
+        return None
+
     def _en_foco_directo(self, task: Mapping[str, Any]) -> bool:
         foco = self.foco(str(task.get("scope") or ""))
-        return bool(foco & set(_cadena(task.get("goal"), self.goals)))
+        return bool(foco & set(_cadena(self._objetivo(task), self.goals)))
 
     def bloqueo(self, task: Mapping[str, Any]) -> str | None:
         """`causa` dicha en el idioma de la app."""
@@ -287,7 +301,7 @@ class Vista:
         """Por qué una directiva (o el estado de su objetivo) no deja arrancar la tarea nunca, ni
         con modo relleno; None si ninguna lo impide. Es lo duro: pausa, veto y objetivos parados."""
         scope = str(task.get("scope") or "")
-        cadena = _cadena(task.get("goal"), self.goals)
+        cadena = _cadena(self._objetivo(task), self.goals)
         foco = self.foco(scope)
         pausados = {g: d for d in self.de(scope, "pausa") for g in d.objetivos}
         for g in cadena:  # gana el más cercano
@@ -396,11 +410,12 @@ class Vista:
 
     def en_foco(self, task: Mapping[str, Any]) -> bool:
         """La tarea es del foco de su proyecto: cuelga de un objetivo en foco, desbloquea una que
-        sí, o el proyecto no tiene directiva de foco (entonces todo es foco, como antes)."""
+        sí, o el proyecto no tiene directiva de foco (entonces todo es foco, como antes). Un encargo
+        de la persona (`pedida`, lo pone el código) sin objetivo también: lo pidió ella."""
         scope = str(task.get("scope") or "")
         if not self.foco(scope):
             return True
-        if self._en_foco_directo(task):
+        if self._en_foco_directo(task) or (task.get("pedida") and self._objetivo(task) is None):
             return True
         return str(task.get("id") or "") in self._calcular_desbloqueo(scope)
 

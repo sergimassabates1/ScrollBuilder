@@ -31,7 +31,7 @@ El planificador llama a `pasada`, que junta piezas que ya existen (`bandeja.tare
   contestar una pregunta de tope).
 - **De quién es un run** (`runs_automaticos`): solo son automáticos, en una conversación abierta
   aquí, el run que la abrió y lo que lo sigue solo. Cualquier otro, en cualquier conversación de la
-  tarea, es de la persona: está en ello, 24 h desde su run sin devolver la tarea ni lanzar otra
+  tarea, es de la persona: está en ello, 1 h desde su run sin devolver la tarea ni lanzar otra
   encima (salvo que la vuelva a dar o que haya una entrega que revisar), y no gasta intentos. Si
   para ese run, queda en pausa hasta que la vuelva a dar.
 - **La ficha siempre tiene salida** (`salidas`): a la que paró la persona, o a la que quedó en
@@ -85,7 +85,6 @@ from bandeja.linea import anadir, entrada, iso
 from bandeja.runner import INSTALACION, SIN_SESION, fallo_de_instalacion, llego_a_trabajar
 from bandeja.store import DELETE, Doc, Store, VersionConflict, Write
 from bandeja.tareas import (
-    LANE_VIVO_MAX,
     es_ia,
     es_recordatorio,
     espera_al_usuario,
@@ -110,6 +109,7 @@ MAX_INTENTOS = 3  # conversaciones de trabajo que llegaron a trabajar
 MAX_EN_BALDE = 10  # las que no llegaron (sin contar las de sin sesión)
 PREGUNTA = "automaticas-"  # el id de la pregunta de un tope empieza así
 ESPERAS_MIN = (15, 30, 60)  # sin arrancar nada, tras cada fallo seguido de la instalación
+PERSONA_EN_ELLO = timedelta(hours=1)  # tras su último mensaje contestado en la tarea
 ESPERA_TAREA = timedelta(minutes=10)  # la misma tarea, tras un fallo
 FALLANDO = "fallando"
 # Para calcular qué cabe en el equipo (prudente: un `claude` ocupa menos, sus comandos no)
@@ -461,39 +461,6 @@ class _Foto:
     def desbloqueadoras(self) -> set[str]:
         return tareas.desbloquean_prioritaria(self.tablero.tasks)
 
-    @cached_property
-    def en_conversacion(self) -> dict[str, datetime]:
-        """Proyecto → desde cuándo existe la más antigua de sus conversaciones que tiene algo
-        corriendo ahora mismo, sea del rol que sea."""
-        out: dict[str, datetime] = {}
-        for run in self.store.list_in("runs", "status", list(ciclo.VIVOS), sin=("steps",)):
-            s = self.sesiones.get(str(run["data"].get("session"))) or {}
-            scope = str(s.get("scope"))
-            # sin fecha legible no se sabe desde cuándo: cuenta como anterior a cualquier nota
-            desde = instante_o_none(s.get("createdAt")) or datetime.min.replace(tzinfo=UTC)
-            out[scope] = min(desde, out.get(scope, desde))
-        return out
-
-    def autor_ausente(self, task: Mapping[str, Any]) -> bool:
-        """Una tarea sin reclamar (sin `lane`) cuya última anotación es de un rol de su proyecto, y
-        en el proyecto no hay ningún trabajo en marcha desde antes de la nota: nadie la está
-        trabajando, solo la anotó. Cuenta cualquier rol: la nota pudo escribirla otro en su
-        nombre."""
-        scope, ultima = str(task.get("scope")), task.get("lastAction") or {}
-        por = str(ultima.get("by") or "")
-        cuando = instante_o_none(ultima.get("at") or task.get("updatedAt"))
-        if task.get("lane") or not por.startswith(f"{scope}-") or cuando is None:
-            return False
-        desde = self.en_conversacion.get(scope)
-        return desde is None or desde > cuando
-
-    def libre_desde(self, task: Mapping[str, Any], ahora: datetime) -> datetime | None:
-        """Como `tareas.libre_desde`, sabiendo quién sigue en ello."""
-        ausente = self.autor_ausente(task)
-        return tareas.libre_desde(
-            task, ahora, timedelta(minutes=tareas.TRASPASO_MIN) if ausente else None
-        )
-
     def ultimo(self, sid: str) -> dict[str, Any]:
         runs = self.runs.get(sid)
         return runs[-1]["data"] if runs else {}
@@ -536,10 +503,10 @@ class _Foto:
         return max(suyos, key=lambda r: _fin(r) or nunca, default=None)
 
     def con_persona(self, tid: str, ahora: datetime) -> Mapping[str, Any] | None:
-        """Ese run, si acabó hace menos de 24 h: la persona está en ello."""
+        """Ese run, si acabó hace menos de `PERSONA_EN_ELLO`: la persona está en ello."""
         run = self.persona(tid)
         fin = _fin(run) if run else None
-        return run if fin and ahora - fin < LANE_VIVO_MAX else None
+        return run if fin and ahora - fin < PERSONA_EN_ELLO else None
 
     def creada(self, sid: str) -> datetime | None:
         return instante_o_none(self.sesiones[sid].get("createdAt"))
@@ -697,14 +664,12 @@ def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple
     # Cortada a medias por un veto o un objetivo parado: se dice eso, no solo «en pausa»
     if task["id"] in foto.en_pausa and (por_que := foto.vista.bloqueo(task)) is not None:
         return por_que, tareas.APARCADA
-    reglas: tareas.Reglas[_Tablero] = tareas.Reglas(
-        veto_antes=lambda t, _: foto.vista.bloqueo(t), ausente=lambda t, _: foto.autor_ausente(t)
-    )
+    reglas: tareas.Reglas[_Tablero] = tareas.Reglas(veto_antes=lambda t, _: foto.vista.bloqueo(t))
     dia = ahora.astimezone().date()
     crudo = motivo_no_lista(task, foto.tablero, ahora, dia, reglas)
     if crudo == "bloqueada por otra tarea":
         return i18n.t("espera a {0}").format(_bloqueadoras(foto, task)), tareas.ESPERA_OTRA
-    if crudo == "actividad ajena reciente" and (desde := foto.libre_desde(task, ahora)):
+    if crudo == "actividad ajena reciente" and (desde := tareas.libre_desde(task)):
         local = desde.astimezone()
         texto = (
             i18n.t("tiene actividad reciente: podrá empezar desde las {0}")
@@ -2076,8 +2041,8 @@ class _Pasada:
         if any(run.get("status") in ciclo.VIVOS for run in ultimos.values()):
             return
         if foto.con_persona(tid, self.ahora):
-            return  # la persona está en ello: 24 h desde su run
-        # Otro la retomó después: valen las 24 h de su latido (sin latido legible, 10 min)
+            return  # la persona está en ello: 1 h desde su run
+        # Otro la retomó después: valen las 6 h de su latido (sin latido legible, 10 min)
         if (
             self._despues(task, automatico)
             and instante_o_none(lane.get("beatAt"))

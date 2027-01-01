@@ -20,6 +20,7 @@ from bandeja.git_tareas import sin_desplegar
 from bandeja.linea import anadir, entrada, iso
 from bandeja.store import DELETE, Doc, Store, VersionConflict
 from bandeja.tareas import (
+    LANE_VIVO_MAX,
     Tablero,
     _actividad_viva,
     _hijas,
@@ -35,7 +36,7 @@ CERRADAS = ("done", "cancelled")
 GRACIA_RESPUESTA = timedelta(minutes=30)  # lo que tarda quien responde en mover la tarea
 RECIENTE = timedelta(hours=2)  # con su conversación a la vista y ya parada
 REVISION = timedelta(hours=24)  # un PR en verde sin fusionar
-A_CIEGAS = timedelta(hours=24)  # una sesión de fuera: no se ve si sigue
+A_CIEGAS = LANE_VIVO_MAX  # una sesión de fuera: no se ve si sigue
 
 
 # --- las reglas ----------------------------------------------------------------------------------
@@ -57,7 +58,7 @@ def epica_en_curso(task: Mapping[str, Any], t: Tablero) -> bool:
 def sin_nadie(
     task: Mapping[str, Any], t: Tablero, ahora: datetime, margen: timedelta | None = None
 ) -> bool:
-    """En marcha, sin lane vivo ni actividad en `margen` (24 h de serie)."""
+    """En marcha, sin lane vivo ni actividad en `margen` (`LANE_VIVO_MAX` de serie)."""
     return (
         estado(task) == "running"
         and not epica_en_curso(task, t)
@@ -236,7 +237,7 @@ class Presencia:
         if any(ciclo.la_paro(r) for r in ultimos.values()):
             return PARADO
         # Con la conversación de quien la tiene a la vista se sabe que no sigue: bastan 2 h; a
-        # ciegas, 24. Un chat anterior de la tarea no dice nada de quien la tiene ahora.
+        # ciegas, 6. Un chat anterior de la tarea no dice nada de quien la tiene ahora.
         plazo = RECIENTE if any(r.get("session") in del_lane for r in runs) else A_CIEGAS
         fines = [x for r in runs if (x := instante_o_none(r.get("endedAt")))]
         if _actividad_viva(task, ahora, plazo) or any(ahora - x < plazo for x in fines):

@@ -14,15 +14,12 @@ from typing import Any, Protocol
 from bandeja.areas import rol_de
 from bandeja.linea import instante
 
-LANE_VIVO_MAX = timedelta(hours=24)
+LANE_VIVO_MAX = timedelta(hours=6)  # en marcha: sin latido más tiempo, no hay nadie
 ESTADOS_ANTIGUOS = {"progress": "running", "todo": "frontier", "backlog": "frontier"}
-ACTIVIDAD_HORAS = 24
-# Traspaso explícito: una tarea que una persona acaba de crear o de soltar a `frontier` la deja
-# para que otro la tome, no la está trabajando: espera 30 min, no 24 h.
-TRASPASO_MIN = 30
-TRASPASO_HOLGURA = timedelta(
-    minutes=5
-)  # lo que tarda una persona en escribir el estado y la acción
+# Una tarea lista (`frontier`) no la trabaja nadie: solo se deja acabar de escribir a quien la toca.
+# Quien se pone con ella lo dice con `running`; un `lane` olvidado en una lista vale una hora.
+ESCRIBIENDO = timedelta(minutes=5)
+LANE_EN_LISTA = timedelta(hours=1)
 KIND_RECORDATORIO = "recordatorio"
 NEUTRALES = ("yo", "orquestador", "planificador")
 # Sufijos de rol que, en el proyecto de la tarea (`<scope>-<rol>`), la coordinan o la revisan
@@ -70,10 +67,6 @@ def _sin_veto(task: dict[str, Any], t: object) -> str | None:
     return None
 
 
-def _no_consta(task: dict[str, Any], t: object) -> bool:
-    return False
-
-
 @dataclass(frozen=True)
 class Reglas[T: Tablero]:
     """Lo propio de cada instalación. Los dos vetos devuelven el motivo o None y van en puntos
@@ -82,9 +75,6 @@ class Reglas[T: Tablero]:
     veto_antes: Callable[[dict[str, Any], T], str | None] = _sin_veto
     veto_despues: Callable[[dict[str, Any], T], str | None] = _sin_veto
     neutrales: Callable[[str | None], Collection[str]] = neutrales_de_serie
-    # ¿Consta que quien hizo la última anotación ya no está en ella? Entonces solo frena
-    # `TRASPASO_MIN`, no `ACTIVIDAD_HORAS`. De serie no consta: quien lo sabe es cada lanzador.
-    ausente: Callable[[dict[str, Any], T], bool] = _no_consta
     textos: Textos = field(default_factory=Textos)
 
 
@@ -94,8 +84,8 @@ def estado(task: Mapping[str, Any]) -> str:
     return ESTADOS_ANTIGUOS.get(status, status)
 
 
-def lane_vivo(task: Mapping[str, Any], ahora: datetime) -> bool:
-    """Hay un lane con latido (`beatAt`) de menos de 24 h."""
+def lane_vivo(task: Mapping[str, Any], ahora: datetime, plazo: timedelta = LANE_VIVO_MAX) -> bool:
+    """Hay un lane con latido (`beatAt`) de menos de `plazo`."""
     lane = task.get("lane")
     if not isinstance(lane, dict) or not lane.get("beatAt"):  # mal formado (texto) = sin lane
         return False
@@ -103,7 +93,7 @@ def lane_vivo(task: Mapping[str, Any], ahora: datetime) -> bool:
         latido = instante(lane["beatAt"])
     except ValueError:
         return False
-    return ahora - latido < LANE_VIVO_MAX
+    return ahora - latido < plazo
 
 
 def es_ia(task: Mapping[str, Any]) -> bool:
@@ -212,8 +202,8 @@ def instante_o_none(valor: Any) -> datetime | None:
 def _actividad_viva(
     task: Mapping[str, Any], ahora: datetime, ventana: timedelta | None = None
 ) -> bool:
-    """Lane vivo, o la última acción (`lastAction.at` / `updatedAt`) de menos de 24 h (o de
-    `ventana`, si se da).
+    """Lane vivo, o la última acción (`lastAction.at` / `updatedAt`) de menos de
+    `LANE_VIVO_MAX` (o de `ventana`, si se da).
 
     Una marca en el futuro cuenta como reciente. Evita devolver a frontier lo que se está
     trabajando sin lane (otra sesión, a mano) o con el lane de otra sesión.
@@ -221,7 +211,7 @@ def _actividad_viva(
     if lane_vivo(task, ahora):
         return True
     ultima = _ultima_marca(task)
-    limite = ventana if ventana is not None else timedelta(hours=ACTIVIDAD_HORAS)
+    limite = ventana if ventana is not None else LANE_VIVO_MAX
     return ultima is not None and ahora - ultima < limite
 
 
@@ -231,34 +221,6 @@ def _ultima_marca(task: Mapping[str, Any]) -> datetime | None:
         instante_o_none(task.get("updatedAt")),
     ]
     return max((m for m in marcas if m is not None), default=None)
-
-
-def _traspaso_explicito(task: Mapping[str, Any], ahora: datetime) -> bool:
-    """La última acción de la tarea fue crearla o soltarla a `frontier`.
-
-    Tarea en `frontier` cuyo último movimiento de estado es una entrada de `timeline` hacia
-    `frontier` (soltar) o, sin historial, su creación (`createdAt`), y que desde entonces nadie
-    más ha escrito en ella (más allá de `TRASPASO_HOLGURA`, lo que tarda quien suelta en dejar su
-    última acción). Un comentario, una pregunta o un cambio de campos después no es un traspaso: la
-    tarea sigue con sus 24 h. Sin fechas legibles, o con un movimiento en el futuro (`ahora`),
-    tampoco: se queda en el caso prudente.
-    """
-    if estado(task) != "frontier":
-        return False
-    historial = task.get("timeline")
-    if isinstance(historial, list) and historial:
-        ultimo = historial[-1]
-        if not isinstance(ultimo, dict) or ultimo.get("status") != "frontier":
-            return False
-        movimiento = instante_o_none(ultimo.get("at"))
-    else:
-        movimiento = instante_o_none(task.get("createdAt"))
-    ultima = _ultima_marca(task)
-    if (
-        movimiento is None or ultima is None or movimiento > ahora
-    ):  # una fecha futura no es un traspaso
-        return False
-    return ultima - movimiento <= TRASPASO_HOLGURA
 
 
 def _hijas(task: Mapping[str, Any], t: Tablero) -> list[str]:
@@ -271,20 +233,20 @@ def _hijas(task: Mapping[str, Any], t: Tablero) -> list[str]:
     )
 
 
-def _ventana(task: Mapping[str, Any], ahora: datetime) -> timedelta | None:
-    """Cuánto cuenta como reciente la última acción; None, las `ACTIVIDAD_HORAS` de siempre."""
-    return timedelta(minutes=TRASPASO_MIN) if _traspaso_explicito(task, ahora) else None
-
-
-def libre_desde(
-    task: Mapping[str, Any], ahora: datetime, ventana: timedelta | None = None
-) -> datetime | None:
-    """Cuándo deja de contar como reciente la última acción de la tarea (`ventana`, si ya se
-    sabe cuánto cuenta)."""
+def libre_desde(task: Mapping[str, Any]) -> datetime | None:
+    """Cuándo deja de contar como reciente la última escritura de una tarea lista."""
     ultima = _ultima_marca(task)
-    if ultima is None:
-        return None
-    return ultima + (ventana or _ventana(task, ahora) or timedelta(hours=ACTIVIDAD_HORAS))
+    return None if ultima is None else ultima + ESCRIBIENDO
+
+
+def _ocupada(
+    task: Mapping[str, Any],
+    ahora: datetime,
+    neutrales: Callable[[str | None], Collection[str]],
+) -> bool:
+    """Alguien que no es neutral acaba de escribir en ella."""
+    ultima = _ultima_marca(task)
+    return _actor_ajeno(task, neutrales) and ultima is not None and ahora - ultima < ESCRIBIENDO
 
 
 def _actor_ajeno(
@@ -380,20 +342,14 @@ def motivo_no_lista[T: Tablero](
     veto = r.veto_despues(task, t)
     if veto is not None:
         return veto
-    if lane_vivo(task, ahora):
+    if lane_vivo(task, ahora, LANE_EN_LISTA):
         return "lane vivo"
     if task.get("kind") == "plan-epic" and _hijas(task, t):
         return "plan-epic con hijas"
-    ventana = timedelta(minutes=TRASPASO_MIN) if r.ausente(task, t) else _ventana(task, ahora)
-    if _actor_ajeno(task, r.neutrales) and _actividad_viva(task, ahora, ventana):
+    if _ocupada(task, ahora, r.neutrales):
         return "actividad ajena reciente"
     padre = t.tasks.get(str(task.get("epic") or ""))
-    if (
-        padre is not None
-        and estado(padre) == "running"
-        and _actividad_viva(padre, ahora)
-        and _actor_ajeno(padre, r.neutrales)
-    ):
+    if padre is not None and estado(padre) == "running" and _ocupada(padre, ahora, r.neutrales):
         return "epic en marcha"
     start = _dia(task.get("start"))
     if start is not None and start > dia:

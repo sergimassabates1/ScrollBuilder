@@ -137,14 +137,17 @@ reminders are not handed over.
   count starts. Every conversation that got to work counts, whatever made it fail. One
   that never got there does not use up an attempt: with no Claude session there is no cap, and for any other cause, on the tenth, it
   asks you.
+- A task that can be done starts on its own as soon as there is room: at most it waits 5 minutes after
+  someone writes in it, so as not to step on them. With focus on a goal, what you ask for in a chat starts
+  even if it has no goal set.
 - After a failed attempt, the task waits 10 minutes and goes behind the others.
 - If the installation fails (no session, no Claude, usage limit or a core error), it starts nothing
   for 15, 30 and up to 60 minutes, until something finishes well. “Live” says why it is stopped.
 - Nothing stays “in progress” with no one on it: after 10 minutes it goes back to the queue. If someone else (a chat, a terminal)
   picks it up after the last automatic run, that is respected as long as its heartbeat is less than
-  24 hours old.
+  6 hours old.
 - If you write in a conversation of the task (“Talk about this task”, whoever opened
-  it), it is yours: for 24 hours from your last answered message it is not handed back and nothing else is launched
+  it), it is yours: for 1 hour from your last answered message it is not handed back and nothing else is launched
   on top of it, unless you give it back or there is a delivery to review. If you stop your message,
   it stays paused until you give it back. Your own work does not use up attempts. Answering what it
   asked you with a button does not count: that is carrying on.

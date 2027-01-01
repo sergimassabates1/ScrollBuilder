@@ -154,6 +154,55 @@ def test_un_objetivo_que_ya_no_sigue_para_sus_tareas(
     assert sorted(m.sesiones("task")) == ([] if motivo else ["T-HIJO", "T-MES"])
 
 
+def test_una_tarea_sin_objetivo_no_se_queda_fuera_en_silencio(m: Mundo) -> None:
+    """Si falla, lo que pidió la persona, o lo que salió de una tarea del foco, no arranca nunca
+    porque nadie le puso objetivo; o la IA se salta el foco creando tareas sin él."""
+    for gid in ("g-si", "g-no"):
+        m.store.set("goals", gid, {"scope": "web", "type": "goal", "title": gid}, None)
+    m.tarea("MADRE", goal="g-si", status="done")
+    m.tarea("OTRA", goal="g-no", status="done")
+    m.tarea("PEDIDA", pedida="2026-12-20T10:00:00Z")
+    m.tarea("SALIDA", **{"from": "MADRE"})
+    m.tarea("NIETA", epic="SALIDA")
+    m.tarea("DE-IA")
+    m.tarea("PEDIDA-FUERA", pedida="2026-12-20T10:00:00Z", **{"from": "OTRA"})
+    m.tarea("CICLO-A", epic="CICLO-B", status="done")
+    m.tarea("CICLO-B", epic="CICLO-A")
+    _poner(m, tipo="foco", objetivos=["g-si"])
+    fuera = "este proyecto está centrado en «g-si»"
+    assert _motivos(m) == {"DE-IA": fuera, "PEDIDA-FUERA": fuera, "CICLO-B": fuera}
+    m.pasada()
+    assert set(m.sesiones("task")) == {"PEDIDA", "SALIDA", "NIETA"}
+
+
+@pytest.mark.parametrize("cuelga", ["from", "epic"])
+@pytest.mark.parametrize(
+    ("estado", "motivo"),
+    [
+        ("pausa", "«semana» está parado"),
+        ("abandonado", "el objetivo «semana» está abandonado"),
+        ("sustituido", "el objetivo «semana» se sustituyó por otro"),
+    ],
+)
+def test_sin_objetivo_hereda_tambien_lo_que_para_al_de_su_madre(
+    m: Mundo, cuelga: str, estado: str, motivo: str
+) -> None:
+    """Si falla, la hija hereda el foco pero no la pausa ni el abandono, y arranca sola."""
+    m.store.set("goals", "mes", {"scope": "web", "type": "goal", "title": "mes"}, None)
+    semana = {"scope": "web", "type": "goal", "title": "semana", "parent": "mes"}
+    if estado != "pausa":
+        semana["status"] = estado
+    m.store.set("goals", "semana", semana, None)
+    m.tarea("MADRE", goal="semana", status="done")
+    m.tarea("HIJA", **{cuelga: "MADRE"})
+    _poner(m, tipo="foco", objetivos=["mes"])
+    if estado == "pausa":
+        _poner(m, tipo="pausa", objetivos=["semana"])
+    assert _motivos(m) == {"HIJA": motivo}
+    assert not m.pasada()
+    assert m.sesiones("task") == []
+
+
 def test_con_relleno_el_foco_va_delante(m: Mundo) -> None:
     """Si con el modo relleno manda la antigüedad, lo de fuera del foco le quita el sitio."""
     m.encender("web", a_la_vez=1)

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from bandeja.tareas import Reglas, Textos, motivo_no_lista
+from bandeja.tareas import Reglas, Textos, lane_vivo, motivo_no_lista
 
 AHORA = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
 
@@ -65,9 +65,10 @@ def _accion(by: str, **hace: float) -> dict[str, Any]:
         ({"blockedBy": ["NO-EXISTE"]}, {}, "bloqueada por otra tarea"),
         ({"owner": "yo"}, {}, "es tuya"),
         ({"later": True}, {}, "later (aparcada)"),
-        ({"lane": {"beatAt": _hace(hours=1)}}, {}, "lane vivo"),
-        (_accion("otra-sesion", hours=2), {}, "actividad ajena reciente"),
-        (_accion("otra-sesion", hours=25), {}, None),
+        ({"lane": {"beatAt": _hace(minutes=59)}}, {}, "lane vivo"),
+        ({"lane": {"beatAt": _hace(hours=1)}}, {}, None),
+        (_accion("otra-sesion", minutes=4), {}, "actividad ajena reciente"),
+        (_accion("otra-sesion", minutes=6), {}, None),
         ({"start": "2026-12-24"}, {}, "empieza más tarde"),
     ],
 )
@@ -88,7 +89,7 @@ def test_lo_que_depende_de_otras_tareas() -> None:
     epica = _tarea(kind="plan-epic")
     assert _motivo(epica, _tarea(id="T-2", epic="T-1")) == "plan-epic con hijas"
     hija = _tarea(epic="T-2")
-    padre = _tarea(id="T-2", status="running", **_accion("otra-sesion", hours=2))
+    padre = _tarea(id="T-2", status="running", **_accion("otra-sesion", minutes=2))
     assert _motivo(hija, padre) == "epic en marcha"
 
 
@@ -105,11 +106,11 @@ def test_los_dos_vetos_van_antes_y_despues_de_later() -> None:
 
 
 def test_quien_no_cuenta_como_trabajando_la_tarea() -> None:
-    """Si falla, lo que escriben el usuario o el propio código deja la tarea parada un día, o una
+    """Si falla, lo que escriben el usuario o el propio código retiene la tarea, o una
     instalación no puede añadir los suyos."""
     for quien in ("yo", "orquestador", "planificador"):
-        assert _motivo(_tarea(**_accion(quien, hours=2))) is None
-    propia = _tarea(**_accion("web-jefe", hours=2))
+        assert _motivo(_tarea(**_accion(quien, minutes=2))) is None
+    propia = _tarea(**_accion("web-jefe", minutes=2))
     assert _motivo(propia) == "actividad ajena reciente"
     reglas: Reglas[Tablero] = Reglas(neutrales=lambda scope: (f"{scope}-jefe",))
     assert _motivo(propia, reglas=reglas) is None
@@ -130,65 +131,37 @@ def test_quien_no_cuenta_como_trabajando_la_tarea() -> None:
     ],
 )
 def test_la_nota_de_quien_coordina_o_revisa(quien: str, motivo: str | None) -> None:
-    """Si falla, una nota del coordinador o del revisor retrasa la tarea un día, o la de otro rol
+    """Si falla, una nota del coordinador o del revisor retrasa la tarea, o la de otro rol
     deja arrancar encima de quien la trabaja."""
-    nota = _accion(quien, hours=2)
+    nota = _accion(quien, minutes=2)
     assert _motivo(_tarea(**nota)) == motivo
     epic = _tarea(id="e", status="running", **nota)
     assert _motivo(_tarea(epic="e"), epic) == (motivo and "epic en marcha")
 
 
-@pytest.mark.parametrize(("minutos", "motivo"), [(29, "actividad ajena reciente"), (31, None)])
-def test_tarea_recien_creada_desde_el_chat(minutos: int, motivo: str | None) -> None:
-    """Si falla, lo que se crea en un chat se arranca antes de que acabe de escribirse o espera
-    24 h."""
-    at = _hace(minutes=minutos)
-    nueva = _tarea(createdAt=at, **_accion("claude", minutes=minutos))
-    assert _motivo(nueva) == motivo
-
-
-def _soltada(hace: int, escrita: int | None = None, **datos: Any) -> dict[str, Any]:
-    """Tarea que alguien soltó a `frontier` hace `hace` minutos (y volvió a escribir en ella hace
-    `escrita`)."""
-    base = {
-        "timeline": [
-            {"at": _hace(days=2), "status": "running"},
-            {"at": _hace(minutes=hace), "status": "frontier"},
-        ],
-        **_accion("claude", minutes=hace if escrita is None else escrita),
-    }
-    return _tarea(**{**base, **datos})
-
-
+@pytest.mark.parametrize(("minutos", "motivo"), [(4, "actividad ajena reciente"), (6, None)])
 @pytest.mark.parametrize(
-    ("tarea", "motivo"),
+    "datos",
     [
-        (_soltada(31), None),
-        (_soltada(29), "actividad ajena reciente"),
-        # Lo que se tarda en escribir el estado y la acción (hasta 5 min) sigue siendo soltar.
-        (_soltada(40, escrita=35), None),
-        # Escribir más tarde ya es trabajar en ella: 24 h.
-        (_soltada(40, escrita=34), "actividad ajena reciente"),
-        # El último movimiento no fue hacia `frontier`: no la soltó nadie.
-        (
-            _soltada(40, timeline=[{"at": _hace(minutes=40), "status": "running"}]),
-            "actividad ajena reciente",
-        ),
-        # Una fecha futura no es un traspaso, y cuenta como actividad reciente.
-        (_soltada(-60), "actividad ajena reciente"),
+        {},
+        {"createdAt": AHORA.isoformat()},
+        {"timeline": [{"at": VIEJA, "status": "frontier"}], "goal": "g"},
+        {"timeline": [{"at": VIEJA, "status": "running"}]},
     ],
-    ids=["soltada", "recién soltada", "holgura", "tocada después", "no soltada", "futura"],
+    ids=["tocada", "recién creada", "editada", "no soltada"],
 )
-def test_tarea_soltada_a_frontier(tarea: dict[str, Any], motivo: str | None) -> None:
-    """Si falla, lo que alguien suelta se queda parado un día, o se arranca encima de quien sigue
-    escribiendo en ella."""
-    assert _motivo(tarea) == motivo
+def test_una_lista_solo_espera_a_que_acaben_de_escribirla(
+    datos: dict[str, Any], minutos: int, motivo: str | None
+) -> None:
+    """Si falla, se arranca a medio escribir, o vuelve a quedarse un día parada porque alguien le
+    cambió un campo."""
+    assert _motivo(_tarea(**_accion("claude", minutes=minutos), **datos)) == motivo
 
 
-@pytest.mark.parametrize(("horas", "motivo"), [(23.9, "lane vivo"), (24, None)])
-def test_el_latido_vale_24_horas(horas: float, motivo: str | None) -> None:
-    """Si falla, una tarea cuyo run murió no se retoma nunca, o se pisa una que aún late."""
-    assert _motivo(_tarea(lane={"beatAt": _hace(hours=horas)})) == motivo
+@pytest.mark.parametrize(("horas", "vivo"), [(5.9, True), (6, False)])
+def test_en_marcha_el_latido_vale_6_horas(horas: float, vivo: bool) -> None:
+    """Si falla, una tarea cuyo run murió no se retoma, o se pisa una que aún late."""
+    assert lane_vivo({"lane": {"beatAt": _hace(hours=horas)}}, AHORA) is vivo
 
 
 def test_de_quien_cuelga_de_una_epica() -> None:

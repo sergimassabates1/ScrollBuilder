@@ -187,9 +187,9 @@ starts blind.
 
 **Stuck tasks:** Live shows the ones that will not move on their own (nobody behind them, failed, blocked
 by something cancelled, answered and still stopped), with the reason and, in most cases, a button. With
-automatic tasks on, a task with nobody behind it goes back to the queue on its own (after 24 h with no
+automatic tasks on, a task with nobody behind it goes back to the queue on its own (after 6 h with no
 sign of life; 2 h if its conversation is here, has ended and the task has no heartbeat from the last
-24 h). While one of its conversations is running or queued it is left alone.
+6 h). While one of its conversations is running or queued it is left alone.
 
 **It does not:** replace Claude Code (it drives the one you installed), include a model or a
 subscription, serve several users, or work while your computer is off or asleep.

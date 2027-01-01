@@ -28,7 +28,7 @@ Si el proyecto o tu encargo traen su propia forma de llevar tareas, sigue la suy
 ## Empezar
 - Si está `done` o `cancelled`, no la trabajes. Si tiene `lane.entregada`, tampoco la retomes: la
   cierra quien la revisa.
-- Si otro tiene su `lane` con `beatAt` de menos de 24 h, no la toques. Si el `lane` es el que te
+- Si otro tiene su `lane` con `beatAt` de menos de 6 h, no la toques. Si el `lane` es el que te
   puso quien te lanzó, es tuyo: consérvalo entero, con su `session`.
 - Escribe `status: "running"` y `lane {by, where, note, beatAt}`, conservando lo que ya tuviera. Si
   retomas la tarea de otro, quita de su `lane` la `session` y la `bandejaSession` que no sean tuyas.

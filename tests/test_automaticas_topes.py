@@ -319,7 +319,9 @@ def _retomar(m: Mundo, **lane: Any) -> None:
 
 @pytest.mark.parametrize("antes", ["failed", "stopped"])
 @pytest.mark.parametrize("chat", [None, "sin tarea, vivo", "de la tarea, callado"])
-def test_la_que_retomo_otro_espera_las_24_horas(m: Mundo, antes: str, chat: str | None) -> None:
+def test_la_que_retomo_otro_espera_las_6_horas_del_latido(
+    m: Mundo, antes: str, chat: str | None
+) -> None:
     _soltada(m, antes)
     m.pasada(1)
     if chat:
@@ -330,11 +332,11 @@ def test_la_que_retomo_otro_espera_las_24_horas(m: Mundo, antes: str, chat: str 
         m.store.set("runs", "rchat", {**run, "endedAt": _iso(m.ahora)}, None)
     _retomar(m)
     m.semana = 0.1
-    for _ in range(23):
+    for _ in range(5):
         m.pasada(60)
     assert m.datos("T-1")["lane"]["note"] == "a mano" and len(m.sesiones("task")) == 1
     m.semana = 0.99
-    m.pasada(61)  # sin latido en 24 h ya no la tiene nadie
+    m.pasada(61)  # sin latido en 6 h ya no la tiene nadie
     assert m.datos("T-1")["status"] == "frontier"
 
 
@@ -440,15 +442,15 @@ def test_al_azar_nada_queda_en_marcha_y_las_sesiones_tienen_tope(
                 m.cambiar(tid, status="done")
 
     def respetadas() -> None:
-        """Con latido ajeno de menos de 24 h, ni se le quita ni se lanza otra encima."""
+        """Con latido ajeno de menos de 6 h, ni se le quita ni se lanza otra encima."""
         for tid, (at, trabajos) in ajenas.items():
-            if m.ahora - at < timedelta(hours=24):
+            if m.ahora - at < timedelta(hours=6):
                 t = m.datos(tid)
                 assert t["status"] == "running" and t["lane"]["beatAt"] == _iso(at), (tid, t)
                 assert _por_tarea(m)[tid] == trabajos, tid
 
     def pasada(minutos: int) -> None:
-        """Con un run suyo de menos de 24 h, ni se le quita la tarea ni se lanza otra encima."""
+        """Con un run suyo de menos de 1 h, ni se le quita la tarea ni se lanza otra encima."""
         antes = {f"T-{i}": m.datos(f"T-{i}")["status"] for i in range(4)}
         entregadas = {t for t in antes if "entregada" in (m.datos(t).get("lane") or {})}
         m.pasada(minutos)
@@ -468,7 +470,7 @@ def test_al_azar_nada_queda_en_marcha_y_las_sesiones_tienen_tope(
             if d["id"] not in suyos or not fin:
                 continue
             desde = datetime.fromisoformat(fin)
-            if m.ahora - desde >= timedelta(hours=24):
+            if m.ahora - desde >= timedelta(hours=1):
                 continue
             tid = sesiones[d["data"]["session"]]["task"]
             if tid not in entregadas:  # la revisión parada sí la devuelve
@@ -573,14 +575,13 @@ def test_lo_que_la_persona_escribe_en_la_conversacion_no_es_automatico(
     m.acabar("stopped")
     _escribe(m, sid)
     m.acabar(acaba, error="error_max_turns" if acaba == "failed" else None)
-    for _ in range(23):
-        m.pasada(60)
+    m.pasada(50)
     assert m.datos("T-1")["status"] == "running" and len(m.sesiones("task")) == 1
     assert (
         automaticas._foto(m.store, m.ahora).cuenta_trabajo("T-1").intentos == 1
     )  # el suyo no cuenta
     m.pasada(61)
-    assert m.datos("T-1")["status"] == "frontier"  # pasadas 24 h, a la lista; parada, no sola
+    assert m.datos("T-1")["status"] == "frontier"  # pasada 1 h, a la lista; parada, no sola
     m.pasada(61)
     assert len(m.sesiones("task")) == 1
 
@@ -596,9 +597,9 @@ def test_con_la_tarea_en_la_lista_tampoco_se_lanza_encima(m: Mundo) -> None:
     _escribe(m, sid)
     m.acabar()
     m.semana = 0.1
-    m.pasada(60)
+    m.pasada(50)
     assert m.datos("T-1")["status"] == "frontier" and len(m.sesiones("task")) == 1
-    m.pasada(60 * 24)
+    m.pasada(20)
     assert len(m.sesiones("task")) == 2
 
 
@@ -629,12 +630,11 @@ def test_en_la_de_revision_tambien(m: Mundo) -> None:
     m.acabar("stopped")
     _escribe(m, sid)
     m.acabar()
-    for _ in range(23):
-        m.pasada(60)
+    m.pasada(50)
     assert m.datos("T-1")["status"] == "running" and len(m.sesiones("review")) == 1
     assert automaticas._foto(m.store, m.ahora).cuenta_revision("T-1").intentos == 1
     m.pasada(61)
-    tarea = m.datos("T-1")  # pasadas 24 h: la revisión la paró, queda para la persona
+    tarea = m.datos("T-1")  # pasada 1 h: la revisión la paró, queda para la persona
     assert (tarea["status"], tarea["owner"]) == ("frontier", "yo")
 
 
@@ -726,7 +726,7 @@ def _su_chat(m: Mundo, sid: str = "chat", tid: str = "T-1") -> str:
     return sid
 
 
-def test_su_chat_sobre_una_tarea_sin_lanzar_da_24_horas(m: Mundo) -> None:
+def test_su_chat_sobre_una_tarea_sin_lanzar_da_1_hora(m: Mundo) -> None:
     m.tarea("T-1")
     _escribe(m, _su_chat(m))
     m.encender("web")
@@ -734,8 +734,7 @@ def test_su_chat_sobre_una_tarea_sin_lanzar_da_24_horas(m: Mundo) -> None:
     m.acabar()
     m.pasada()
     assert m.datos("T-1")["status"] == "frontier"
-    for _ in range(23):
-        m.pasada(60)
+    m.pasada(50)
     assert not m.sesiones("task")
     m.pasada(61)
     assert m.sesiones("task") == ["T-1"]
@@ -747,9 +746,9 @@ def test_su_chat_sobre_una_ya_lanzada(m: Mundo, como: str) -> None:
     _escribe(m, _su_chat(m))
     m.acabar(como)
     m.semana = 0.1
-    m.pasada(60)
+    m.pasada(50)
     assert len(m.sesiones("task")) == 1
-    m.pasada(60 * 25)
+    m.pasada(20)
     assert len(m.sesiones("task")) == (2 if como == "done" else 1)  # parada: no sola
     m.runner.reloj += timedelta(minutes=1)
     if como == "stopped":
@@ -798,8 +797,7 @@ def test_con_su_chat_no_se_revisa_encima(m: Mundo, como: str) -> None:
     m.entregar("T-1")
     _escribe(m, _su_chat(m))
     m.acabar(como)
-    for _ in range(23):
-        m.pasada(60)
+    m.pasada(50)
     assert not m.sesiones("review") and m.datos("T-1")["status"] == "running"
     m.pasada(61)
     tarea = m.datos("T-1")
