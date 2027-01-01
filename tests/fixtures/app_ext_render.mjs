@@ -63,7 +63,7 @@ const ctx = {
   setTimeout: esc.reloj ? (fn, ms) => { const id = ++falso.id; falso.cola.push({ id, fn, cuando: falso.t + (ms || 0) }); return id; } : setTimeout,
   clearTimeout: esc.reloj ? (id) => { falso.cola = falso.cola.filter((x) => x.id !== id); } : clearTimeout,
   Date: esc.reloj ? RelojFalso : Date, Notification: esc.notificacion ? Object.assign(function Notification() {}, { permission: esc.notificacion }) : undefined,
-  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, __log: [],
+  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, dispatchEvent() {}, __log: [],
   document: {
     querySelector: (s) => nodos[s] || (nodos[s] = el(s)), addEventListener(t, f) { if (t === "visibilitychange") falso.oyentes.push(f); }, createElement: el,
     createTextNode: (t) => ({ t }), createDocumentFragment: () => el("frag"), head, body: el("body"), documentElement: { dataset: {}, toggleAttribute() {} },

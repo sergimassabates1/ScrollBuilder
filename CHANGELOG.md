@@ -12,6 +12,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - La instalación termina con un solo nombre de orden (`scrollbuilder serve`), el plugin que te hacen ya no dice ser de «Anónimo» y dos textos en inglés están bien.
 - **En Mac, que se actualice sola está hecho pero sin probar, y viene apagado.** No cambia nada para ti: sigues actualizando con el instalador. La guía de instalación dice cómo encenderlo para probarlo.
 - **Las conversaciones ya no te piden marcarlas como vistas.** Desaparecen «Marcar todas como vistas», el grupo «Terminado» y el número verde del Chat. Arriba solo sale lo que te pregunta o está trabajando; lo demás va por día.
+- **Recargar en Ajustes ya no deja «Por proyecto» ni «Comprobaciones» en blanco.** Si la pantalla sale antes de que se confirme tu sesión, cargan en cuanto se confirma.
 - **El círculo de «En directo» ya no anuncia como «próximas» tareas que no van a arrancar.** Usa la misma regla que las tareas automáticas: las tuyas, las de fecha futura, los recordatorios, las aparcadas y las de un proyecto en pausa van a «backlog», y las que esperan a otra o a ti, a «espera algo».
 
 ## 0.13.2 · 2027-01-01

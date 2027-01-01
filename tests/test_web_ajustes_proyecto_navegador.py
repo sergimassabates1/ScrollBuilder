@@ -139,3 +139,18 @@ def test_la_marca_sin_sesion_se_dice_como_en_el_proyecto_nuevo(tmp_path: Path, a
     assert r["errores"] == [] and r["cabe"]
     assert r["orden"] == "claude auth login" and "`" not in r["texto"]
     assert "Claude Code no tiene la sesión iniciada en tu ordenador." in r["texto"]
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_al_recargar_en_ajustes_los_bloques_del_proyecto_cargan(tmp_path: Path, ancho: int) -> None:
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=config(tmp_path)) as url:
+        r = guion(
+            "ajustes_proyecto_recarga_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[USUARIO, str(ancho)],
+        )
+    assert r["errores"] == [] and not r["dentro"]  # se dibujó antes de saber que hay sesión
+    assert r["cargados"], r["pp"]  # antes: solo el título, sin volver a pedirlos
+    assert r["ci"], "«Comprobaciones» no pidió sus datos"

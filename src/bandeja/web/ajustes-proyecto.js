@@ -593,6 +593,9 @@
   let visible = false;
   if (window.ResizeObserver) new ResizeObserver(() => { const v = nodo.offsetWidth > 0; if (v && !visible) pedir(); visible = v; }).observe(nodo);
 
+  // Si se dibujó antes de que contestara el inicio de sesión (al recargar), ya se vio y no pidió nada.
+  window.addEventListener("sb-dentro", () => { if (nodo.offsetWidth > 0) pedir(); });
+
   // Llega uno sin carpeta, o se la ponen desde otro sitio: la lista y su bloque, al día sin recargar.
   window.addEventListener("sb-proyectos", () => {
     if (!S.lista || S.cargando) return;

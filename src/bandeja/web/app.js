@@ -677,6 +677,7 @@
     $("#login").hidden = true;
     $("#root").hidden = false;
     S.dentro = true;
+    window.dispatchEvent(new Event("sb-dentro")); // lo de Ajustes dibujado antes de saberlo pide ahora sus datos
     if (window.SBTEL) SBTEL.entrar(); // La tarjeta de datos de uso, solo si aún no decidió
     if (window.SBACT) SBACT.entrar();
     marcarSesion(true);

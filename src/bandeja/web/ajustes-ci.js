@@ -254,6 +254,9 @@
     if (aLaVista) espera = setTimeout(pedir, 800);
   }).observe(nodo);
 
+  // Si se dibujó antes de que contestara el inicio de sesión (al recargar), arranca ahora.
+  window.addEventListener("sb-dentro", () => { if (nodo.isConnected && arrancar() && aLaVista && nodo.offsetWidth > 0) pedir(); });
+
   BandejaExt.seccion("ajustes", {
     id: "ci",
     montar(donde) {
