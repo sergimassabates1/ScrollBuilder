@@ -55,6 +55,11 @@ jobs:
               --jq '[.jobs[] | select(.status == "completed" and .conclusion != "success") | .steps | length] | add // 0')"
             [[ "$pasos" == 0 ]] || { echo "el último macOS que se ejecutó salió mal (run $run): no se etiqueta"; exit 1; }
           done <<< "$macs"
+          # Con firmantes publicados, una etiqueta sin firma no la instala ninguna copia y ocupa la versión:
+          # se deja para el equipo que tiene la clave (`tras-publicar.sh`).
+          if [[ -z "${FIRMA:-}" ]] && grep -q '^[^#]' src/bandeja/firmantes 2>/dev/null; then
+            echo "v$version sin clave para firmarla: la etiqueta la pone tras-publicar.sh"; exit 0
+          fi
           # Firmada, se actualizan solas las copias que la tienen en `src/bandeja/firmantes`.
           if [[ -n "${FIRMA:-}" ]]; then
             clave="$(mktemp)"

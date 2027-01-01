@@ -139,5 +139,33 @@ def test_tras_publicar_etiqueta_desde_el_equipo_sin_github(tmp_path: Path, con_c
         assert _git(origen, "cat-file", "-t", "refs/tags/v1.2.3").strip() == "commit"
 
 
+def test_sin_clave_no_gasta_la_version_con_una_etiqueta_sin_firma(tmp_path: Path) -> None:
+    raiz = _FLUJO.parents[2]
+    origen, copia = tmp_path / "origen.git", tmp_path / "copia"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origen))
+    _git(tmp_path, "clone", str(origen), str(copia))
+    for f in (raiz / "tras-publicar.sh", _FLUJO, raiz / "src/bandeja/firmantes"):
+        destino = copia / f.relative_to(raiz)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, destino)
+    (copia / "pyproject.toml").write_text('version = "1.2.3"\n')
+    _git(copia, "add", ".")
+    _git(copia, "commit", "-m", "uno")
+    _git(copia, "push", "origin", "HEAD:main")
+    gh = tmp_path / "bin/gh"
+    gh.parent.mkdir()
+    gh.write_text("#!/bin/sh\n")
+    gh.chmod(0o755)
+    entorno = os.environ | {
+        "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
+        "XDG_CONFIG_HOME": str(tmp_path / "sin-clave"),
+    }
+    entorno.pop("FIRMA", None)
+
+    subprocess.run(["./tras-publicar.sh"], cwd=copia, env=entorno, check=True)
+
+    assert _git(origen, "tag") == ""
+
+
 def test_el_repo_dice_quien_firma_sus_versiones() -> None:
     assert actualizacion.hay_firmantes()
