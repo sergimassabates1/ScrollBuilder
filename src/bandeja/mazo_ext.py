@@ -67,7 +67,11 @@ if TYPE_CHECKING:
 WEB = Path(__file__).resolve().parent / "mazo_web"
 NOMBRE = "mazo"
 
-# El icono de la pestaña: dos cartas, una sobre otra (SVG interior de 14 por 14).
+# Los iconos (SVG interior de 14 por 14): el de «Tus cambios», un visto; el del Feed, dos cartas.
+ICONO_CAMBIOS = (
+    '<path d="M2 7.5 5 10.5 12 3.5" fill="none" stroke="currentColor" stroke-width="1.4" '
+    'stroke-linecap="round" stroke-linejoin="round"/>'
+)
 ICONO = (
     '<rect x="2" y="4.4" width="8" height="8" rx="1.8" fill="none" stroke="currentColor" '
     'stroke-width="1.4"/><path d="M4.6 2h5.6A1.8 1.8 0 0 1 12 3.8v5.6" fill="none" '
@@ -122,6 +126,16 @@ def extension(cfg: Config) -> Extension:
                 css=("cartas.css",),
                 despues="bandeja",
                 icono=ICONO,
+            ),
+            # En qué va cada cambio de la cola: se encuentra en «Más» y se puede fijar.
+            Vista(
+                "tus-cambios",
+                "Tus cambios",
+                "tus-cambios.js",
+                css=("tus-cambios.css",),
+                grupo="mas",
+                icono=ICONO_CAMBIOS,
+                demanda="tus-cambios",
             ),
         ),
         estaticos=WEB,

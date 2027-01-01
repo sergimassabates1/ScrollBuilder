@@ -45,6 +45,10 @@ PLAZO_PRUEBAS_S = 3600
 PREVISTO_S = 45 * 60
 SIN_RECOGER_S = 15 * 60
 HUECO_S = 5 * 60  # sin mirar más de esto (equipo apagado), la cuenta empieza de nuevo
+# Lo devuelto por la revisión suele volver a pedirse enseguida: se avisa solo si se queda así.
+SIN_ARREGLAR_S = 60 * 60
+VISTA = "tus-cambios"  # la pantalla a la que lleva un aviso de la cola
+_CODIGO = re.compile(r"^[A-Z]{1,6}-\d+[\w-]*\s*:\s*")
 # Lo que, si cambia, hace que el cambio vaya solo: la propia cola, la instalación y las pruebas.
 SOLOS = re.compile(
     r"(^|/)(cola\w*\.py|actualiza\w+\.py|instalar\.py|install\.sh|ci-local\.sh|pyproject\.toml|"
@@ -175,6 +179,19 @@ def _sin_numero(titulo: str) -> str:
     return re.sub(r"\s*\(#\d+\)$", "", titulo) or titulo
 
 
+def titulo_llano(titulo: str) -> str:
+    """El del cambio, sin el código de la tarea ni el número de PR."""
+    return _CODIGO.sub("", _sin_numero(titulo)) or titulo
+
+
+def devuelto_por(motivo: str) -> str:
+    """Los devueltos que no son «la revisión pide cambios»: `posterior` (falta revisar lo último)
+    o `cerrado` (ya no se va a publicar). Vacío: pide cambios."""
+    if motivo in i18n.variantes("hay un commit posterior a la revisión"):
+        return "posterior"
+    return "cerrado" if motivo in i18n.variantes("no está abierto para fusionar") else ""
+
+
 def git_ok(cwd: Path, *args: str) -> bool:
     try:
         git(cwd, *args)
@@ -263,6 +280,8 @@ class Cola:
                 c.execute("ALTER TABLE cambios ADD COLUMN en_app TEXT DEFAULT ''")
             with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
                 c.execute("ALTER TABLE cambios ADD COLUMN dentro_at TEXT DEFAULT ''")
+            with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
+                c.execute("ALTER TABLE cambios ADD COLUMN llano TEXT DEFAULT ''")
             with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
                 c.execute("ALTER TABLE proyectos ADD COLUMN avisos INTEGER DEFAULT 1")
 
@@ -441,6 +460,35 @@ class Cola:
                 )
             )
         return [x for _, x in sorted(salen, key=lambda par: par[0])]
+
+    def cadenas(self, pid: str) -> list[list[sqlite3.Row]]:
+        """Los commits de un proyecto, juntos por cambio: los de la misma tarea o con el mismo
+        título (sin código ni número) son intentos de lo mismo."""
+        grupos: dict[int, list[sqlite3.Row]] = {}
+        de_clave: dict[tuple[str, str], int] = {}
+        for f in self._todos(
+            "SELECT * FROM (SELECT * FROM cambios WHERE pid=? ORDER BY id DESC LIMIT 200)"
+            " ORDER BY id",
+            pid,
+        ):
+            claves = [("titulo", titulo_llano(str(f["titulo"])).casefold())]
+            if tid := self._tarea_de(f):
+                claves.append(("tarea", tid))
+            suyos = sorted({de_clave[c] for c in claves if c in de_clave})
+            g = suyos[0] if suyos else f["id"]
+            fila = grupos.setdefault(g, [])
+            for otro in suyos[1:]:
+                fila += grupos.pop(otro)
+                de_clave = {c: g if v == otro else v for c, v in de_clave.items()}
+            fila.append(f)
+            fila.sort(key=lambda x: x["id"])
+            de_clave.update(dict.fromkeys(claves, g))
+        return list(grupos.values())
+
+    def mandan(self, pid: str) -> list[sqlite3.Row]:
+        """De cada cambio, el intento que cuenta hoy."""
+        a = self.ajustes(pid)
+        return [self._manda(a, filas) for filas in self.cadenas(pid)]
 
     def turnos(self) -> dict[str, Turno]:
         """De cada tarea sin cerrar, el commit que manda: el último que aún espera o, sin
@@ -685,14 +733,17 @@ class Cola:
                 detalle=detalle,
                 scope=pid,
             )
-            self.store.set("tasks", tid, doc, None)
+            self.store.set("tasks", tid, {**doc, "vista": VISTA}, None)
         except Exception:  # el aviso nunca para la cola
             log.exception("aviso de la cola")
 
     def _pon(self, ids: Sequence[int], estado: str, motivo: str = "", llano: str = "") -> None:
         """`motivo` es el técnico (lo lee quien lo arregla); `llano`, el de la carta del Feed."""
         for i in ids:
-            self._hacer("UPDATE cambios SET estado=?, motivo=? WHERE id=?", estado, motivo, i)
+            self._hacer(
+                "UPDATE cambios SET estado=?, motivo=?, llano=? WHERE id=?",
+                *(estado, motivo, llano, i),
+            )
             if estado == DENTRO:
                 ahora = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
                 self._hacer("UPDATE cambios SET dentro_at=? WHERE id=?", ahora, i)
@@ -700,7 +751,7 @@ class Cola:
             assert c is not None
             log.info("%s %s: %s %s", c["pid"], c["sha"][:9], estado, motivo)
             if estado == PARADO and self.ajustes(c["pid"])["avisos"]:
-                titulo = _t("No se ha publicado: {0}", _sin_numero(c["titulo"]))
+                titulo = _t("No se ha publicado: {0}", titulo_llano(c["titulo"]))
                 self._avisar(c["pid"], titulo, llano or motivo)
 
     def vigilar(self, ahora: datetime) -> int:
@@ -712,6 +763,7 @@ class Cola:
             if not a["avisos"]:  # al encenderlos, la cuenta empieza de nuevo (`HUECO_S`)
                 continue
             ocupado = self._uno("SELECT 1 FROM tandas WHERE pid=?", pid) is not None
+            vigentes = {f["id"] for f in self.mandan(pid)}
             for m in self._todos("SELECT * FROM cambios WHERE pid=?", pid):
                 que = ""
                 if m["estado"] == PUBLICANDO:
@@ -720,6 +772,8 @@ class Cola:
                     # Detrás de una tanda, o con lo publicado roto (ya avisado), esperar es normal.
                     roto = bool(m["motivo"]) and m["motivo"] == a["aviso"]
                     que = "" if ocupado or roto else ESPERANDO
+                elif m["estado"] == DEVUELTO and m["id"] in vigentes:
+                    que = "" if devuelto_por(m["motivo"]) else DEVUELTO
                 if not que:
                     if m["estado"] in (ESPERANDO, PUBLICANDO):  # sigue vivo: no olvida si avisó
                         self._hacer("UPDATE vigilados SET que='' WHERE cambio=?", m["id"])
@@ -746,6 +800,12 @@ class Cola:
         llevado = (ahora - datetime.fromisoformat(v["desde"])).total_seconds()
         if v["avisado"] or llevado <= self._previsto(pid, que):
             return 0
+        titulo = titulo_llano(m["titulo"])
+        if que == DEVUELTO:
+            self._hacer("UPDATE vigilados SET avisado=1 WHERE cambio=?", m["id"])
+            detalle = _t("La revisión pide cambios")
+            self._avisar(pid, _t("No se ha publicado: {0}", titulo), detalle)
+            return 1
         if self._uno(
             "SELECT 1 FROM vigilados v JOIN cambios c ON c.id=v.cambio"
             " WHERE c.pid=? AND v.que=? AND v.avisado=1 AND c.motivo=?",
@@ -762,12 +822,12 @@ class Cola:
         else:
             paso = _t("Lleva {0} min aprobado y no ha empezado a publicarse.", minutos)
         self._hacer("UPDATE vigilados SET avisado=1 WHERE cambio=?", m["id"])
-        self._avisar(pid, _t("Está tardando en publicarse: {0}", _sin_numero(m["titulo"])), paso)
+        self._avisar(pid, _t("Está tardando en publicarse: {0}", titulo), paso)
         return 1
 
     def _previsto(self, pid: str, que: str) -> float:
         if que != PUBLICANDO:
-            return SIN_RECOGER_S
+            return SIN_ARREGLAR_S if que == DEVUELTO else SIN_RECOGER_S
         f = self._uno(
             "SELECT MAX(segundos) AS s FROM (SELECT segundos FROM pruebas WHERE pid=? AND ok=1"
             " ORDER BY rowid DESC LIMIT 5)",

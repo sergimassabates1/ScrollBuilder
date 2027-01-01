@@ -22,6 +22,9 @@ With the queue on, **Live** draws below the circle what is running, the line and
   not as «en producción».
 - **If a change takes longer than expected** (45 min publishing, or three test runs; 15 min approved
   without starting) it shows up in your Feed, once. Not with «Avisos» off.
+- **Your changes** (in “More”) shows where each change of the queued projects is: stopped (and why), being
+  published, waiting or live, one row per change. If review sends one back and nobody asks again within an
+  hour, it also shows up in your Feed.
 - **After pushing** it runs `./tras-publicar.sh` if the published commit has it (projects with a remote). If it
   fails, what was published stays and it shows in your Feed. Scroll Builder uses it to tag a new version.
 - One timer per project (`scrollbuilder-cola@<id>`); no conversation needs to be open.

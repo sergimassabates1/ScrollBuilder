@@ -28,6 +28,10 @@
       });
     }
 
+    // El aviso de la cola lleva a su pantalla; mirarla no contesta la carta.
+    const alaVista = (ctx, c) => (c.dato.vista === "tus-cambios"
+      ? [ctx.h("button", { class: "cj-link", type: "button", onclick: () => window.BandejaExt.irA(c.dato.vista) }, "Ver tus cambios")] : []);
+
     function masTarde(ctx, J, c) {
       const { h } = ctx;
       const lista = h("div", { class: "cj-horas" }, ...cuandos(ctx.Z, Date.now()).map((o) =>
@@ -72,11 +76,11 @@
         // sin nada que decidir no hay qué comentar; con opciones, el micro es la decisión libre
         sinComentar: (c) => !c.dato.pregunta,
         libre: (ctx, J, c, texto) => { const d = decidir(ctx, c, texto); ctx.decidir(J, c, d.texto, d.commit, "respuesta"); },
-        dom: (ctx, J, c, st, v, rs) => (c.dato.pregunta ? opciones(ctx, J, c, v) : rs.map((r) => {
+        dom: (ctx, J, c, st, v, rs) => (c.dato.pregunta ? opciones(ctx, J, c, v) : [...rs.map((r) => {
           const b = ctx.h("button", { class: "cj-r pri", type: "button", "data-resp": r.id }, r.label);
           b.addEventListener("click", () => ctx.responder(J, c, r, b));
           return b;
-        })),
+        }), ...alaVista(ctx, c)]),
         accion: (ctx, J, c, r, _nota, st) => {
           if (r.id === "decidir") return decidir(ctx, c, r.eleccion);
           return cerrar(ctx, c, "hecho", "Hecho");

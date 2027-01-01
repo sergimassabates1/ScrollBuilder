@@ -1,0 +1,35 @@
+/* «Tus cambios». Tokens y medidas de DESIGN.md: una caja por grupo, filas de dos líneas. */
+.tc{display:flex;flex-direction:column;gap:var(--e3);width:100%;max-width:760px;box-sizing:border-box;padding:var(--e3) var(--e3) var(--e5)}
+.tc-grupo{display:flex;flex-direction:column;gap:var(--e1)}
+.tc-grupo>.c-grp{padding:0;margin:0}
+.tc-caja{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);overflow:hidden}
+.tc-fila+.tc-fila{border-top:1px solid var(--line)}
+.tc-cab{display:grid;grid-template-columns:8px minmax(0,1fr);column-gap:var(--e3);row-gap:2px;align-items:center;width:100%;min-height:56px;padding:var(--e2) var(--e3);border:0;background:transparent;color:var(--text);text-align:left;font:inherit;cursor:pointer}
+@media (hover:hover){.tc-cab:hover{background:var(--hover)}}
+.tc-marca{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.tc-parado .tc-marca{background:var(--urgent)}
+.tc-publicando .tc-marca{background:var(--s-prog)}
+.tc-hecho .tc-marca{background:var(--ok)}
+.tc-t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--letra-2);font-weight:500}
+.tc-cab[aria-expanded=true] .tc-t{white-space:normal;overflow-wrap:anywhere}
+.tc-s{grid-column:2;display:flex;align-items:center;gap:var(--e2);min-width:0;font-size:var(--letra-1);color:var(--muted)}
+.tc-p{flex:none;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tc-l{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tc-l::before{content:"·";margin-right:var(--e2)}
+/* Lo parado dice su motivo entero: cortado no se sabe qué pasó. */
+.tc-parado .tc-l{white-space:normal}
+.tc-parado .tc-s{align-items:baseline}
+.tc-pasos{grid-column:2;display:flex;gap:var(--e1);margin-top:var(--e1)}
+.tc-pasos i{flex:1;height:4px;border-radius:var(--radio-pildora);background:var(--line)}
+.tc-pasos i.on{background:var(--s-prog)}
+.tc-det{display:flex;flex-direction:column;gap:var(--e2);padding:0 var(--e3) var(--e3) calc(var(--e3) * 2 + 8px)}
+.tc-det p{margin:0;overflow-wrap:anywhere}
+.tc-motivo,.tc-nota{font-size:var(--letra-1);color:var(--muted)}
+.tc-botones{display:flex;flex-wrap:wrap;gap:var(--e2)}
+.tc-botones:empty{display:none}
+.tc-botones .btn,.tc-aviso .btn{min-height:44px}
+.tc-aviso{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--e2);padding:var(--e3);border:1px solid var(--urgent);border-radius:var(--radio-tarjeta)}
+.tc-aviso p{flex:1 1 220px;margin:0;font-size:var(--letra-2)}
+.tc-mas{align-self:flex-start;min-height:44px;font-family:var(--font)}
+.tc-vacio{margin:0;color:var(--muted)}
+.tc>.btn{align-self:flex-start;min-height:44px}

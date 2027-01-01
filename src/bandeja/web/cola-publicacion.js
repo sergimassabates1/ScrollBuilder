@@ -48,7 +48,6 @@
       "aria-label": "Orden de las pruebas", placeholder: "Vacío = lo de siempre", value: x.orden !== undefined ? x.orden : d.pruebas,
       oninput: (e) => { x.orden = e.target.value; },
       onchange: (e) => poner({ pruebas: e.target.value.trim() }) });
-    const parados = d.cambios.some((c) => c.estado === /*id*/"parado");
     return ctx.bloque("cola", titulo, nota, h("div", { class: "pp-filas" },
       encendida,
       fila("Pide revisión", "Antes de publicar un cambio, otra conversación lo revisa.", d.revision, (v) => poner({ revision: v })),
@@ -59,10 +58,7 @@
         orden),
       error,
       d.aviso ? h("p", { class: "aj-error", role: "status" }, d.aviso) : null,
-      ...d.cambios.slice(0, 5).map((c) => h("p", { class: "pp-nota" },
-        `${c.titulo} · ${c.estado === /*id*/"esperando" && d.revision && !c.revisado ? "sin revisar" : c.estado}${c.motivo ? ` · ${c.motivo}` : ""}`)),
-      parados || d.aviso ? h("div", { class: "pp-botones" }, h("button", { class: "btn sm", type: "button", disabled: x.ocupado ? "" : null,
-        onclick: () => hacer(ctx, id, `${ruta}/reintentar`, { metodo: "POST" }) }, "Volver a probar")) : null,
+      h("div", { class: "pp-botones" }, h("button", { class: "btn sm", type: "button", onclick: () => window.BandejaExt.irA("tus-cambios") }, "Ver tus cambios ›")),
       h("p", { class: "pp-nota" }, "La revisión ayuda a no colar fallos, pero no es un candado: Claude usa tu mismo usuario en este equipo.")), { sinGuardar: true });
   }
 

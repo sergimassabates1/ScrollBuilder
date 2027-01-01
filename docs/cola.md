@@ -22,6 +22,9 @@ Con la cola encendida, **En directo** dibuja bajo el círculo lo que está en ma
   «en main, sin instalar», no como «en producción».
 - **Si un cambio tarda más de lo previsto** (45 min publicándose, o tres pasadas de las pruebas; 15 min
   aprobado sin empezar) sale en tu Feed, una vez. Con «Avisos» apagado, no.
+- **Tus cambios** (en «Más») enseña en qué va cada cambio de los proyectos con la cola: parado (y por qué),
+  publicándose, esperando o en producción, un cambio por fila. Si la revisión devuelve uno y nadie lo vuelve
+  a pedir en una hora, sale también en tu Feed.
 - **Después de subir** corre `./tras-publicar.sh` si el commit publicado lo trae (con un origen remoto). Si
   falla, lo publicado se queda y sale en tu Feed. Scroll Builder lo usa para etiquetar la versión nueva.
 - Un temporizador por proyecto (`scrollbuilder-cola@<id>`); no hace falta ninguna conversación abierta.

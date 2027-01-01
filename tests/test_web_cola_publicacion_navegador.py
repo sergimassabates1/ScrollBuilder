@@ -15,7 +15,7 @@ from navegador import (
     servidor,
 )
 
-from bandeja import cola, cola_servicio, cola_web
+from bandeja import cola, cola_lista, cola_servicio
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -64,8 +64,8 @@ def test_la_cola_nace_apagada_y_se_enciende_en_la_app(
     assert puestas == ["demo"]
     assert c.ajustes("demo")["pruebas"] == "./ci-local.sh"
     assert c.ajustes("demo")["avisos"] is False
-    assert "falla tests/test_tablero.py::test_orden" in r["texto"]
-    assert "Volver a probar" in r["texto"] and "sin revisar" in r["texto"]
+    # Los cambios viven en «Tus cambios»: aquí, el enlace y nada técnico.
+    assert "Ver tus cambios" in r["texto"] and "test_tablero" not in r["texto"]
 
 
 def test_si_no_se_puede_encender_dice_por_que(
@@ -95,7 +95,7 @@ def test_si_no_se_puede_encender_dice_por_que(
     ["main ya falla: tests/test_x.py::test_y", "git fetch: fatal: repositorio", ""],
 )
 def test_el_aviso_se_ensena_sin_jerga(tecnico: str) -> None:
-    llano = cola_web._aviso_llano(tecnico)
+    llano = cola_lista.aviso_llano(tecnico)
     assert bool(llano) == bool(tecnico)
     assert not any(x in llano for x in ("main", "tests/", "git", "repositorio"))
 
@@ -108,4 +108,4 @@ def test_el_aviso_se_ensena_sin_jerga(tecnico: str) -> None:
     ],
 )
 def test_un_aviso_guardado_en_ingles_tambien_se_reconoce(guardado: str, empieza: str) -> None:
-    assert cola_web._aviso_llano(guardado).startswith(empieza)
+    assert cola_lista.aviso_llano(guardado).startswith(empieza)

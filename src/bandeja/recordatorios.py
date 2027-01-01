@@ -115,6 +115,7 @@ def tarjetas(store: Store, scope: str | None, ahora: datetime) -> list[dict[str,
         out.append(
             {
                 **({"pregunta": pregunta} if pregunta else {}),
+                **({"vista": str(t["vista"])} if t.get("vista") else {}),
                 "key": f"r:{doc['id']}@{since}"[:200],
                 "id": doc["id"],
                 "scope": str(t.get("scope") or ""),

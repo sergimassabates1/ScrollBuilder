@@ -252,7 +252,7 @@ def test_con_otra_extension_que_trae_su_feed_no_se_duplica(monkeypatch: pytest.M
         {"extensiones": ["mi_feed:extension", "bandeja.mazo_ext:extension"]}
     )
     suya = mazo_ext.extension(cfg)
-    assert [v.id for v in suya.vistas] == ["cartas"]
+    assert [v.id for v in suya.vistas] == ["cartas", "tus-cambios"]  # la de la cola no es del Feed
     assert not suya.editar_bandeja and not suya.herramientas_mcp and not suya.reglas
     assert "aprendizajes" in [v.id for v in mazo_ext.extension(Config()).vistas]
 

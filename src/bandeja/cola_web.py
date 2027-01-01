@@ -3,6 +3,7 @@ Encenderla, pedir o no revisión y decir cómo se prueba solo se puede aquí, co
 
 - `GET  /api/vias`: la estación de «En directo» (`web/directo-vias.js`): lo que va a la vez, lo que
   espera a otra tarea y, de cada proyecto con la cola encendida, en qué estación está cada cambio.
+- `GET  /api/tus-cambios`: la pantalla «Tus cambios» (`mazo_web/tus-cambios.js`).
 - `GET  /api/cola/{id}`: ajustes y últimos cambios.
 - `PUT  /api/cola/{id}` `{encendida?, revision?, avisos?, pruebas?}`.
 - `POST /api/cola/{id}/reintentar`: vuelve a probar lo apartado.
@@ -13,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import re
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from bandeja import actualizacion as act
-from bandeja import cola, cola_servicio, directo, i18n
+from bandeja import cola, cola_lista, cola_servicio, directo, i18n
 from bandeja.config import ruta_config
 from bandeja.extensiones import ErrorHttp, Nucleo
 
@@ -37,40 +37,9 @@ def _config() -> Path:
     return Path(elegida).expanduser().resolve()
 
 
-def _aviso_llano(aviso: str) -> str:
-    """El aviso guardado es el técnico (lo lee quien lo arregla); en pantalla, sin jerga."""
-    if not aviso:
-        return ""
-    # El aviso se guardó en el idioma que hubiera entonces: se reconoce en todos.
-    for plantilla in i18n.variantes("{0} ya falla: {1}"):
-        patron = re.escape(plantilla).replace(r"\{0\}", r"\S+").replace(r"\{1\}", "")
-        if re.match(patron, aviso):
-            return i18n.t(
-                "Lo que ya hay publicado no pasa las comprobaciones. No se sube nada más."
-            )
-    llanos = {
-        "Publicado, pero falló tras-publicar.sh": (
-            "Publicado, pero ha fallado un paso posterior. Pídele a Claude que lo mire."
-        ),
-        "no sé cómo probar este proyecto: escribe la orden en sus ajustes": (
-            "No sé cómo probar este proyecto: escríbelo en «Pruebas»."
-        ),
-        "guardado sin instalar: la actualización sola está apagada": (
-            "Publicado, sin instalar: la actualización sola está apagada."
-        ),
-        "la actualización sola está apagada": (
-            "Publicado, sin instalar: la actualización sola está apagada."
-        ),
-    }
-    for tecnico, llano in llanos.items():
-        if aviso in i18n.variantes(tecnico):
-            return i18n.t(llano)
-    return i18n.t("La publicación está parada por un problema. Pídele a Claude que lo mire.")
-
-
 def _vista(c: cola.Cola, pid: str) -> dict[str, Any]:
     e = c.estado(pid)
-    return {**e, "aviso": _aviso_llano(e["aviso"])}
+    return {**e, "aviso": cola_lista.aviso_llano(e["aviso"])}
 
 
 def _poner(c: cola.Cola, pid: str, cuerpo: dict[str, Any]) -> dict[str, Any]:
@@ -160,6 +129,10 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         return await _hacer(vias, nucleo)
 
     @protegido(False)
+    async def tus_cambios(request: Request) -> Response:
+        return await _hacer(lambda: cola_lista.lista(_cola()))
+
+    @protegido(False)
     async def ver(request: Request) -> Response:
         return await _hacer(lambda: _vista(_cola(), request.path_params["id"]))
 
@@ -187,6 +160,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
 
     return [
         Route("/api/vias", estacion),
+        Route("/api/tus-cambios", tus_cambios),
         Route("/api/cola/{id}", ver),
         Route("/api/cola/{id}", poner, methods=["PUT"]),
         Route("/api/cola/{id}/reintentar", reintentar, methods=["POST"]),
