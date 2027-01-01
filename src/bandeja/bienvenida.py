@@ -249,7 +249,23 @@ class Bienvenida:
     def _publico(self, doc: Doc) -> dict[str, Any]:
         d = doc["data"]
         claves = ("scope", "estado", "pasos", "piezas", "error", "tenia", "descripcion")
-        return {k: d[k] for k in claves if k in d} | {"dibujando": doc["id"] in self._logos}
+        out = {k: d[k] for k in claves if k in d} | {"dibujando": doc["id"] in self._logos}
+        if "piezas" in out and self._ya_pidio(doc["id"]):
+            # Quien ya ha encargado algo no está en su «primer paso»: no se le vuelve a ofrecer
+            out["piezas"] = [
+                p
+                for p in out["piezas"]
+                if not (p["tipo"] == "primer_paso" and p["estado"] == "propuesta")
+            ]
+        return out
+
+    def _ya_pidio(self, scope: str) -> bool:
+        from bandeja import resultados  # aquí: importa medio núcleo
+
+        return any(
+            d["data"].get("scope") == scope and resultados.pedida(d["data"])
+            for d in self.store.list("tasks")
+        )
 
     def _vivo(self, doc: Doc) -> Doc:
         """Un análisis «en curso» que nadie está haciendo se cortó con un reinicio: se dice."""

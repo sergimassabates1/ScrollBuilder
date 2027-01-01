@@ -2453,6 +2453,8 @@
       alBandeja(ctx) { E.c = ctx; pintarVista(); },
       // El número de cartas que esperan, como el de la Bandeja (lo decidido y en su «Deshacer» ya no cuenta).
       cuantas: () => (hayDatos() ? total() : null),
+      // La tarea de cada publicación que espera («» si no es de ninguna): «En directo» no cuenta dos veces las de su lista.
+      tareas: () => (hayDatos() ? repartir().filter((c) => !c.dato.espera).map((c) => c.tarea || "") : null),
       // Cada publicación con la clave que conoce el PC (la de la consulta entera) y si se está viendo: `novedades.js`.
       publicaciones: () => (hayDatos() ? repartir().filter((c) => !c.dato.espera).map((c) => ({ key: enteraDe(c).key, enPantalla: () => seVe(propia && propia.posts && propia.posts.get(c.key)) })) : null),
       insignia() { const n = total(); return n > 0 ? { n, titulo: `${plural(n, "carta", "cartas")} en el Feed` } : null; },
@@ -2534,6 +2536,7 @@
     insignia() { return nube.impl ? nube.impl.insignia() : null; },
     cuantas() { return nube.impl ? nube.impl.cuantas() : null; }, // las publicaciones de ahora
     publicaciones() { return nube.impl ? nube.impl.publicaciones() : null; }, // de ellas salen las nuevas: el «(2)» del título
+    tareas() { return nube.impl ? nube.impl.tareas() : null; },
   });
 
   // Las dos lógicas sin DOM antes que nada (los scripts de extensión se cargan en paralelo y sin orden): si aún no están, se piden.

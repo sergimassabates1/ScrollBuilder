@@ -815,11 +815,16 @@ function viewDirecto(){
   const emp=scopesArr().some(s=>s.type==="company"), grupos=n=>pl(n,emp?/*tr*/"empresa":/*tr*/"proyecto",emp?/*tr*/"empresas":/*tr*/"proyectos");
   /* Las cifras grandes: las de la extensión (cuenta conversaciones, con o sin tarea, igual que el menú); sin ella, las del tablero. */
   const R=(P&&typeof P.totales==="function"&&P.totales())||{personas:T.people,tareas:T.running,empresas:T.companies};
+  /* Un «0 proyectos» con un proyecto delante se lee como un fallo: de quién y dónde, solo cuando hay alguien. */
+  const cifra=(n,txt,siempre)=>n||siempre?`<span><b>${n}</b> ${txt}</span>`:"";
   /* Sin ninguna tarea ni nada en marcha, ni ceros ni pliegues del paquete: qué es esto y qué hacer. Los huecos siguen, para los controles y las secciones de extensión. */
-  if(!tasksArr().length&&!R.tareas) return `<div id="dx-ext-top" class="dx-ext"></div><section class="dx-inicio"><h2>Aquí verás lo que Claude hace en tus proyectos</h2><p>Todavía no hay tareas. Pide a Claude en un chat que apunte en el tablero las de tu proyecto y saldrán aquí: lo que está en marcha y lo que te espera.</p><button class="btn pri" data-act="dxprimera" type="button">Pedírselo en un chat</button></section><div class="dx-lista vacia"><div id="dx-ext" class="dx-ext"></div></div>`;
+  const sinNada=!tasksArr().length&&!R.tareas, enFeed=sinNada?SBN.pendientesFuera(new Set()):0;
+  /* Sin tareas pero con algo en el Feed (preguntas de un chat): lo primero es decirlo, no «todavía no hay tareas». */
+  if(enFeed) return `<div id="dx-ext-top" class="dx-ext"></div><section class="dx-inicio"><h2>${enFeed===1?/*tr*/`${enFeed} cosa te espera en el Feed`:/*tr*/`${enFeed} cosas te esperan en el Feed`}</h2><p>Se contestan allí. Lo que esté en marcha saldrá aquí.</p><button class="btn pri" data-act="dxfeed" type="button">Abrir el Feed</button></section><div class="dx-lista vacia"><div id="dx-ext" class="dx-ext"></div></div>`;
+  if(sinNada) return `<div id="dx-ext-top" class="dx-ext"></div><section class="dx-inicio"><h2>Aquí verás lo que Claude hace en tus proyectos</h2><p>Todavía no hay tareas. Pide a Claude en un chat que apunte en el tablero las de tu proyecto y saldrán aquí: lo que está en marcha y lo que te espera.</p><button class="btn pri" data-act="dxprimera" type="button">Pedírselo en un chat</button></section><div class="dx-lista vacia"><div id="dx-ext" class="dx-ext"></div></div>`;
   const flag=(n,cls,txt,to)=>n?(to?`<button class="dx-flag ${cls}" data-act="dxgo" data-id="${to}" type="button"><b>${n}</b> ${txt}</button>`:`<span class="dx-flag ${cls}"><b>${n}</b> ${txt}</span>`):"";
   /* Lo que se configura, arriba; lo que solo se consulta, en una línea de resumen y una lista plegada (cada bloque recuerda si se abrió). */
-  let html=`<div id="dx-ext-top" class="dx-ext"></div><section class="dx-sum" aria-label="Resumen en directo"><div class="dx-big"><span><b>${R.personas}</b> ${pl(R.personas,"persona","personas")}</span><span><b>${R.tareas}</b> ${pl(R.tareas,"tarea en marcha","tareas en marcha")}</span><span><b>${R.empresas}</b> ${grupos(R.empresas)}</span></div>`
+  let html=`<div id="dx-ext-top" class="dx-ext"></div><section class="dx-sum" aria-label="Resumen en directo"><div class="dx-big">${cifra(R.personas,pl(R.personas,"persona","personas"))}${cifra(R.tareas,pl(R.tareas,"tarea en marcha","tareas en marcha"),true)}${cifra(R.empresas,grupos(R.empresas))}</div>`
     +`<div class="dx-flags">${flag(T.ask,"q",pl(T.ask,"te pregunta","te preguntan"),"dx-attn")}${flag(T.failed,"bad",pl(T.failed,"fallida","fallidas"),aFallidas)}${flag(T.waiting,"wait",pl(T.waiting,"espera a otro","esperan a otro"),aEspera)}${flag(T.sinProceso,"stale","sin proceso","dx-sec-runs")}${flag(T.stale,"stale","sin señal en 24 h")}${flag(T.ready,"ok",pl(T.ready,"lista para arrancar","listas para arrancar"))}</div>`
     +`<div class="dx-all"><button class="btn sm" data-act="dxall" data-id="abrir" type="button">Desplegar todo</button><button class="btn sm" data-act="dxall" data-id="cerrar" type="button"${dxAbre.size?"":" disabled"}>Plegar todo</button></div></section>`;
   html+=`<div class="dx-lista"><div id="dx-ext" class="dx-ext"></div>`;
@@ -1333,6 +1338,7 @@ document.addEventListener("click",e=>{
     if(act==="tdescno"){descBorradores.delete(openTask);descEdit=null;renderSheet();return;}
     if(act==="tdescok"&&openTask){const v=descDraft;descBorradores.delete(openTask);descEdit=null;editTask(openTask,{desc:v});return;}
     if(act==="tquien"&&openTask){cambiarQuien(openTask,a.dataset.v==="claude");return;}
+    if(act==="dxfeed"){irAlFeed("enlace");return;}
     if(act==="dxprimera"){window.BandejaExt.borrador(/*tr*/"Apunta en el tablero las tareas de mi proyecto.");return;}
     if(act==="tmodelo"&&openTask){fijarModelo(openTask,a.dataset.v||null);return;}
     if(act==="tpausa"&&openTask){pausarTarea(openTask,a.dataset.v==="1");return;}

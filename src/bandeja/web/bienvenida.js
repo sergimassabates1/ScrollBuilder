@@ -1032,6 +1032,18 @@
       const r = await api(`/api/bienvenida?scope=${encodeURIComponent(scope)}`);
       ponerPiezas(r.analisis);
     } catch (_) { F = null; }
+    if (F && !releyendo) { releyendo = true; window.BandejaExt.alCambiarVista(releerPaso); }
+  }
+
+  // Quien pide algo en el chat ya no está en su «primer paso»: al volver de otra vista se mira si sigue.
+  let releyendo = false;
+  async function releerPaso() {
+    if (!F || F.ocupado || !F.piezas.some((p) => p.tipo === /*id*/"primer_paso")) return;
+    const version = F.version;
+    try {
+      const r = await api(`/api/bienvenida?scope=${encodeURIComponent(F.scope)}`);
+      if (F.version === version && !F.ocupado) ponerPiezas(r.analisis);
+    } catch (_) { /* se mira al siguiente cambio de vista */ }
   }
 
   // El logo que Claude aún dibuja cuando se llega al Feed: se pregunta hasta que acaba y solo se cambia el dibujo, para

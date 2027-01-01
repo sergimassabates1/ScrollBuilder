@@ -126,6 +126,17 @@ def test_analizar_y_aceptar_por_la_api(tmp_path: Path) -> None:
         assert sorted(metas) == ["El mes", "Semana corregida"]
         assert metas["Semana corregida"]["data"]["parent"] == metas["El mes"]["id"]
 
+        def pasos() -> list[str]:
+            piezas = c.get("/api/bienvenida").json()["analisis"]["piezas"]
+            return [p["titulo"] for p in piezas if p["tipo"] == "primer_paso"]
+
+        store.set("tasks", "WEB-1", {"scope": "web", "source": "ia:cpo"}, None)
+        store.set("tasks", "OTRA-1", {"scope": "otro", "source": "usuario"}, None)
+        assert pasos() == ["Escribe el precio"]
+        # Pedido por la persona en un chat: ya no está en su primer paso
+        store.set("tasks", "WEB-2", {"scope": "web", "source": "usuario:chat"}, None)
+        assert pasos() == []
+
     assert "LO-IGNORADO" not in modelo.entrada and "NO-SE-MANDA" not in modelo.entrada
     assert "abcdef123456" not in modelo.entrada and "hola@example.com" not in modelo.entrada
     assert _estado(repo) == antes

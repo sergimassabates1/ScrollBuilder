@@ -81,6 +81,7 @@ API_EXT = [
     "logoScope",
     "nombreScope",
     "pendientes",
+    "pendientesFuera",
     "persona",
     "poner",
     "ponerNumero",

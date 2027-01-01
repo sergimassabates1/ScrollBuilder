@@ -51,3 +51,9 @@ def test_enlace_de_la_primera_pantalla() -> None:
     assert js("m.textoEnlace(1, 1)") == "1 te espera a ti · frena 1 tarea de IA ↓"
     assert js("m.textoEnlace(2, 0)") == "2 te esperan a ti ↓"
     assert js("m.textoEnlace(0, 0)") == ""
+
+
+def test_no_dice_nada_te_espera_si_el_feed_tiene_algo() -> None:
+    assert js("m.resumen([], 0, 2)") == "2 cosas te esperan en el Feed"
+    assert js("m.resumen([], 0, 1)") == "1 cosa te espera en el Feed"
+    assert js("m.resumen([{bloquea:0}], 0, 3)") == "1 aquí y 3 más en el Feed"

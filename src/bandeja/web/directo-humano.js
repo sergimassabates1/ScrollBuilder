@@ -15,9 +15,16 @@
   const textoBloquea = (n) => (n > 0 ? /*tr*/`bloquea ${plural(n, "tarea", "tareas")}` : "no frena nada");
   const textoDias = (d) => (num(d) < 1 ? "desde hoy" : `hace ${plural(num(d), "día", "días")}`);
   // Cuánto trabajo de IA está parado esperándote en total: `frenan` viene del servidor (cada tarea una sola vez).
-  const resumen = (lista, frenan) => {
-    if (!lista.length) return "Nada te espera: la IA no está parada por ti.";
+  // `fuera`: lo que el Feed cuenta y no está en esta lista (preguntas de un chat, imágenes…): nunca «Nada» con el Feed lleno.
+  const resumen = (lista, frenan, fuera = 0) => {
+    const o = num(fuera);
+    if (!lista.length) {
+      if (o > 0) return o === 1 ? /*tr*/`${o} cosa te espera en el Feed` : /*tr*/`${o} cosas te esperan en el Feed`;
+      return "Nada te espera: la IA no está parada por ti.";
+    }
     const f = num(frenan);
+    // Con algo más en el Feed, la cuenta va corta: tiene que caber entera en el móvil (lo que frena ya lo dice cada fila).
+    if (o > 0) return /*tr*/`${lista.length} aquí y ${o} más en el Feed`;
     return `${plural(lista.length, "cosa te espera", "cosas te esperan")} · ${f ? /*tr*/`frenan ${plural(f, "tarea de IA", "tareas de IA")}` : "no frenan nada de la IA"}`;
   };
   // El enlace de la primera pantalla, en la columna del círculo: avisa de que algo te espera y baja al panel.
@@ -82,6 +89,8 @@
       root.SBT.fila({ lista: "humano", id: x.id, titulo: x.titulo || x.id, color: color(x.s), nombre: nombreScope(x.s), icono: x.pregunta ? "blocked-question" : "frontier", linea, cancela: true }));
   }
 
+  const enElFeed = () => (S.lista && root.BandejaExt.pendientesFuera ? Math.max(0, root.BandejaExt.pendientesFuera(new Set(S.lista.map((x) => x.id)))) : 0);
+
   function pintar() {
     if (root.BandejaExt.resumen) root.BandejaExt.resumen("humano");
     if (!S.nodo) return;
@@ -96,13 +105,15 @@
     const verTodas = S.todas || lista.length <= VISIBLES + 1;
     const vistas = verTodas ? lista : lista.slice(0, VISIBLES);
     const hijos = [cab]; // el resumen ya está en la línea plegada
-    if (!lista.length && !S.error) hijos.push(h("p", { class: "dxh-vacio" }, "Aquí saldrá lo que solo tú puedas hacer: una pregunta de Claude o una tarea puesta a tu nombre."));
+    const fuera = enElFeed();
+    if (!lista.length && !S.error && !fuera) hijos.push(h("p", { class: "dxh-vacio" }, "Aquí saldrá lo que solo tú puedas hacer: una pregunta de Claude o una tarea puesta a tu nombre."));
     if (S.error) hijos.push(h("p", { class: "dxh-err", role: "status" }, S.error, " ", h("button", { class: "btn sm", type: "button", "data-dxh": "reintentar" }, "Reintentar")));
     if (lista.length) {
       hijos.push(h("ol", { class: "dxh-lista" }, ...vistas.map(fila)));
       if (!verTodas) hijos.push(h("button", { class: "btn sm dxh-mas", type: "button", "data-dxh": "todas" }, `Ver las ${lista.length - VISIBLES} restantes`));
       else if (S.todas && lista.length > VISIBLES + 1) hijos.push(h("button", { class: "btn sm dxh-mas", type: "button", "data-dxh": "pocas" }, "Ver solo las primeras"));
     }
+    if (fuera) hijos.push(h("button", { class: "btn sm dxh-mas", type: "button", "data-dxh": "feed" }, "Abrir el Feed"));
     n.replaceChildren(...hijos.filter(Boolean));
     enlace();
   }
@@ -148,6 +159,7 @@
     if (a === "todas") { S.todas = true; pintar(); }
     else if (a === "pocas") { S.todas = false; pintar(); }
     else if (a === "reintentar") refrescar(true);
+    else if (a === "feed") root.BandejaExt.irA("bandeja");
   }
 
   // Lo llama la sección de «En directo» (`BandejaExt.seccion`) tras cada repintado de la vista: el nodo persiste; los datos se piden como mucho cada 10 s.
@@ -167,7 +179,7 @@
     titulo: "Te esperan a ti",
     resumen: () => {
       if (!S.lista && !S.pedido) { S.pedido = true; refrescar(false); } // plegada no se monta: el dato de su línea se pide ya
-      return S.lista ? resumen(S.lista, S.frenan) : "";
+      return S.lista ? resumen(S.lista, S.frenan, enElFeed()) : "";
     },
     montar(donde, ctxVista) {
       if (!donde) return;

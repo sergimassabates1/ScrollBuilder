@@ -1074,6 +1074,15 @@
     if (!d || typeof d.cuantas !== "function") return pendientes();
     try { const n = d.cuantas(); return Number.isInteger(n) ? n : pendientes(); } catch (e) { console.error("bandeja: cuantas", e); return pendientes(); }
   };
+  // Lo que el Feed cuenta y no es una de las tareas `ids`, para «En directo»: la lista más esto suma lo del Feed. Se cuentan sus
+  // publicaciones (una por pregunta, no por consulta) y cada tarea de la lista se descuenta una sola vez.
+  const pendientesFuera = (ids) => {
+    const d = EXT.registro.get("cartas");
+    let de = null; // la tarea de cada publicación
+    try { de = d && typeof d.tareas === "function" ? d.tareas() : null; } catch (e) { console.error("bandeja: tareas", e); }
+    if (!de) return pendientes() - (S.bandeja ? S.bandeja.preguntas.filter((it) => vivo(it) && ids.has(it.id)).length : 0);
+    return de.length - new Set(de.filter((t) => ids.has(t))).size;
+  };
   // De esas, las que la persona aún no ha visto (novedades.js): las que cuentan el título, el icono y los avisos.
   const publicaciones = () => {
     const d = EXT.registro.get("cartas");
@@ -6395,7 +6404,7 @@
     deAviso: DE_AVISO, // la app se abrió tocando un aviso del Feed: lo primero es enseñarlo
     entranSolas: () => Date.now() < entranHasta, // recién tocado un aviso: lo nuevo no espera tras la píldora
     ponerNumero: () => ponerTitulo(), // cambió lo que enseña el Feed: el «(2)» del título y el del icono
-    abrirSesion, hablarDeTarea, escribiendo, pendientes, enfocarTarjeta,
+    abrirSesion, hablarDeTarea, escribiendo, pendientes, pendientesFuera, enfocarTarjeta,
     // (id): lleva a una conversación recién creada, con la lista ya al día.
     abrirConversacion: async (id) => { await cargarSesiones().catch(() => null); abrirSesion(id); },
     pulso: pulsoBandeja, // (tarjeta, boton) -> {fin: Promise, quitar()}: la onda de la firma al contestar en una tarjeta
@@ -6429,7 +6438,7 @@
     },
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
-    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), apartados, pintarPend, enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
+    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), apartados, pintarPend, enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, pendientesFuera, enMarcha, enfocarTarjeta, hablarDeTarea,
     valorador: (opts) => (EXT.valorador ? EXT.valorador(opts) : null), // Lo da la extensión (`BandejaExt.valorador`)
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
