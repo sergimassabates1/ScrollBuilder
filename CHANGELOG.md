@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+## 0.13.1 · 2027-01-01
+
 - **Versiones cada 12 horas.** Si hay cambios probados, sale una versión nueva firmada a las 9:00 y a las 21:00, sin gastar tokens. Quien está en «publicadas» se actualiza solo con ellas, y quien publica la app en ese canal recibe lo mismo y a la vez que el resto. Las copias 0.12.1 o anteriores tienen que repetir una vez el instalador.
 - Si hay sitio libre, ya no se queda nada parado sin motivo: lo que espera revisión en la cola la recibe sola, las tareas que ya no esperan a nadie se sueltan y «En directo» dice por qué no arranca más. Solo te avisa si depende de tu foco.
 - **El Feed ya no te esconde cosas que no has visto solo porque se llamen igual.** Dos conversaciones sin proyecto no se tapan, una sola no sustituye a dos, y lo que no sale por estar repetido ya no oculta lo anterior.
@@ -24,19 +26,20 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - Avisos al móvil: el registro apunta cuántos dispositivos hay dados de alta y cuándo se dan de alta o de baja.
 - **Comentar un resultado ya no lo manda a rehacer.** El comentario se guarda y la carta sigue esperando que pulses Aceptar o Rehacer; el que pulses se lo lleva.
 - **En directo enseña las vías, bajo el círculo:** lo que va a la vez, la fila para publicarse y lo que ya está en vivo hoy. Toca un punto y ves qué tarea es, cuánto lleva y si hubo que rehacerla. Los cambios viejos de tareas ya cerradas no cuentan como pendientes de revisar ni como apartados.
-## 0.13.0 · 2026-12-31 · Publicar tu web con un toque y un Feed más claro
-
 - Avisos al móvil: cada envío queda apuntado en el registro (servicio y respuesta), para saber por qué no llega uno.
 - **El Feed ya no te pide permiso para que la IA trabaje.** Una tarea que puede hacer la IA no sale en tu Feed: en los proyectos con tareas automáticas la empieza sola. En los demás sigue en «En directo». Si pulsas «La hago yo», la paras o contestas cuando la IA se rinde con ella, se queda contigo.
 - **Con dos pestañas abiertas, una ya no se lleva lo que tecleas en la otra.** Lo escrito mientras un dictado espera al equipo se queda en su pestaña, y solo si la cierras o la recargas aparece como «Sin enviar».
 - **El icono de Scroll Builder, arriba a la izquierda, lleva al Feed.** Con Ctrl (⌘ en Mac) + clic lo abre en otra pestaña. En pantallas táctiles sigue abriendo el menú.
+- **El Feed ya no repite publicaciones.** Lo que otra conversación del proyecto volvió a enseñar con el mismo título deja atrás a lo anterior, lo idéntico a algo ya visto no vuelve, y una carta contestada no reaparece si actualizas antes de que la respuesta llegue al equipo.
+
+## 0.13.0 · 2026-12-31 · Publicar tu web con un toque y un Feed más claro
+
 - **Esperar turno para publicarse ya no cuenta como intento fallido.** Mientras el cambio de una tarea está en la cola de publicación, Claude no la relanza ni te pregunta por «3 intentos»; la retoma cuando el cambio está en producción o la cola lo para.
 - **Las próximas versiones van firmadas y podrán actualizarse solas.** Si tu copia es anterior a la primera firmada, repite una vez el instalador.
 - **Los avisos cuentan solo lo que no has visto.** El aviso del móvil, el número del icono y el «(3)» de la pestaña dicen cuántas publicaciones nuevas hay. Lo que ya viste y no puedes resolver ahora sigue en el Feed, pero no vuelve a contar ni a sonar. Vale para todos tus dispositivos. La barra de la app sigue diciendo cuántas quedan por contestar.
 - **Al abrir el Feed, sus avisos se borran solos:** los de ese dispositivo al momento y los de los demás en unos segundos.
 - **Al tocar un aviso, el Feed sale al instante** con lo último que había, sin esperar al PC. Mientras llega lo nuevo, «Actualizando…» sale en la barra de arriba, pequeño y sin recuadro; antes tapaba el centro de la pantalla.
 - **La cola de publicación deja apagar sus avisos.** En «Ajustes › Por proyecto › Publicar lo aprobado» hay un interruptor nuevo, «Avisos»: apagado, cuando algo se aparta no sale un recordatorio en tu Feed (el motivo sigue viéndose en ese bloque). Claude también lo puede apagar por ti desde el chat.
-- **El Feed ya no repite publicaciones.** Lo que otra conversación del proyecto volvió a enseñar con el mismo título deja atrás a lo anterior, lo idéntico a algo ya visto no vuelve, y una carta contestada no reaparece si actualizas antes de que la respuesta llegue al equipo.
 - **En el ordenador puedes soltar PDF, imágenes y otros archivos en cualquier punto de la conversación**, no solo en el cuadro de escribir, y los PDF adjuntos se reconocen por su etiqueta «PDF».
 - Feed: las tarjetas enseñan menos texto. Ves la decisión y todas las respuestas, y el resto está tras «Detalle».
 - **El instalador de Windows y Mac ya no abre ninguna terminal** (en cuanto se publiquen los instaladores nuevos): una ventana instala, te pide entrar en Claude y crear tu cuenta, con Google o con usuario y contraseña. En Windows ya no hay que inventarse un usuario de Ubuntu. Quien crea su cuenta con Google puede ponerse una contraseña en Ajustes › Cuenta.
