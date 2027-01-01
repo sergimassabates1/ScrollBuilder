@@ -57,11 +57,12 @@ igual el destino.
 - El nombre del proyecto va junto a «Volver atrás»: desde «Más» las pestañas quedan fuera de la vista.
 - La línea de `normal` y `antigua` acaba en «Lo de hoy se guarda antes.» (los dos primeros jueces no veían qué pasaba con lo de hoy).
 - Estado `cortada` (`vuelta.a` nulo, la vuelta no terminó): «La vuelta se quedó a medias» y «Volver a como estaba antes».
+- Deshacer una `cortada` deja el estado normal: la foto queda como `deshecha` y no se ofrece volver a lo que quedó a medias.
 - `ayer_igual` mira la carpeta, no la última versión; con `cambiado`, la primera de la lista también se puede recuperar.
 - Volver no borra lo que la versión elegida ignoraba: sale en «no se han tocado».
 
 ## Textos fijos
-- **Aviso:** «Vuelven tus archivos. La base de datos de tu app no vuelve, ni las claves ni lo que se descarga solo.»
+- **Aviso:** «Vuelven textos, fotos y diseño. Lo apuntado en tu app y tus contraseñas se quedan como hoy. No tienes que hacer nada.»
 - Si el proyecto tiene la web publicada (`/api/publicar/{id}` con `actual`), se añade: «Tu web publicada no cambia.»
   Así no se confunde con «Volver a la versión de ayer» de Publicar, que sí cambia la web.
 - **Prohibido en pantalla:** git, GitHub, commit, rama, repositorio, foto, fichero, dependencias, `.bundle`.

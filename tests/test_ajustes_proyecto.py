@@ -95,7 +95,8 @@ def test_versiones_volver_y_copia_piden_sesion_csrf_y_el_si(tmp_path: Path) -> N
     cab = _entrar(c)
     assert c.post(f"{base}/volver", json={"a": "ayer"}, headers=ORIGEN).status_code == 403
     d = c.get(base).json()
-    assert d["versiones"] == [] and d["ayer"] is None and "base de datos" in d["aviso"]
+    assert d["versiones"] == [] and d["ayer"] is None
+    assert "contraseñas se quedan como hoy" in d["aviso"]
     r = c.post(f"{base}/volver", json={"a": "ayer"}, headers=cab)
     assert r.status_code == 400
     (tmp_path / "nube").mkdir()

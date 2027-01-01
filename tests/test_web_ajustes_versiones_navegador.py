@@ -100,3 +100,37 @@ def test_cada_estado_dice_la_verdad_y_cabe(tmp_path: Path, ancho: int, alto: int
         assert all(t >= 44 for t in e[nombre]["toques"]), (nombre, e[nombre])
     assert "Volver a como estaba antes" in e["alDiaSiguiente"]["botones"]
     assert "Volver a la de ayer" not in e["alDiaSiguiente"]["texto"]
+
+
+@pytest.mark.parametrize("ancho,alto", [(390, 844), (1280, 800)])
+def test_deshacer_una_vuelta_cortada_deja_la_pantalla_normal(
+    tmp_path: Path, ancho: int, alto: int
+) -> None:
+    carpeta, datos = tmp_path / "tienda", tmp_path / "datos"
+    carpeta.mkdir()
+    datos.mkdir()
+    cfg = config(datos)
+    cfg.scopes["demo"] = cfg.scopes["demo"].model_copy(update={"repo": carpeta})
+    v = versiones.de_proyecto(cfg, "demo")
+    assert v
+    for texto, dias in (("de ayer", 1), ("de hoy", 0)):
+        (carpeta / "index.html").write_text(texto, "utf-8")
+        v.foto(ahora=datetime.now() - timedelta(days=dias))
+    # Como queda si se apaga el equipo a media vuelta: lo de antes guardado y la carpeta a medias.
+    v.foto(versiones.ANTES_DE_VOLVER, forzar=True)
+    (carpeta / "index.html").write_text("a medias", "utf-8")
+    store = Store(datos / "t.db")
+    with servidor(datos, store, RunnerFalso(store), cfg=cfg) as url:
+        r = guion(
+            "ajustes_versiones_cortada_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[USUARIO, str(ancho), str(alto)],
+        )
+    assert r["errores"] == []
+    assert "La vuelta se quedó a medias" in r["cortada"]
+    for nombre in ("deshecha", "alVolverAEntrar"):
+        assert "Tu proyecto, como está hoy" in r[nombre], r[nombre]
+        assert "Volver a como estaba antes" not in r[nombre]
+    assert "Listo: has recuperado lo de antes." in r["deshecha"]
+    assert (carpeta / "index.html").read_text("utf-8") == "de hoy"

@@ -47,7 +47,7 @@ const est = (t, d) => `<p class="vv-estado">${t}</p>${d ? `<p class="pp-nota">${
 const btn = (t, off) => `<button class="btn" ${off ? "disabled" : ""}>${t}</button>`;
 const f = (v, d, ir) => `<div class="f"><span class="v">${v}</span>${d ? `<span class="d${ir ? " ir" : ""}">${d}</span>` : ""}</div>`;
 const caja = (...x) => `<div class="caja">${x.join("")}</div>`;
-const AVISO = `<p class="pp-nota">Vuelven tus archivos. La base de datos de tu app no vuelve, ni las claves ni lo que se descarga solo.</p>`;
+const AVISO = `<p class="pp-nota">Vuelven textos, fotos y diseño. Lo apuntado en tu app y tus contraseñas se quedan como hoy. No tienes que hacer nada.</p>`;
 const filas = (n, copia = "No") => caja(f("Ver versiones", `${n} ›`), f("Copia en otra carpeta", `${copia} ›`));
 const msg = (t, mal) => `<p class="aj-aviso ${mal ? "mal" : "ok"}" role="status">${t}</p>`;
 const normal = (extra = "", off) => est("Tu proyecto, como está hoy", "Último cambio: hoy, 18:40") + btn("Volver a la versión de ayer", off) + extra + AVISO + filas(12);

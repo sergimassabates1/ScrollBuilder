@@ -45,6 +45,8 @@ TOPE_TOTAL = 1024 * 1024 * 1024
 TOPE_FICHEROS = 20_000
 ESPERA_GIT_S = 120
 ANTES_DE_VOLVER = "antes-de-volver"
+A_MEDIAS = "a-medias"  # lo que dejó una vuelta cortada, guardado al deshacerla
+DESHECHA = "deshecha"  # deshecha una vuelta cortada: desde aquí no hay nada que ofrecer
 
 # Carpetas que se regeneran (dependencias y cachés) o que guardan claves.
 CARPETAS_FUERA = (
@@ -85,8 +87,8 @@ def fuera(ruta: str) -> bool:
 
 def aviso() -> str:
     return i18n.t(
-        "Vuelven tus archivos. La base de datos de tu app no vuelve, ni las claves ni lo que se "
-        "descarga solo."
+        "Vuelven textos, fotos y diseño. Lo apuntado en tu app y tus contraseñas se quedan como "
+        "hoy. No tienes que hacer nada."
     )
 
 
@@ -293,6 +295,11 @@ class Versiones:
 
         Deshacer lleva a lo que había antes de la **primera** de las vueltas seguidas: volver a
         ayer y luego al día 26 se deshace volviendo a hoy, no a ayer."""
+        with self._cerrojo():
+            return self._vuelta()
+
+    def _vuelta(self) -> dict[str, Any] | None:
+        """`vuelta` con el cerrojo ya cogido."""
         punta = self._punta()
         if punta is None:
             return None
@@ -303,16 +310,21 @@ class Versiones:
             ident, tipo = linea.split("\t", 1)
             if tipo.startswith("vuelta:"):
                 a = a or tipo.removeprefix("vuelta:")
-            elif tipo == ANTES_DE_VOLVER:
-                cortada = cortada or n == 0
-                deshacer = ident
+            elif tipo in (ANTES_DE_VOLVER, A_MEDIAS):
+                cortada = cortada or n == 0  # no llegó a apuntarse la vuelta
+                if tipo == ANTES_DE_VOLVER:
+                    deshacer = ident
             else:
                 break
         if not deshacer:
             return None
         if cortada:  # la punta es lo de antes: se compara con la carpeta
-            if self.igual_que_ahora(deshacer)[0]:
-                return None
+            try:
+                sin_tocar = self._git("rev-parse", f"{deshacer}^{{tree}}").decode().strip()
+                if sin_tocar == self._arbol():
+                    return None
+            except SinVersiones:
+                pass
             return {"a": None, "deshacer": self.ficha(deshacer)}
         if self.iguales(deshacer, punta):
             return None
@@ -331,7 +343,7 @@ class Versiones:
                 return ident
             raise SinVersiones(i18n.t("Todavía no hay ninguna versión de antes de hoy."))
         if a == "hoy":
-            if vuelta := self.vuelta():
+            if vuelta := self._vuelta():
                 return str(vuelta["deshacer"]["id"])
             raise SinVersiones(i18n.t("No has vuelto atrás: ya estás en la versión de hoy."))
         if len(a) >= 7 and all(c in "0123456789abcdef" for c in a):
@@ -414,10 +426,17 @@ class Versiones:
             destino = self._resolver(a, ahora)
             actual = self._punta()
             assert actual  # `_resolver` solo devuelve versiones que existen
-            self._foto("turno", False, ahora)  # lo de ahora mismo, guardado
+            previa = self._vuelta()
+            cortada = previa is not None and previa["a"] is None
+            deshace = previa is not None and cortada and destino == previa["deshacer"]["id"]
+            # Lo de ahora, guardado. Lo que dejó una vuelta cortada no es un punto al que volver.
+            self._foto(A_MEDIAS if cortada else "turno", False, ahora)
             actual = self._punta()
             assert actual
             if not self._diferencias(actual, destino):
+                if cortada and not deshace:  # ya estaba todo escrito: la vuelta queda apuntada
+                    self._foto(f"vuelta:{destino}", True, ahora)
+                    self._copiar()
                 return {"version": destino, "cambiados": 0, "borrados": 0, "saltados": []}
             actual = self._foto(ANTES_DE_VOLVER, True, ahora)
             assert actual
@@ -457,7 +476,7 @@ class Versiones:
                     cambiados += 1
                 except OSError:
                     saltados.append(ruta)
-            self._foto(f"vuelta:{destino}", True, ahora)
+            self._foto(DESHECHA if deshace else f"vuelta:{destino}", True, ahora)
             self._copiar()
             return {
                 "version": destino,

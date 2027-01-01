@@ -6,7 +6,7 @@ const [base, carpeta, usuario, ancho, alto] = process.argv.slice(3);
 const dia = (atras, h = 9, m = 15) => { const d = new Date(); d.setDate(d.getDate() - atras); d.setHours(h, m, 0, 0); return d; };
 const ficha = (atras, id = "a".repeat(40), h, m) => ({ id, fecha: dia(atras, h, m).toISOString() });
 const lista = (...atras) => atras.map((n, i) => ({ ...ficha(n, String(i).repeat(40)), tipo: "turno" }));
-const datos = (cambios) => ({ versiones: lista(0, 1, 5), ayer: ficha(1), ayer_igual: false, vuelta: null, problema: null, web: false, copia: {}, aviso: "Vuelven tus archivos. La base de datos de tu app no vuelve, ni las claves ni lo que se descarga solo.", ...cambios });
+const datos = (cambios) => ({ versiones: lista(0, 1, 5), ayer: ficha(1), ayer_igual: false, vuelta: null, problema: null, web: false, copia: {}, aviso: "Vuelven textos, fotos y diseño. Lo apuntado en tu app y tus contraseñas se quedan como hoy. No tienes que hacer nada.", ...cambios });
 const vuelta = (a, deshacer) => ({ a: ficha(a), deshacer: ficha(deshacer, "b".repeat(40), 18, 40) });
 const ESTADOS = {
   antigua: datos({ ayer: ficha(4) }),

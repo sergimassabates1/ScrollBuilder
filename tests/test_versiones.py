@@ -294,6 +294,108 @@ def test_una_vuelta_cortada_a_medias_se_puede_deshacer(
     assert vuelta and vuelta["a"] is None and vuelta["deshacer"]["id"] == antes
 
 
+def _cortar(v: versiones.Versiones, monkeypatch: pytest.MonkeyPatch, a: str, n: int = 1) -> None:
+    """Vuelve a `a` y se corta tras escribir `n` ficheros (como si se apagara el equipo)."""
+    escribir, hechos = v._escribir, []
+
+    def corta(destino: Path, modo: str, contenido: bytes) -> None:
+        if len(hechos) == n:
+            raise KeyboardInterrupt
+        hechos.append(destino)
+        escribir(destino, modo, contenido)
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(v, "_escribir", corta)
+        v.volver(a, ahora=AHORA)
+
+
+@pytest.mark.parametrize("como", ["hoy", "id"])
+def test_deshacer_una_vuelta_cortada_deja_el_estado_normal(
+    v: versiones.Versiones, carpeta: Path, monkeypatch: pytest.MonkeyPatch, como: str
+) -> None:
+    _poner(carpeta, {"a": "ayer", "b": "ayer"})
+    v.foto(ahora=AYER)
+    _poner(carpeta, {"a": "hoy", "b": "hoy"})
+    v.foto(ahora=AHORA)
+    _cortar(v, monkeypatch, "ayer")
+    assert (carpeta / "b").read_text() == "hoy" and (carpeta / "a").read_text() == "ayer"
+    vuelta = v.vuelta()
+    assert vuelta and vuelta["a"] is None
+    v.volver("hoy" if como == "hoy" else vuelta["deshacer"]["id"], ahora=AHORA)
+    assert (carpeta / "a").read_text() == "hoy" and (carpeta / "b").read_text() == "hoy"
+    assert v.vuelta() is None
+
+
+def test_si_se_corta_tambien_el_deshacer_se_ofrece_lo_de_antes_de_todo(
+    v: versiones.Versiones, carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _poner(carpeta, {"a": "ayer", "b": "ayer", "c": "ayer"})
+    v.foto(ahora=AYER)
+    _poner(carpeta, {"a": "hoy", "b": "hoy", "c": "hoy"})
+    v.foto(ahora=AHORA)
+    _cortar(v, monkeypatch, "ayer", n=2)
+    antes = v.vuelta()
+    assert antes
+    _cortar(v, monkeypatch, antes["deshacer"]["id"])
+    vuelta = v.vuelta()
+    assert vuelta and vuelta["deshacer"]["id"] == antes["deshacer"]["id"]
+    v.volver("hoy", ahora=AHORA)
+    assert {(carpeta / n).read_text() for n in "abc"} == {"hoy"} and v.vuelta() is None
+
+
+def test_elegir_otra_vez_ayer_tras_cortarse_con_todo_escrito_se_ve_ayer(
+    v: versiones.Versiones, carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _poner(carpeta, {"a": "ayer"})
+    v.foto(ahora=AYER)
+    _poner(carpeta, {"a": "hoy"})
+    v.foto(ahora=AHORA)
+    foto = v._foto
+
+    def sin_la_final(tipo: str, forzar: bool, ahora: datetime) -> str | None:
+        if tipo.startswith("vuelta:"):
+            raise KeyboardInterrupt
+        return foto(tipo, forzar, ahora)
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(v, "_foto", sin_la_final)
+        v.volver("ayer", ahora=AHORA)
+    v.volver("ayer", ahora=AHORA)
+    vuelta = v.vuelta()
+    assert vuelta and vuelta["a"] and vuelta["a"]["id"] == v.ayer(AHORA)
+    v.foto(ahora=AHORA)  # un turno sin cambios
+    v.volver("hoy", ahora=AHORA)
+    assert (carpeta / "a").read_text() == "hoy" and v.vuelta() is None
+
+
+def test_cortada_justo_tras_guardar_lo_que_quedo_a_medias_se_puede_deshacer(
+    v: versiones.Versiones, carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _poner(carpeta, {"a": "ayer", "b": "ayer"})
+    v.foto(ahora=AYER)
+    _poner(carpeta, {"a": "hoy", "b": "hoy"})
+    v.foto(ahora=AHORA)
+    _cortar(v, monkeypatch, "ayer")
+    antes = v.vuelta()
+    assert antes
+    foto = v._foto
+
+    def sin_la_de_antes(tipo: str, forzar: bool, ahora: datetime) -> str | None:
+        if tipo == versiones.ANTES_DE_VOLVER:
+            raise KeyboardInterrupt
+        return foto(tipo, forzar, ahora)
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(v, "_foto", sin_la_de_antes)
+        v.volver("ayer", ahora=AHORA)
+    assert v.lista()[0]["tipo"] == versiones.A_MEDIAS
+    v.foto(ahora=AHORA)  # un turno sin cambios
+    vuelta = v.vuelta()
+    assert vuelta and vuelta["a"] is None and vuelta["deshacer"]["id"] == antes["deshacer"]["id"]
+    v.volver("hoy", ahora=AHORA)
+    assert {(carpeta / n).read_text() for n in "ab"} == {"hoy"} and v.vuelta() is None
+
+
 def test_lo_tocado_a_mano_no_cuenta_como_igual_que_ayer(
     v: versiones.Versiones, carpeta: Path
 ) -> None:

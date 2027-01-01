@@ -188,7 +188,7 @@
     };
   }
 
-  const TIPOS = { turno: "Cambios de Claude", antes: "Antes de que Claude empezara", "antes-de-volver": "Antes de volver atrás" };
+  const TIPOS = { turno: "Cambios de Claude", antes: "Antes de que Claude empezara", "antes-de-volver": "Antes de volver atrás", "a-medias": "Vuelta a medias", deshecha: "Volviste atrás" };
   function hojaVersiones(id) {
     const x = de(id), v = x.datos.versiones;
     const pon = abrir("Versiones");
