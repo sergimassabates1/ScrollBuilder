@@ -445,6 +445,7 @@ function render(alTeclear){
       ${barraMovil(nb,nch,nvivo,vivoTxt)}
     </main>
   </div>`;
+  const foco=view==="directo"?document.activeElement:null; /* los controles de sus secciones sobreviven al repintado, pero salen un instante de la página */
   /* Chat, Bandeja y Feed: su nodo ya está puesto; se queda quieto (con su scroll y sus marcos) y solo se pone al día. */
   const quieta=!vivo&&montado&&SBN.montada&&SBN.montada(view)&&root.querySelector&&root.querySelector("#content.montado-"+view);
   if(vivo) repintarAlrededor(root,html);
@@ -455,6 +456,7 @@ function render(alTeclear){
   if(view==="directo"&&SBN.secciones){ /* secciones de extensión: un fallo no corta el resto. Los controles van encima del resumen; el resto, plegado debajo */
     const arriba=d=>Number.isFinite(d.orden)&&d.orden<DX_ARRIBA&&!d.titulo;
     try{ const cx=ctxDirecto(); SBN.secciones("directo",$("#dx-ext-top"),cx,false,arriba); SBN.secciones("directo",$("#dx-ext"),cx,false,d=>!arriba(d)); }catch(e){ console.error("directo",e); } }
+  if(foco&&foco!==document.body&&foco.isConnected&&document.activeElement===document.body) foco.focus({preventScroll:true}); /* el teclado no pierde el sitio */
   const nc=$("#content"); if(nc&&view!=="chat"){if(!quieta) nc.scrollTop=keep; /* una vista quieta conserva su scroll, y el Feed lo mueve al contestar */ if(tlw){ if(keepL) nc.scrollLeft=keepL; else {const t=$(".tl-today"); if(t) nc.scrollLeft=Math.max(0,t.offsetLeft-260);} }}
   const fs=$("#q"); if(fs&&document.activeElement!==fs&&fs.dataset.focus){fs.focus();}
   renderSheet();

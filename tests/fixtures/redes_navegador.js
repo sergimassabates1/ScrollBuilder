@@ -1,5 +1,6 @@
 // Conectar X y publicar desde un plugin. Uso: node … <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { unaVez } = require("./rutas");
 const [base, carpeta] = process.argv.slice(3);
 (async () => {
   const b = await chromium.launch();
@@ -68,7 +69,7 @@ const [base, carpeta] = process.argv.slice(3);
   await p.waitForTimeout(1100);
   await f.locator("#pub").click();
   // La orden llega, pero la respuesta se pierde en el túnel: no se dice que no salió.
-  await p.route("**/redes/publicar?*", async (r) => { await r.fetch(); await r.fulfill({ status: 502, body: "Bad gateway" }); }, { times: 1 });
+  await unaVez(p, "**/redes/publicar?*", async (r) => { await r.fetch(); await r.fulfill({ status: 502, body: "Bad gateway" }); });
   await p.locator(".rd-pie .btn.pri:enabled").dblclick();
   await p.getByText("Volver a mirar").waitFor();
   out.corte = await p.locator(".rd-res").textContent();

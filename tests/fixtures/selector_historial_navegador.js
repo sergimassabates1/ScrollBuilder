@@ -97,7 +97,8 @@ const base = process.argv[3];
       return [tirador, (await estado(p))[1]];
     },
   };
-  await Promise.all(Object.entries(casos).map(async ([k, f]) => { try { out[k] = await f(); } catch (e) { out[k] = String(e.stack).slice(0, 900); } }));
+  // De uno en uno: los seis cargando la app a la vez no llegaban a abrirla con el PC cargado.
+  for (const [k, f] of Object.entries(casos)) { try { out[k] = await f(); } catch (e) { out[k] = String(e.stack).slice(0, 900); } }
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });

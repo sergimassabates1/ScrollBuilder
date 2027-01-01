@@ -1,7 +1,7 @@
 // Plugins en un navegador real: descubrir, instalar, fijar, quitar, publicar, abrir y un plugin hostil.
 // Uso: node plugins_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const { quitar } = require("./rutas");
+const { quitar, unaVez } = require("./rutas");
 const [base, carpeta, versionNueva] = process.argv.slice(3);
 
 async function entrar(b, ancho, alto, tema, errores) {
@@ -148,13 +148,13 @@ const volverALaPestana = (p) => p.evaluate(() => window.dispatchEvent(new Event(
   await p.screenshot({ path: `${carpeta}/publicar-1280.png` });
   // La primera vez la cuenta no puede crear el repositorio: enlace relleno y, al volver, termina solo
   // Al volver pide seguir sin crear; aquí se quita el aviso porque el `gh` de mentira no se entera del repositorio nuevo
-  await p.route("**/api/plugins/tareas-hoy/publicar", (r) => {
+  await unaVez(p, "**/api/plugins/tareas-hoy/publicar", (r) => {
     const cuerpo = r.request().postDataJSON();
     out.alVolver = cuerpo.seguir;
     return r.continue({ postData: JSON.stringify({ ...cuerpo, seguir: false }) });
-  }, { times: 1 });
-  await p.route("**/api/plugins/tareas-hoy/publicar", (r) => r.fulfill({ status: 403, contentType: "application/json",
-    body: JSON.stringify({ error: "crear_repo", detalle: "x", url: "https://github.com/new?name=bandeja-plugin-tareas-hoy" }) }), { times: 1 });
+  });
+  await unaVez(p, "**/api/plugins/tareas-hoy/publicar", (r) => r.fulfill({ status: 403, contentType: "application/json",
+    body: JSON.stringify({ error: "crear_repo", detalle: "x", url: "https://github.com/new?name=bandeja-plugin-tareas-hoy" }) }));
   await p.context().route("https://github.com/**", (r) => r.fulfill({ contentType: "text/html", body: "GitHub" }));
   await p.click('button:has-text("Publicar en GitHub")');
   await p.locator('[data-foco="crear-repo"]').waitFor();

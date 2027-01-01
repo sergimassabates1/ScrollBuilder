@@ -2,7 +2,7 @@
 // mientras dibuja con la respuesta perdida.
 // Uso: node marca_navegador.js <playwright> <url> <carpeta de capturas> <ancho> <tema> <idioma> <modo>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const { quitar } = require("./rutas");
+const { quitar, unaVez } = require("./rutas");
 const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
 (async () => {
@@ -77,7 +77,7 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
       await revisar("4-icono");
     }
     // «Crear» se hace pero la respuesta no llega; al recargar se lleva a lo creado.
-    await p.route("**/api/proyecto-nuevo/crear", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    await unaVez(p, "**/api/proyecto-nuevo/crear", async (r) => { await r.fetch(); await r.abort(); });
     // Tampoco llegan las consultas: si no, la app se recupera sola antes de verse el aviso.
     await p.route("**/api/proyecto-nuevo", (r) => r.abort());
     await p.click(".pn-crear");

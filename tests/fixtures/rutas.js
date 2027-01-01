@@ -8,6 +8,13 @@ const quitar = async (donde, ruta, manejador) => {
   await donde.unroute(ruta, manejador);
 };
 
+// Una ruta que solo atiende la primera petición. No usar `{ times: 1 }`: al gastarse, Playwright quita la ruta y, si era
+// la última, apaga la interceptación; la petición que salga en ese instante se queda sin respuesta. Esta se queda puesta.
+const unaVez = (donde, ruta, manejador) => {
+  let hecho = false;
+  return donde.route(ruta, (r) => { if (hecho) return r.fallback(); hecho = true; return manejador(r); });
+};
+
 // Todas las filas de «En directo» a la vista: sin dato de uso van tras «Elegir proyectos» y, con él, tras «Ver los N».
 const abrirFilas = (p) => p.waitForFunction(() => {
   const hilo = document.querySelector('.hilo[aria-label="La suscripción por proyecto"], .hilo[aria-label="The subscription by project"]');
@@ -17,4 +24,4 @@ const abrirFilas = (p) => p.waitForFunction(() => {
   return true;
 });
 
-module.exports = { quitar, abrirFilas };
+module.exports = { quitar, unaVez, abrirFilas };

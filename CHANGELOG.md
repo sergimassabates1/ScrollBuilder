@@ -8,6 +8,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Un servidor de prueba ya no toca los ficheros del tuyo.** Con otros datos en el mismo equipo, podía borrar registros de ejecuciones y carpetas de plugins del de verdad; ahora va aparte.
 - **Las tareas que se pueden hacer arrancan solas casi al momento.** Una tarea lista espera como mucho 5 minutos desde que alguien la toca (antes, hasta 24 horas), y lo que pides en un chat arranca aunque no tenga objetivo puesto y el proyecto esté centrado en otros.
 - «Tus cambios» (en «Más»): en qué paso va cada cambio de la cola, cuál está parado y por qué. El aviso de un parado lleva allí, y «Ajustes» enlaza a la pantalla en vez de listar los últimos.
+- **Con teclado, «En directo» ya no te saca de «Tu equipo» al ponerse al día.** El control en el que estás sigue elegido y la tecla siguiente cuenta.
 - **Un chat sigue aunque hayas movido su carpeta.** Se abre en la carpeta actual de su proyecto; si esa carpeta no está (un disco sin montar), espera a que vuelva.
 - **«Publicar lo aprobado» se entiende en el móvil.** Cada interruptor lleva su explicación también en el teléfono, apagada solo se ve «Encendida», la caja de «Pruebas» ocupa todo el ancho y los avisos y errores ya no usan jerga.
 - **Una tarea devuelta se entrega sola cuando su arreglo ya está puesto.** Si la revisión la devolvía antes de publicarse el cambio, se quedaba sin entregar para siempre. Si espera una fecha u otra tarea, se revisa cuando le toque.

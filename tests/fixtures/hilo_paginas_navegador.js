@@ -1,6 +1,7 @@
 // El hilo por páginas. Uso: node hilo_paginas_navegador.js <ruta de playwright> <url> <carpeta de capturas>.
 // Última línea: JSON. La primera petición de «anteriores» falla a propósito; luego se reintenta con el botón.
 const { chromium } = require(process.argv[2]);
+const { unaVez } = require("./rutas");
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 
 (async () => {
@@ -58,10 +59,10 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
     out.botonAlAcabar = await boton.count();
 
     // Cambiar de vista con la página en vuelo: al volver, lo que se leía sigue a su altura.
-    const lento = (param) => p.route("**/api/sesiones/larga/mensajes?*", async (route) => {
+    const lento = (param) => unaVez(p, "**/api/sesiones/larga/mensajes?*", async (route) => {
       if (new URL(route.request().url()).searchParams.has(param)) await new Promise((r) => setTimeout(r, 700));
       return route.fallback();
-    }, { times: 1 });
+    });
     const reabrir = async () => {
       await p.evaluate(() => SBN.abrirSesion("corta"));
       await p.waitForSelector('[data-run="corta-1"]');

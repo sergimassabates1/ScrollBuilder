@@ -1,7 +1,7 @@
 // «Tareas automáticas» en «En directo»: se encienden, se apagan, se priorizan, se paran, se vetan y se reparten
 // desde la vista, sin ir a Ajustes. Uso: node directo_automaticas_navegador.js <ruta de playwright> <url> <carpeta de capturas> <ancho>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const { quitar, abrirFilas } = require("./rutas");
+const { quitar, unaVez, abrirFilas } = require("./rutas");
 const [base, carpeta, ancho] = process.argv.slice(3);
 
 (async () => {
@@ -100,7 +100,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.servidorApagado = (await servidor()).proyectos.every((x) => !x.activo);
 
   // Choque: otra pestaña cambió el encendido antes. Se dice, se relee, y el foco se queda en el interruptor
-  await p.route("**/api/automaticas/proyectos", (r) => r.fulfill({ status: 409, contentType: "application/json", body: '{"error":"conflicto"}' }), { times: 1 });
+  await unaVez(p, "**/api/automaticas/proyectos", (r) => r.fulfill({ status: 409, contentType: "application/json", body: '{"error":"conflicto"}' }));
   await sw("app").focus();
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelector(".au-aviso").textContent.startsWith("Otra pestaña"));
@@ -211,7 +211,12 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await foto("5-barras");
 
   // Otra pantalla enciende otro proyecto mientras esta pestaña tiene el suyo viejo: no se guarda encima
-  await p.evaluate(async () => { const d = await BandejaExt.api("/api/automaticas"); await BandejaExt.api("/api/automaticas/proyectos", { metodo: "PUT", cuerpo: { if_version: d.version, proyectos: ["tienda", "app"] } }); });
+  // Hasta que esta pestaña mande lo suyo no lee nada: el aviso del cambio la pondría al día a los 2 s y no habría choque
+  let mandado = false;
+  await p.route("**/api/automaticas", (r) => (mandado || r.request().method() !== "GET" ? r.continue() : r.abort()));
+  // Lo pone «la otra pantalla»: con `?otra`, que la ruta de arriba no coge
+  await p.evaluate(async () => { const d = await BandejaExt.api("/api/automaticas?otra"); await BandejaExt.api("/api/automaticas/proyectos", { metodo: "PUT", cuerpo: { if_version: d.version, proyectos: ["tienda", "app"] } }); });
+  await p.route("**/api/automaticas/proyectos", (r) => { mandado = true; return r.continue(); });
   envios.length = 0;
   await sw("blog").click();
   await p.waitForFunction(() => document.querySelector(".au-aviso").textContent.startsWith("Otra pestaña"));
@@ -219,6 +224,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.waitForFunction(() => document.querySelector('[data-sw="tienda"]').getAttribute("aria-checked") === "true");
   out.trasChoque = [await estadoDe("blog"), await estadoDe("app"), await estadoDe("tienda")];
   out.envioTrasChoque = envios.slice();
+  await quitar(p, "**/api/automaticas/proyectos");
+  await quitar(p, "**/api/automaticas");
   errores.splice(0, errores.length, ...errores.filter((e) => !/409|ERR_FAILED/.test(e)));
 
   // Lo encendido en la prueba del choque se apaga aquí, para que lo de después no mire nada encendido

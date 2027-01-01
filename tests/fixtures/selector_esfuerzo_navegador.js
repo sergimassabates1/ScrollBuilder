@@ -29,18 +29,20 @@ const base = process.argv[3];
       if (movil) await p.touchscreen.tap(c.x, c.y);
       else await p.mouse.click(c.x, c.y);
     };
+    // La hoja se repinta cuando contesta el PATCH: se espera a lo que se va a leer, no un rato.
+    const pintada = (dice, tarjeta) => p.waitForFunction(([d, t]) => document.querySelector(".nv-esfuerzo output").textContent === d && document.querySelector(".nv-tarjeta.on b").textContent === t, [dice, tarjeta]);
     o.auto = await hoja();
     const [req] = await Promise.all([p.waitForRequest((r) => r.method() === "PATCH"), tocar(2)]); // Auto, Bajo, Medio
     o.parche = req.postDataJSON();
-    await p.waitForTimeout(200);
+    await pintada("Medio", "Opus · Medio");
     o.medio = await hoja();
     await Promise.all([p.waitForResponse((r) => r.request().method() === "PATCH"), tocar(3)]);
-    await p.waitForTimeout(200);
+    await pintada("Alto", "Opus · Alto");
     o.antes = await hoja();
     // El cambio no se guarda: la hoja vuelve a lo que hay.
     await p.route(`**/api/sesiones/a${ancho}`, (r) => (r.request().method() === "PATCH" ? r.fulfill({ status: 409, contentType: "application/json", body: '{"detail":"ocupada"}' }) : r.continue()));
     await Promise.all([p.waitForResponse((r) => r.request().method() === "PATCH"), tocar(1)]);
-    await p.waitForTimeout(200);
+    await pintada("Alto", "Opus · Alto");
     o.fallo = await hoja();
     o.boton = await p.$eval(".c-opciones-t", (x) => x.textContent);
     await p.click(".c-opc-x");
