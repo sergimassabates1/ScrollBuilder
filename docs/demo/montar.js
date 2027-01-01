@@ -1,6 +1,5 @@
 // Compone lo grabado (`rec.json`) sobre `escenario.html` y lo codifica.
-// Uso: node montar.js <carpeta-de-trabajo> <carpeta-de-salida> [hero]   (con PLAYWRIGHT_NODE)
-// Con `hero` solo rehace la imagen principal.
+// Uso: node montar.js <carpeta-de-trabajo> <carpeta-de-salida> [en|es]   (con PLAYWRIGHT_NODE)
 const fs = require("fs");
 const path = require("path");
 const { spawn, execFileSync } = require("child_process");
@@ -10,6 +9,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_NODE);
 const [trabajo, salida] = process.argv.slice(2).map((p) => path.resolve(p));
 const FPS = 30;
 const rec = JSON.parse(fs.readFileSync(path.join(trabajo, "rec.json"), "utf8"));
+const IDIOMA = process.argv[4] || "en";
 const R = { rec, base: `${pathToFileURL(trabajo).href}/` };
 const ffmpeg = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...a]);
 
@@ -33,14 +33,10 @@ async function video(page, idioma, mp4) {
   await page.goto(pathToFileURL(path.join(__dirname, "escenario.html")).href);
   await page.evaluate(() => document.fonts.load("600 40px Inter").then(() => document.fonts.ready));
 
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await page.evaluate((R) => window.heroe(R), R);
-  await page.screenshot({ path: path.join(salida, "hero.png") });
-  await page.goto(pathToFileURL(path.join(__dirname, "escenario.html")).href);
   await page.evaluate(() => document.fonts.load("600 40px Inter").then(() => document.fonts.ready));
   await page.setViewportSize({ width: 1920, height: 1080 });
 
-  for (const [idioma, nombre] of process.argv[4] === "hero" ? [] : [["en", "demo"], ["es", "demo.es"]]) {
+  for (const [idioma, nombre] of [[IDIOMA, IDIOMA === "en" ? "demo" : `demo.${IDIOMA}`]]) {
     const mp4 = path.join(salida, `${nombre}.mp4`);
     await video(page, idioma, mp4);
     ffmpeg("-i", mp4, "-vf", "fps=10,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",

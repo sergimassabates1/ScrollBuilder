@@ -33,7 +33,7 @@ Claude, propose goals for one of them. Prefer to read the script first, or insta
 by hand? [Here is how](docs/guide.md#install). To use it from your phone, your computer stays on at
 home and you [turn on remote access](docs/guide.md#away-from-your-desk).
 
-[![The app: chats from three projects in one list, a question answered with a button, a new task started, and the same list on a phone](docs/img/demo.gif)](docs/img/demo.mp4)
+[![The app: questions from three projects in one Feed, one answered with a tap, a new task handed off and followed on a phone, and another question answered from there](docs/img/demo.gif)](docs/img/demo.mp4)
 
 <sub>The real app, with sample data and a stand-in for Claude; waits are shortened.</sub>
 

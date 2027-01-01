@@ -1,16 +1,15 @@
 """La bandeja de la demo: una instalación nueva, con datos de ejemplo, en una carpeta temporal.
 
-Es el servidor de verdad (`bandeja serve`). Se cambian cuatro cosas: el `claude` es
-`claude_falso.py`, Tailscale es de mentira (la dirección es `bandeja.example`), el QR que se ve
-lleva una dirección de ejemplo y no hay systemd. Uso:
+Es el servidor de verdad (`bandeja serve`). Se cambian tres cosas: el `claude` es
+`claude_falso.py`, Tailscale es de mentira (la dirección es `bandeja.example`) y no hay systemd.
+Uso:
 
-    uv run python docs/demo/servidor.py <carpeta-vacía> <puerto>
+    uv run python docs/demo/servidor.py <carpeta-vacía> <puerto> [en|es]
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import sys
 from datetime import UTC, datetime, timedelta
@@ -19,20 +18,64 @@ from typing import Any
 
 AQUI = Path(__file__).resolve().parent
 USUARIO, CLAVE = "demo", "demo-bandeja-ejemplo"
-QR_EJEMPLO = "https://bandeja.example/movil#ejemplo"
-# (proyecto, título, lo que se pidió, minutos desde el último mensaje)
+PROYECTOS = {
+    "en": (("shop", "Shop"), ("blog", "Blog"), ("app", "App")),
+    "es": (("tienda", "Tienda"), ("blog", "Blog"), ("app", "App")),
+}
+# (nº en PROYECTOS, minutos desde el último mensaje, (título, lo que se pidió) por idioma)
 HISTORIA = [
-    ("tienda", "Portada", "Prepara la portada nueva de la tienda", 4),
-    ("blog", "Artículo", "Escribe el artículo de enero", 26),
-    ("tienda", "Pruebas", "Haz pasar las pruebas del carrito", 12),
-    ("", "Boletín", "Dame ideas para el boletín", 48),
-    ("blog", "Enlaces rotos", "Revisa los enlaces rotos", 60 * 25),
-    ("app", "Iconos nuevos", "Cambia los iconos de la app", 60 * 27),
-    ("tienda", "Fotos ligeras", "Comprime las fotos de producto", 60 * 49),
+    (
+        0,
+        4,
+        {
+            "en": ("Home page", "Build the new home page for the shop"),
+            "es": ("Portada", "Prepara la portada nueva de la tienda"),
+        },
+    ),
+    (
+        2,
+        11,
+        {
+            "en": ("App icon", "Draw a new app icon"),
+            "es": ("Icono", "Dibuja un icono nuevo para la app"),
+        },
+    ),
+    (
+        1,
+        26,
+        {
+            "en": ("January post", "Write the January post"),
+            "es": ("Artículo", "Escribe el artículo de enero"),
+        },
+    ),
+    (
+        0,
+        55,
+        {
+            "en": ("Tests", "Make the cart tests pass"),
+            "es": ("Pruebas", "Haz pasar las pruebas del carrito"),
+        },
+    ),
+    (
+        None,
+        60 * 25,
+        {
+            "en": ("Newsletter", "Give me ideas for the newsletter"),
+            "es": ("Boletín", "Dame ideas para el boletín"),
+        },
+    ),
+    (
+        0,
+        60 * 49,
+        {
+            "en": ("Lighter photos", "Compress the product photos"),
+            "es": ("Fotos ligeras", "Comprime las fotos de producto"),
+        },
+    ),
 ]
 
 
-def preparar(base: Path, puerto: int) -> Path:
+def preparar(base: Path, puerto: int, idioma: str) -> Path:
     """Carpetas, proyectos y configuración como los de `bandeja init`. Devuelve el TOML."""
     for var, sub in (
         ("HOME", "home"),
@@ -44,6 +87,7 @@ def preparar(base: Path, puerto: int) -> Path:
         os.environ[var] = str(base / sub)
     for var in [v for v in os.environ if v.startswith(("BANDEJA_", "ANTHROPIC_"))]:
         del os.environ[var]
+    os.environ["DEMO_IDIOMA"] = idioma
     bin_ = base / "bin"
     bin_.mkdir(exist_ok=True)
     claude = bin_ / "claude"
@@ -53,14 +97,14 @@ def preparar(base: Path, puerto: int) -> Path:
 
     from bandeja.instalar import cookie_propia, crear_config
 
-    # La config es la de `bandeja init` (en español). La cookie propia no pisa la sesión de la
+    # La config es la de `bandeja init`. La cookie propia no pisa la sesión de la
     # bandeja de verdad que haya en 127.0.0.1.
     ruta = base / "config" / "bandeja" / "config.toml"
     ruta.unlink(missing_ok=True)
-    crear_config(ruta, puerto, "es", cookie_propia())
-    # Se graban cinco trabajos a la vez; de serie son tres y el resto espera en cola.
+    crear_config(ruta, puerto, idioma, cookie_propia())
+    # Lo contestado sigue «en marcha» mientras se pide algo más: sin cola de por medio.
     toml = "max_runs_simultaneos = 8\n" + ruta.read_text(encoding="utf-8")
-    for pid, nombre in (("tienda", "Tienda"), ("blog", "Blog"), ("app", "App")):
+    for pid, nombre in PROYECTOS[idioma]:
         repo = base / "home" / "proyectos" / pid
         repo.mkdir(parents=True, exist_ok=True)
         toml += f'\n[proyectos.{pid}]\nrepo = "{repo}"\nname = "{nombre}"\n'
@@ -72,7 +116,7 @@ def _iso(t: datetime) -> str:
     return t.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-async def sembrar(cfg: Any) -> None:
+async def sembrar(cfg: Any, idioma: str) -> None:
     """Las conversaciones que ya había, hechas con el runner de verdad y fechadas hacia atrás."""
     from bandeja.extensiones import registro_de
     from bandeja.runner import Runner
@@ -82,7 +126,9 @@ async def sembrar(cfg: Any) -> None:
     runner = Runner(store, cfg, registro=registro_de(cfg, ()))
     ahora = datetime.now(UTC)
     os.environ["DEMO_RITMO"] = "0"
-    for scope, titulo, pide, minutos in HISTORIA:
+    for proyecto, minutos, textos in HISTORIA:
+        scope = "" if proyecto is None else PROYECTOS[idioma][proyecto][0]
+        titulo, pide = textos[idioma]
         sid = runner.new_session(scope, titulo, None, scope or USUARIO)
         rid = await runner.start(sid, pide)
         await runner.wait(rid)
@@ -104,36 +150,16 @@ async def sembrar(cfg: Any) -> None:
     del os.environ["DEMO_RITMO"]
 
 
-def datos_de_ejemplo(cfg: Any) -> None:
-    """Las integraciones dadas de alta (claves inventadas) y el gasto de imágenes del mes."""
-    from bandeja import integraciones
-    from bandeja.imagen import registro
-    from bandeja.telemetria import Telemetria
-
-    cfg.data_dir.mkdir(parents=True, exist_ok=True)
-    Telemetria(cfg.data_dir).rechazar()
-    ruta = integraciones.ruta_de(cfg)
-    ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    conf = {
-        "opencode-go": {"clave": "ejemplo-no-es-una-clave-0001"},
-        "openrouter": {"clave": "ejemplo-no-es-una-clave-0002", "topeEur": 30, "activo": True},
-        "fal": {"clave": "ejemplo-no-es-una-clave-0003", "topeEur": 20, "activo": False},
-    }
-    ruta.write_text(json.dumps({"version": 1, "proveedores": conf}), encoding="utf-8")
-    ahora = datetime.now(UTC)
-    for proveedor, usd, veces in (("openrouter", 0.19, 41), ("fal", 0.16, 14)):
-        for _ in range(veces):
-            linea = {"proveedor": proveedor, "costeUsd": usd, "ok": True}
-            registro.anotar(cfg.data_dir / "imagenes", linea, ahora)
-
-
 def main() -> None:
     base, puerto = Path(sys.argv[1]).resolve(), int(sys.argv[2])
-    ruta = preparar(base, puerto)
+    idioma = sys.argv[3] if len(sys.argv) > 3 else "en"
+    ruta = preparar(base, puerto, idioma)
 
-    from bandeja import acceso, cli, movil, suscripciones
+    from bandeja import acceso, barra, cli
     from bandeja.auth import crear_usuario
     from bandeja.config import cargar_config
+    from bandeja.store import Store
+    from bandeja.telemetria import Telemetria
 
     class TailscaleDeEjemplo(acceso.SistemaReal):
         def tailscale(self) -> dict[str, Any]:
@@ -152,28 +178,14 @@ def main() -> None:
 
     acceso.SistemaReal = TailscaleDeEjemplo  # type: ignore[misc]
     cli.systemd_disponible = lambda: False
-    # El uso de OpenCode Go, también de ejemplo: la clave es inventada y el real daría un error.
-    suscripciones.leer_opencode = lambda _clave: {
-        "ventanas": [{"id": "weekly", "nombre": "Semana", "utilization": 0.18, "resetsAt": None}],
-        "error": None,
-    }
-    qr = movil.qr_svg
-    movil.qr_svg = lambda _url: qr(QR_EJEMPLO)
 
     cfg = cargar_config(ruta)
     crear_usuario(cfg.auth_path, USUARIO, CLAVE)
-    datos_de_ejemplo(cfg)
-    asyncio.run(sembrar(cfg))
-    # El acceso desde fuera, ya activado y comprobado (lo que se hace en Ajustes → Acceso).
-    real = acceso.Acceso
-
-    class AccesoActivo(real):  # type: ignore[misc, valid-type]
-        def __init__(self, *a: Any, **k: Any) -> None:
-            super().__init__(*a, **k)
-            self.tailscale()
-            self.esperar()
-
-    acceso.Acceso = AccesoActivo  # type: ignore[misc]
+    cfg.data_dir.mkdir(parents=True, exist_ok=True)
+    Telemetria(cfg.data_dir).rechazar()
+    # La barra de una instalación nueva, antes de que la historia la haga parecer ya usada.
+    barra.elegir(Store(cfg.store_path), True)
+    asyncio.run(sembrar(cfg, idioma))
     sys.exit(cli.servir(cfg, config_ruta=ruta))
 
 

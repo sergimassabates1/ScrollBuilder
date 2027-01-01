@@ -32,7 +32,7 @@ proponerte objetivos para uno. ¿Prefieres leer antes el script, o instalarla a 
 [Aquí está cómo](docs/guia.md#instalar). Para usarla desde el móvil, tu ordenador se queda encendido
 en casa y [activas el acceso remoto](docs/guia.md#lejos-de-la-mesa).
 
-[![La app: conversaciones de tres proyectos en una sola lista, una pregunta contestada con un botón, un trabajo nuevo y la misma lista en el móvil](docs/img/demo.es.gif)](docs/img/demo.es.mp4)
+[![La app: preguntas de tres proyectos en un solo Feed, una contestada con un toque, un encargo nuevo seguido en el móvil y otra pregunta contestada desde allí](docs/img/demo.es.gif)](docs/img/demo.es.mp4)
 
 <sub>La app real, con datos de ejemplo y un sustituto de Claude; las esperas están recortadas.</sub>
 

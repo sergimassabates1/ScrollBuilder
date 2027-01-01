@@ -24,15 +24,13 @@
 <body>
 <script>
   const T = {
-    en: { inbox: "All your projects in one inbox", answer: "Answer with a button", start: "Start work anywhere", spend: "Your plans and spending, side by side", phone: "Pick it up on your phone", cierre: "Claude Code, from your computer and your phone" },
-    es: { inbox: "Todos tus proyectos en una bandeja", answer: "Contesta con un botón", start: "Pon trabajo en marcha desde cualquier sitio", spend: "Tus planes y tu gasto, lado a lado", phone: "Sigue desde el móvil", cierre: "Claude Code, desde el ordenador y el móvil" },
+    en: { feed: "Every project's questions in one Feed", answer: "Answer with one tap", start: "Hand off new work", phone: "Follow it on your phone", tap: "And keep answering from there", cierre: "Claude Code, from your computer and your phone" },
+    es: { feed: "Las preguntas de todos tus proyectos en un Feed", answer: "Contesta con un toque", start: "Encarga algo nuevo", phone: "Síguelo en el móvil", tap: "Y sigue contestando desde allí", cierre: "Claude Code, desde el ordenador y el móvil" },
   };
   // El hueco de cada aparato en el lienzo: su pantalla (o el recorte que pida la cámara) se ajusta dentro.
   const SITIO = {
     pc: { pc: { x: 96, y: 146, w: 1728, h: 922 } },
-    qr: { pc: { x: 96, y: 146, w: 1728, h: 922 } },
-    duo: { pc: { x: 300, y: 150, w: 620, h: 912 }, tel: { x: 1040, y: 150, w: 580, h: 912 } },
-    hero: { pc: { x: 32, y: 80, w: 1140, h: 740 }, tel: { x: 1202, y: 110, w: 366, h: 680 } },
+    duo: { pc: { x: 40, y: 150, w: 1330, h: 912 }, tel: { x: 1400, y: 150, w: 480, h: 912 } },
   };
   const AUMENTO_MAX = 3.1; // más allá, el fotograma se ve borroso
   const suave = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
@@ -61,15 +59,15 @@
   async function aparato(R, dev, sitio, o) {
     const app = R.rec[dev];
     const borde = dev === "tel" ? 12 : 2;
-    const r = (o.cam !== false && pista(R.rec.cam[dev], o.t, ["x", "y", "w", "h"])) || { x: 0, y: 0, w: app.width, h: app.height };
+    const r = { x: 0, y: 0, w: app.width, h: app.height };
     const k = Math.min((sitio.w - 2 * borde) / r.w, (sitio.h - 2 * borde) / r.h, AUMENTO_MAX);
     const w = r.w * k + 2 * borde, h = r.h * k + 2 * borde;
     const marco = el("div", `marco ${dev}`, { left: `${sitio.x + (sitio.w - w) / 2}px`, top: `${sitio.y + (sitio.h - h) / 2}px`, width: `${w}px`, height: `${h}px` });
     const tx = -r.x * k, ty = -r.y * k;
     const mundo = el("div", "mundo", { width: `${app.width * k}px`, height: `${app.height * k}px`, transform: `translate(${tx}px, ${ty}px)` });
-    mundo.append(await imagen(R.base + (o.foto || cuadro(R.rec.frames[dev], o.t))));
+    mundo.append(await imagen(R.base + cuadro(R.rec.frames[dev], o.t)));
     marco.append(mundo);
-    const c = !o.foto && pista(R.rec.cursor[dev], o.t, ["x", "y"]);
+    const c = pista(R.rec.cursor[dev], o.t, ["x", "y"]);
     // El dedo solo se ve mientras toca; el ratón, mientras esté dentro de lo que se enseña.
     const toca = dev !== "tel" || R.rec.cursor.tel.some((m) => m.dur && o.t >= m.t && o.t < m.t + m.dur + 0.5);
     if (c && toca) {
@@ -112,14 +110,5 @@
       hijos.unshift(await capa(R, s.t - 0.001, idioma, i - 1));
     }
     document.body.replaceChildren(...hijos);
-  };
-
-  // La imagen principal del README: una conversación abierta y el móvil al lado.
-  window.heroe = async (R) => {
-    document.body.style.background = "#d9d6cf";
-    const pc = await aparato(R, "pc", SITIO.hero.pc, { t: 0, cam: false, foto: R.rec.stills.hero });
-    const tel = await aparato(R, "tel", SITIO.hero.tel, { t: 0, foto: R.rec.stills.tel });
-    for (const m of [pc, tel]) m.style.boxShadow = "0 24px 60px rgba(0,0,0,.35)";
-    document.body.replaceChildren(pc, tel);
   };
 </script>
