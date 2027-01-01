@@ -1,8 +1,9 @@
 """La pasada del actualizador: busca, comprueba, prueba, cambia y, si falla, vuelve.
 
-Corre aparte de la app (`bandeja actualizar pasada`, desde un temporizador de systemd) con la
-versión que hay puesta. Nada de la versión nueva se ejecuta antes de comprobar su firma (canal
-`publicadas`) o que su CI salió verde (canal `main`, solo para quien desarrolla la app).
+Corre aparte de la app (`bandeja actualizar pasada`, desde un temporizador de systemd o, en macOS,
+un LaunchAgent) con la versión que hay puesta. Nada de la versión nueva se ejecuta antes de
+comprobar su firma (canal `publicadas`) o que su CI salió verde (canal `main`, solo para quien
+desarrolla la app).
 
 Los datos no se restauran nunca solos: volver atrás cambia el programa, no lo que se hizo hoy. La
 prueba arranca la versión nueva contra una copia y después, contra esa misma copia, la de ahora: ve
@@ -404,6 +405,13 @@ def probar(nueva: Path, ahora: Path, cfg: Config, config: Path | None, commit: s
 
 
 def reiniciar() -> None:
+    if act.es_mac():
+        # `kickstart` arrancaría la definición que launchd ya tiene, no la del plist.
+        if error := instalar.cargar_agente(
+            instalar.ruta_plist(), instalar.ETIQUETA, instalar.ejecutar
+        ):
+            log.warning("%s", error)
+        return
     r = instalar.ejecutar(["systemctl", "--user", "restart", act.unidad()], 90)
     if r.returncode != 0:
         log.warning("systemctl restart: %s", r.stderr.strip())
@@ -509,7 +517,11 @@ def terminar_lo_cortado(cfg: Config, puerto: int) -> None:
 # --- limpiar -------------------------------------------------------------------------------------
 
 
-def _en_uso() -> str:
+def _en_uso() -> str | None:
+    """Las órdenes de lo que está corriendo, o `None` si no se puede saber."""
+    if act.es_mac():  # sin `/proc`
+        r = instalar.ejecutar(["ps", "-axww", "-o", "command="])
+        return r.stdout if r.returncode == 0 else None
     lineas = []
     for f in Path("/proc").glob("[0-9]*/cmdline"):
         with contextlib.suppress(OSError):
@@ -527,8 +539,12 @@ def podar() -> None:
     )
     fijas = {(carpeta / "actual").resolve(), Path(act.leer_estado().get("anterior", carpeta))}
     usadas = _en_uso()
+    if usadas is None:
+        return
     for vieja in hechas[GUARDADAS:]:
-        if vieja.resolve() not in fijas and str(vieja) not in usadas:
+        # El lanzador arranca por la ruta ya resuelta, que puede no ser la de `vieja`.
+        rutas = (str(vieja), str(vieja.resolve()))
+        if vieja.resolve() not in fijas and not any(r in usadas for r in rutas):
             shutil.rmtree(vieja, ignore_errors=True)
 
 

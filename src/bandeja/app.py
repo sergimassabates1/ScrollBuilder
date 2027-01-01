@@ -419,6 +419,8 @@ class RunnerApp(bandeja.RunnerLike, Protocol):
 
     async def stop(self, session_id: str) -> int: ...
 
+    def hay_en_marcha(self) -> bool: ...
+
     al_renovar: AlRenovar
 
 
@@ -788,6 +790,7 @@ def crear_app(
             mirando_github = asyncio.create_task(asyncio.to_thread(github_estado.comprobar))
         return JSONResponse(await asyncio.shield(mirando_github))
 
+    actualizacion.ocupan_los_runs(lambda: runner.hay_en_marcha())
     commit = actualizacion.commit_instalado()  # el que se cargó, aunque luego cambie el disco
 
     async def salud(request: Request) -> Response:

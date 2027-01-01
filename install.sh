@@ -421,9 +421,21 @@ release_updater() {
   run "$launcher" actualizar soltar > /dev/null 2>&1 || remove_updater_timer
 }
 
+# macOS: the LaunchAgent that looks for versions.
+remove_updater_agent() {
+  label="gui/$(id -u)/com.bandeja.actualizar"
+  if launchctl print "$label" > /dev/null 2>&1; then run launchctl bootout "$label" || true; fi
+  agent="$HOME/Library/LaunchAgents/com.bandeja.actualizar.plist"
+  [ ! -f "$agent" ] || run rm -f "$agent"
+}
+
 # The launcher runs whatever is installed now: an older version has no `actualizar`. Without the
 # timer it stops looking for versions, and a newer one sets it up again.
 remove_updater_timer() {
+  if [ "$SO" = mac ]; then
+    [ ! -f "$HOME/Library/LaunchAgents/com.bandeja.actualizar.plist" ] || remove_updater_agent
+    return 0
+  fi
   units="$HOME/.config/systemd/user"
   [ -f "$units/bandeja-actualizar.timer" ] || return 0
   say "note: self-updating is off with this version."
@@ -513,11 +525,28 @@ port() {
   printf '%s' "${p:-8790}"
 }
 
+# `bootout` does not wait for the process to end, so `bootstrap` may need a few tries.
+reload_service() {
+  run launchctl bootout "$1" || true
+  tries=0
+  until run launchctl bootstrap "gui/$(id -u)" "$(plist_file)"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 30 ] || return 1
+    sleep 1
+  done
+}
+
 # An update with the service already in place: restart it and leave every file as it is.
 restart_service() {
   if [ "$SO" = mac ]; then
     [ -f "$(plist_file)" ] || return 1
-    run launchctl kickstart -k "gui/$(id -u)/com.bandeja.serve"
+    label="gui/$(id -u)/com.bandeja.serve"
+    # launchd keeps what it loaded: after self-updating, `kickstart` would start that command.
+    if [ -x "$(updater_launcher)" ]; then
+      reload_service "$label"
+    else
+      run launchctl kickstart -k "$label"
+    fi
   else
     [ -f "$(unit_file)" ] || return 1
     run systemctl --user restart bandeja.service
@@ -781,6 +810,7 @@ uninstall() {
   stop_remote_access
   release_updater
   if [ "$SO" = mac ]; then
+    remove_updater_agent
     if [ -f "$(plist_file)" ]; then
       run launchctl bootout "gui/$(id -u)/com.bandeja.serve" || true
       run rm -f "$(plist_file)"

@@ -601,7 +601,8 @@ def test_en_personal_la_pagina_escondida_no_impide_otra_marca(casa: Path) -> Non
     async def ir() -> None:
         bid = await _listo(motor)
         motor.marca(bid, "crear")
-        await _girar(motor, lambda v: v["marca"]["piezas"][1]["estado"] == "listo")
+        # Los colores se piden a la vez que el logo: con una de las dos en marcha, «otra» no hace nada.
+        await _girar(motor, lambda v: all(p["estado"] == "listo" for p in v["marca"]["piezas"][:2]))
         marca = motor.cambiar({"tipo": "personal"})["marca"]
         assert motor.marca(bid, "otra", marca["id"])["marca"]["id"] != marca["id"]
         modelo.soltar("web")

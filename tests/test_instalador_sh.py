@@ -35,6 +35,7 @@ UTILES = (
     "ln",
     "mv",
     "readlink",
+    "sleep",
 )
 
 UV = """\
@@ -785,3 +786,40 @@ def test_si_la_version_instalada_no_sabe_soltar_quita_el_temporizador(equipo: Eq
     if os.uname().sysname != "Darwin":
         assert "disable --now bandeja-actualizar.timer" in equipo.llamadas()
     assert not temporizador.exists()
+
+
+def _mac_que_se_actualizaba_sola(equipo: Equipo) -> Path:
+    """Un Mac con el LaunchAgent del actualizador puesto. Devuelve su plist."""
+    equipo.falso("uname", "echo Darwin\n")
+    _ya_instalada(equipo, '{ name = "bandeja" }')
+    _servicio(equipo)
+    agentes = equipo.home / "Library/LaunchAgents"
+    (agentes / "com.bandeja.actualizar.plist").write_text("<plist/>")
+    lanzador = equipo.home / ".local/share/bandeja/versiones/bin/bandeja"
+    lanzador.parent.mkdir(parents=True)
+    # Como una versión que no sabe `actualizar soltar`: el script tiene que poder quitarlo solo.
+    lanzador.write_text("#!/bin/sh\nexit 2\n")
+    lanzador.chmod(0o755)
+    return agentes / "com.bandeja.actualizar.plist"
+
+
+def test_en_mac_desinstalar_quita_tambien_el_agente_del_actualizador(equipo: Equipo) -> None:
+    agente = _mac_que_se_actualizaba_sola(equipo)
+    r = equipo.instalar("--uninstall")
+    assert r.returncode == 0, r.stderr
+    assert not agente.exists() and not agente.with_name("com.bandeja.serve.plist").exists()
+    assert re.search(r"launchctl bootout gui/\d+/com\.bandeja\.actualizar\n", equipo.llamadas())
+
+
+def test_en_mac_reinstalar_vuelve_a_cargar_el_servicio_si_se_actualizaba_sola(
+    equipo: Equipo,
+) -> None:
+    """Con `kickstart`, launchd seguiría arrancando el lanzador y la versión que puso el
+    actualizador, no la recién instalada."""
+    _mac_que_se_actualizaba_sola(equipo)
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    llamadas = equipo.llamadas()
+    assert re.search(r"bootout gui/\d+/com\.bandeja\.serve\n", llamadas)
+    assert re.search(r"bootstrap gui/\d+ \S+com\.bandeja\.serve\.plist\n", llamadas)
+    assert "kickstart" not in llamadas

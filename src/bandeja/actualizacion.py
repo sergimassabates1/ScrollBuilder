@@ -1,7 +1,12 @@
-"""Actualizarse sola (Linux y WSL): qué hay instalado, qué eligió la persona y cómo se activa.
+"""Actualizarse sola (Linux, WSL y macOS): qué hay instalado, qué eligió la persona y cómo se
+activa.
 
 La pasada que baja, prueba y cambia de versión es `bandeja.actualizador`, en un proceso aparte que
-lanza un temporizador de systemd. Aquí está lo que también usa la app.
+lanza un temporizador de systemd (en macOS, un LaunchAgent). Aquí está lo que también usa la app.
+
+En macOS está apagado mientras no se haya probado en un Mac de verdad: sin
+`bandeja actualizar mac si` no hay tarjeta, ni agente, ni se mira el plist del servicio (salvo
+al soltar lo que se puso estando encendido).
 
 En `<datos>/versiones/`: `actual` (enlace a la versión que corre), `bin/bandeja` (la arranca),
 `<id>/` (un entorno completo por versión) y `estado.json`. El servicio arranca por `bin/bandeja`,
@@ -10,8 +15,10 @@ que resuelve el enlace al arrancar: cambiarlo no mueve nada bajo lo que ya está
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
+import plistlib
 import shlex
 import shutil
 import sys
@@ -20,9 +27,10 @@ from collections.abc import Callable, MutableMapping
 from importlib import metadata
 from pathlib import Path
 from typing import Any
+from xml.parsers.expat import ExpatError
 
 from bandeja import i18n, instalar
-from bandeja.config import dir_datos
+from bandeja.config import dir_datos, dir_estado
 
 ENSAYO = "BANDEJA_ENSAYO"  # carpeta de datos de la prueba: sin planificador, runs ni avisos
 MARCA_COMMIT = "scrollbuilder-commit"  # en el entorno de una versión que puso el actualizador
@@ -31,6 +39,10 @@ CANALES = ("publicadas", "main")
 SERVIDORES = "GitHub y PyPI"
 
 Ejecutor = instalar.Ejecutor
+
+
+def es_mac() -> bool:
+    return sys.platform == "darwin"
 
 
 def unidad() -> str:
@@ -44,6 +56,13 @@ def _ruta_unidad(nombre: str | None = None) -> Path:
 def unidades_propias() -> tuple[str, str]:
     base = unidad().removesuffix(".service")
     return f"{base}-actualizar.service", f"{base}-actualizar.timer"
+
+
+def ruta_temporizador() -> Path:
+    """Lo que lanza la pasada: el temporizador de systemd o, en macOS, el LaunchAgent."""
+    if es_mac():
+        return instalar.ruta_plist().with_name(f"{instalar.ETIQUETA_ACTUALIZAR}.plist")
+    return _ruta_unidad(unidades_propias()[1])
 
 
 def dir_versiones() -> Path:
@@ -127,8 +146,28 @@ def repositorio() -> str:
     return url.removeprefix("git+").partition("?")[0]
 
 
+def _es_propia(orden: list[str]) -> bool:
+    return "serve" in orden and any("bandeja" in x for x in orden[:4])
+
+
+def _leer_plist() -> list[str]:
+    """La orden del servicio en macOS, aunque el ajuste esté apagado."""
+    try:
+        orden = plistlib.loads(instalar.ruta_plist().read_bytes())["ProgramArguments"]
+        orden = [str(x) for x in orden]
+    except (OSError, ValueError, KeyError, TypeError, ExpatError):
+        return []
+    return orden if _es_propia(orden) else []
+
+
+def _orden_del_plist() -> list[str]:
+    return _leer_plist() if leer_estado().get("en_mac") else []
+
+
 def _orden_servicio() -> list[str]:
-    """El `ExecStart` del servicio, o [] si no hay servicio o no es de Scroll Builder."""
+    """Con qué orden arranca el servicio, o [] si no hay servicio o no es de Scroll Builder."""
+    if es_mac():
+        return _orden_del_plist()
     try:
         texto = _ruta_unidad().read_text(encoding="utf-8")
     except OSError:
@@ -139,8 +178,7 @@ def _orden_servicio() -> list[str]:
                 orden = shlex.split(linea.removeprefix("ExecStart=").replace("%%", "%"))
             except ValueError:
                 return []
-            propio = "serve" in orden and any("bandeja" in x for x in orden[:4])
-            return orden if propio else []
+            return orden if _es_propia(orden) else []
     return []
 
 
@@ -179,9 +217,14 @@ def puerto_del_servicio(por_defecto: int) -> int:
 
 def motivo_no_disponible(ejec: Ejecutor = instalar.ejecutar) -> str:
     """Por qué esta copia no puede actualizarse sola; "" si puede."""
-    if sys.platform != "linux":
+    if es_mac():
+        if not leer_estado().get("en_mac"):
+            return "En Mac está sin probar y apagado: se actualiza repitiendo el instalador."
+        if not _orden_servicio() or not instalar.agente_cargado(instalar.ETIQUETA, ejec):
+            return "Hace falta el arranque automático: sin él no se puede cambiar de versión."
+    elif sys.platform != "linux":
         return "Solo en Linux y WSL: en este equipo se actualiza repitiendo el instalador."
-    if not instalar.systemd_de_usuario(ejec) or not _orden_servicio():
+    elif not instalar.systemd_de_usuario(ejec) or not _orden_servicio():
         return "Hace falta el arranque automático de systemd: sin él, cambiar cortaría tu trabajo."
     if not commit_instalado() or not repositorio():
         return "No se instaló desde git con el instalador: actualízalo como lo instalaste."
@@ -205,10 +248,13 @@ def apuntar(enlace: Path, destino: Path) -> None:
 def _escribir_lanzador() -> None:
     ruta = lanzador()
     ruta.parent.mkdir(parents=True, exist_ok=True)
+    actual = shlex.quote(str(dir_versiones() / "actual"))
+    # `readlink -f` no está en los macOS anteriores al 12.3.
+    resolver = f"cd -P -- {actual} && pwd -P" if es_mac() else f"readlink -f {actual}"
     ruta.write_text(
         "#!/bin/sh\n"
         "# La versión que corre: se resuelve al arrancar, no después.\n"
-        f"d=$(readlink -f {shlex.quote(str(dir_versiones() / 'actual'))}) || exit 1\n"
+        f"d=$({resolver}) || exit 1\n"
         'exec "$d/bin/python" -m bandeja "$@"\n',
         encoding="utf-8",
     )
@@ -220,7 +266,22 @@ def _ordenes_en_bin() -> list[Path]:
     return [carpeta / "bandeja", carpeta / "scrollbuilder"]
 
 
+def _escribir_de_golpe(ruta: Path, contenido: bytes) -> None:
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ruta.with_name(f".{ruta.name}.{os.getpid()}")
+    tmp.write_bytes(contenido)
+    tmp.replace(ruta)
+
+
 def _cambiar_servicio(orden: list[str], ejec: Ejecutor) -> None:
+    if es_mac():
+        # Solo el fichero: launchd sigue con lo que cargó hasta `actualizador.reiniciar`, porque
+        # volver a cargarlo aquí mataría la app que lo está pidiendo.
+        ruta = instalar.ruta_plist()
+        datos = plistlib.loads(ruta.read_bytes())
+        datos["ProgramArguments"] = orden
+        _escribir_de_golpe(ruta, plistlib.dumps(datos))
+        return
     ruta = _ruta_unidad()
     nueva = "ExecStart=" + " ".join(instalar._sd(a) for a in orden)
     lineas = ruta.read_text(encoding="utf-8").splitlines()
@@ -230,8 +291,8 @@ def _cambiar_servicio(orden: list[str], ejec: Ejecutor) -> None:
 
 
 def preparar(ejec: Ejecutor = instalar.ejecutar) -> str:
-    """Deja el servicio arrancando por el enlace y el temporizador puesto. No baja ni reinicia nada:
-    la versión que corre sigue siendo la misma. Devuelve el motivo si no se puede."""
+    """Deja el servicio arrancando por el enlace y la pasada periódica puesta. No baja ni reinicia
+    nada: la versión que corre sigue siendo la misma. Devuelve el motivo si no se puede."""
     if motivo := motivo_no_disponible(ejec):
         return motivo
     orden = _orden_servicio()
@@ -258,6 +319,9 @@ def preparar(ejec: Ejecutor = instalar.ejecutar) -> str:
     entorno += [
         f"{k}={os.environ[k]}" for k in ("BANDEJA_BASE", "BANDEJA_UNIDAD") if k in os.environ
     ]
+    if es_mac():
+        _cambiar_servicio([str(lanzador()), *resto], ejec)
+        return _poner_agente(pasada, dict(x.split("=", 1) for x in entorno), ejec)
     servicio, temporizador = unidades_propias()
     _ruta_unidad(servicio).write_text(
         f"[Unit]\nDescription={i18n.t('Actualiza Scroll Builder')}\n\n"
@@ -280,7 +344,52 @@ def preparar(ejec: Ejecutor = instalar.ejecutar) -> str:
     return ""
 
 
+def _poner_agente(pasada: list[str], entorno: dict[str, str], ejec: Ejecutor) -> str:
+    log = dir_estado() / "actualizar.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    contenido = plistlib.dumps(
+        {
+            "Label": instalar.ETIQUETA_ACTUALIZAR,
+            "ProgramArguments": pasada,
+            "EnvironmentVariables": entorno,
+            "StartInterval": 600,
+            "Nice": 10,
+            "StandardOutPath": str(log),
+            "StandardErrorPath": str(log),
+        }
+    )
+    ruta = ruta_temporizador()
+    # Cargar de nuevo mataría la pasada que estuviera en marcha.
+    if (
+        ruta.is_file()
+        and ruta.read_bytes() == contenido
+        and instalar.agente_cargado(instalar.ETIQUETA_ACTUALIZAR, ejec)
+    ):
+        return ""
+    _escribir_de_golpe(ruta, contenido)
+    return instalar.cargar_agente(ruta, instalar.ETIQUETA_ACTUALIZAR, ejec)
+
+
+def _pasada_en_marcha() -> bool:
+    try:
+        with (dir_versiones() / "turno").open() as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
 def _quitar_temporizador(ejec: Ejecutor) -> None:
+    if es_mac():
+        ruta = ruta_temporizador()
+        # `bootout` mata el proceso: a media pasada se deja acabar (verá el «No»), y sin su plist
+        # launchd la olvida al cerrar la sesión.
+        if ruta.exists() and not _pasada_en_marcha():
+            instalar.descargar_agente(instalar.ETIQUETA_ACTUALIZAR, ejec)
+        ruta.unlink(missing_ok=True)
+        return
     servicio, temporizador = unidades_propias()
     if _ruta_unidad(temporizador).exists():
         ejec(["systemctl", "--user", "disable", "--now", temporizador])
@@ -298,7 +407,10 @@ def soltar(ejec: Ejecutor = instalar.ejecutar) -> None:
         if ruta.is_symlink() and os.readlink(ruta) == str(lanzador()):
             apuntar(ruta, Path(antes))
     original = estado.get("orden_original")
-    if original and por_lanzador():
+    # En Mac se mira aunque el ajuste ya esté apagado: con versión puesta, `mac no` deja el
+    # servicio por el enlace, y sin devolverlo reinstalar no cambiaría de versión.
+    orden = (_leer_plist() if es_mac() else _orden_servicio()) if original else []
+    if original and orden[:1] == [str(lanzador())]:
         _cambiar_servicio(list(original), ejec)
     veces = int(estado.get("soltado", 0)) + 1
     guardar_estado(orden_original=None, enlaces=None, en_curso=None, probada=None, soltado=veces)
@@ -332,6 +444,20 @@ class Conexiones:
             await self.app(scope, receive, send)
         finally:
             self.abiertas -= 1
+
+
+def ocupan_los_runs(en_marcha: Callable[[], bool]) -> None:
+    """En macOS los `claude` no van en un scope de systemd y al reiniciar no se readoptan: con uno
+    en marcha se espera. En Linux siguen solos."""
+    if es_mac():
+        # Uno por proceso, como `Conexiones`: el de la app que sirve.
+        OCUPANTES[:] = [f for f in OCUPANTES if not getattr(f, "de_los_runs", False)]
+
+        def hay() -> bool:
+            return en_marcha()
+
+        hay.de_los_runs = True  # type: ignore[attr-defined]
+        OCUPANTES.append(hay)
 
 
 def ocupada() -> bool:
@@ -385,5 +511,5 @@ def al_arrancar(ejec: Ejecutor = instalar.ejecutar) -> None:
     """Dijo que sí y el temporizador no está (reinstaló con el instalador): se vuelve a poner."""
     if leer_estado().get("consentimiento") != "si":
         return
-    if not _ruta_unidad(unidades_propias()[1]).exists():
+    if not ruta_temporizador().exists():
         preparar(ejec)

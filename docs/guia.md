@@ -342,6 +342,7 @@ systemctl --user disable --now bandeja
 rm ~/.config/systemd/user/bandeja.service
 systemctl --user daemon-reload
 # macOS
+scrollbuilder actualizar soltar   # solo si probaste a que se actualice sola
 launchctl bootout gui/$(id -u)/com.bandeja.serve
 rm ~/Library/LaunchAgents/com.bandeja.serve.plist
 # en los dos

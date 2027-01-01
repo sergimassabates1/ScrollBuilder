@@ -142,9 +142,18 @@ def _parser() -> argparse.ArgumentParser:
         "accion",
         nargs="?",
         default="estado",
-        choices=["estado", "activar", "desactivar", "soltar", "canal", "reintentar", "pasada"],
+        choices=[
+            "estado",
+            "activar",
+            "desactivar",
+            "soltar",
+            "canal",
+            "reintentar",
+            "pasada",
+            "mac",
+        ],
     )
-    ac.add_argument("canal", nargs="?", choices=actualizacion.CANALES)
+    ac.add_argument("valor", nargs="?", choices=(*actualizacion.CANALES, "si", "no"))
     return ap
 
 
@@ -360,7 +369,7 @@ def _cola(args: argparse.Namespace) -> int:
 
 
 def _actualizar(args: argparse.Namespace) -> int:
-    from bandeja import actualizador
+    from bandeja import actualizador, instalar
     from bandeja.config import cargar_config, ruta_config
 
     # El que pone el servicio manda: es el que corre y el que hay que probar.
@@ -373,17 +382,28 @@ def _actualizar(args: argparse.Namespace) -> int:
         print(actualizador.pasada(cfg, ruta if ruta.is_file() else None, __version__))
         return 0
     if args.accion == "canal":
-        if not args.canal:
+        if args.valor not in actualizacion.CANALES:
             return _error("publicadas | main")
-        actualizacion.guardar_estado(canal=args.canal, malas=None, probada=None)
+        actualizacion.guardar_estado(canal=args.valor, malas=None, probada=None)
+    elif args.accion == "mac":
+        if args.valor not in ("si", "no"):
+            return _error("si | no")
+        if args.valor == "no" and actualizacion.leer_estado().get("consentimiento") == "si":
+            # Antes de apagar el ajuste, que es cuando aún ve el servicio.
+            actualizacion.decidir(False, instalar.ejecutar)
+        actualizacion.guardar_estado(en_mac=True if args.valor == "si" else None)
     elif args.accion in ("activar", "desactivar"):
-        if motivo := actualizacion.decidir(args.accion == "activar"):
+        if motivo := actualizacion.decidir(args.accion == "activar", instalar.ejecutar):
             return _error(i18n.t(motivo))
     elif args.accion == "soltar":
-        actualizacion.soltar()
+        actualizacion.soltar(instalar.ejecutar)
     elif args.accion == "reintentar":
         actualizacion.guardar_estado(malas=None, probada=None)
-    print(json.dumps(actualizacion.resumen(__version__), indent=1, ensure_ascii=False))
+    print(
+        json.dumps(
+            actualizacion.resumen(__version__, instalar.ejecutar), indent=1, ensure_ascii=False
+        )
+    )
     return 0
 
 

@@ -233,7 +233,13 @@ With the systemd automatic start, Scroll Builder can update itself. It asks once
   `scrollbuilder actualizar soltar`: otherwise the version the updater installed keeps running, even if you
   repeat `scrollbuilder init`. The installer already does it.
 
-On a Mac, without systemd, or with your own packages in the install, update by running the installer.
+Without systemd, or with your own packages in the install, update by running the installer.
+
+**On a Mac this is untested and off by default:** it asks nothing and you update by running the installer. The
+same updater is built on launchd (a LaunchAgent, `com.bandeja.actualizar`, looks every 10 minutes), but it has
+only been tested against a simulated launchd. To try it, with the automatic start in place:
+`scrollbuilder actualizar mac si`, then `scrollbuilder actualizar activar`; `scrollbuilder actualizar mac no`
+turns it off. On a Mac it also waits while a conversation is answering, because restarting would cut it off.
 
 ## Uninstall
 
@@ -251,6 +257,7 @@ systemctl --user disable --now bandeja
 rm ~/.config/systemd/user/bandeja.service
 systemctl --user daemon-reload
 # macOS
+scrollbuilder actualizar soltar   # only if you tried updating on its own
 launchctl bootout gui/$(id -u)/com.bandeja.serve
 rm ~/Library/LaunchAgents/com.bandeja.serve.plist
 # both

@@ -61,6 +61,8 @@ COOKIE = "bandeja_sesion"  # la de serie (`Config.cookie`)
 UNIDAD = "bandeja.service"
 UNIDAD_WSL = "bandeja-wsl.service"  # solo en WSL
 ETIQUETA = "com.bandeja.serve"
+ETIQUETA_ACTUALIZAR = "com.bandeja.actualizar"  # la pasada del actualizador (macOS)
+INTENTOS_LAUNCHD = 30  # uno por segundo: launchd da 20 s a un proceso para cerrarse
 ESPERA_WEB_S = 25.0
 RUTAS_BASE = ["/usr/local/bin", "/usr/bin", "/bin", "/opt/homebrew/bin"]
 
@@ -563,6 +565,30 @@ def ruta_plist() -> Path:
 
 def _dominio_launchd() -> str:
     return f"gui/{os.getuid()}"
+
+
+def agente_cargado(etiqueta: str, ejec: Ejecutor) -> bool:
+    return ejec(["launchctl", "print", f"{_dominio_launchd()}/{etiqueta}"]).returncode == 0
+
+
+def descargar_agente(etiqueta: str, ejec: Ejecutor) -> None:
+    """Lo quita de launchd y mata su proceso. Si no estaba, no pasa nada."""
+    ejec(["launchctl", "bootout", f"{_dominio_launchd()}/{etiqueta}"])
+
+
+def cargar_agente(plist: Path, etiqueta: str, ejec: Ejecutor) -> str:
+    """Lo carga como está ahora en disco: launchd no relee el plist de algo ya cargado, ni con
+    `kickstart`. `bootout` no espera a que el proceso acabe, así que `bootstrap` se reintenta.
+    Devuelve el error, o "" si quedó cargado."""
+    descargar_agente(etiqueta, ejec)
+    error = ""
+    for _ in range(INTENTOS_LAUNCHD):
+        r = ejec(["launchctl", "bootstrap", _dominio_launchd(), str(plist)])
+        if r.returncode == 0:
+            return ""
+        error = r.stderr.strip() or str(r.returncode)
+        time.sleep(1)
+    return f"launchctl bootstrap: {error}"
 
 
 def systemd_de_usuario(ejec: Ejecutor = ejecutar) -> bool:

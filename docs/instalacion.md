@@ -234,7 +234,13 @@ pasa nada.
   `scrollbuilder actualizar soltar`: si no, seguirá corriendo la versión que puso el actualizador, aunque
   repitas `scrollbuilder init`. El instalador ya lo hace.
 
-En un Mac, sin systemd o con paquetes tuyos en la instalación, se actualiza repitiendo el instalador.
+Sin systemd o con paquetes tuyos en la instalación, se actualiza repitiendo el instalador.
+
+**En un Mac está sin probar y viene apagado:** no pregunta nada y se actualiza repitiendo el instalador. El
+mismo actualizador está hecho sobre launchd (un LaunchAgent, `com.bandeja.actualizar`, hace la pasada cada
+10 minutos), pero solo se ha probado con un launchd simulado. Si quieres probarlo, con el arranque automático
+puesto: `scrollbuilder actualizar mac si` y `scrollbuilder actualizar activar`; `scrollbuilder actualizar mac no`
+lo apaga. En Mac, además, espera mientras haya una conversación respondiendo, porque al reiniciar se cortaría.
 
 ## Desinstalar
 
@@ -252,6 +258,7 @@ systemctl --user disable --now bandeja
 rm ~/.config/systemd/user/bandeja.service
 systemctl --user daemon-reload
 # macOS
+scrollbuilder actualizar soltar   # solo si probaste a que se actualice sola
 launchctl bootout gui/$(id -u)/com.bandeja.serve
 rm ~/Library/LaunchAgents/com.bandeja.serve.plist
 # en los dos
