@@ -24,6 +24,12 @@ What works today, and what you set up once:
 
 Nothing is read aloud: you read the replies on the screen.
 
+## Publishing a website
+
+A project can have its website: just for you, or on the internet on your Cloudflare, your server or a folder.
+It comes switched off; how to switch it on, which way to choose, the steps, the key and what leaves your
+computer: [publishing](publicar.en.md).
+
 ## First use
 
 A new install, with no projects or chats yet, first shows a **welcome screen**: it finds your projects

@@ -22,6 +22,11 @@ Lo que funciona hoy, y lo que se prepara una vez:
 
 No te lee nada en voz alta: las respuestas se leen en la pantalla.
 
+## Publicar una web
+
+Tu proyecto puede tener su web: solo para ti, o en internet en tu Cloudflare, tu servidor o una carpeta.
+Viene apagado; cómo encenderlo, cuál elegir, los pasos, la clave y qué sale de tu equipo: [publicar](publicar.md).
+
 ## Primer uso
 
 Una instalación nueva, sin proyectos ni conversaciones, enseña primero la **bienvenida**: busca tus
