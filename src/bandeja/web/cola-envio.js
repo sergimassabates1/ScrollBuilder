@@ -108,6 +108,7 @@
       const db = await abrir();
       const t = db.transaction(tablas, modo);
       const fin = new Promise((res, rej) => { t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+      fin.catch(() => {}); // si `fn` falla antes, nadie esperaría `fin`: su rechazo saldría suelto
       const out = await fn(t);
       await fin;
       return out;

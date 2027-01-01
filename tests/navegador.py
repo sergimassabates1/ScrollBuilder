@@ -42,6 +42,9 @@ CLAVE = "una-contraseña-larga"
 # un equipo en español lee como día/mes lo que los guiones teclean como mes/día (SB-681).
 IDIOMA = {"LANG": "en_US.UTF-8", "LANGUAGE": "en_US", "LC_ALL": "en_US.UTF-8"}
 PLAYWRIGHT = Path(os.environ["PLAYWRIGHT_NODE"]) if os.environ.get("PLAYWRIGHT_NODE") else None
+# El motor de los guiones (SB-930): `SB_MOTOR=webkit` los pasa por el de Safari, como un iPhone. Ver CONTRIBUTING.md.
+MOTORES = ("chromium", "webkit")
+EN_WEBKIT = os.environ.get("SB_MOTOR") == "webkit"
 requiere_playwright = pytest.mark.skipif(
     not (shutil.which("node") and PLAYWRIGHT and PLAYWRIGHT.is_dir()),
     reason="sin Playwright para Node (PLAYWRIGHT_NODE)",
@@ -176,13 +179,33 @@ def carpeta_capturas(tmp_path: Path) -> Path:
     return carpeta
 
 
+def sin_webkit(causa: str) -> pytest.MarkDecorator:
+    """Una prueba que en WebKit no puede medir lo suyo; `causa` es lo que se vio, no lo que se supone."""
+    return pytest.mark.skipif(EN_WEBKIT, reason=f"WebKit: {causa}")
+
+
+def paquete_del_motor() -> Path:
+    """La carpeta que cada guion carga como `playwright`: la de verdad o, con WebKit, la que lo cambia."""
+    motor = os.environ.get("SB_MOTOR") or "chromium"
+    if motor not in MOTORES:
+        raise ValueError(f"SB_MOTOR={motor!r}: solo vale {' o '.join(MOTORES)}")
+    assert PLAYWRIGHT is not None
+    return FIXTURES / "motor_webkit" if motor == "webkit" else PLAYWRIGHT
+
+
 def guion(
     nombre: str, url: str, carpeta: Path, timeout: int = 240, extra: list[str] | None = None
 ) -> dict[str, Any]:
     """Corre un guion de Playwright de `fixtures/` y devuelve el JSON de su última línea."""
-    assert PLAYWRIGHT is not None
     r = subprocess.run(
-        ["node", str(FIXTURES / nombre), str(PLAYWRIGHT), url, str(carpeta), *(extra or [])],
+        [
+            "node",
+            str(FIXTURES / nombre),
+            str(paquete_del_motor()),
+            url,
+            str(carpeta),
+            *(extra or []),
+        ],
         capture_output=True,
         text=True,
         timeout=timeout,

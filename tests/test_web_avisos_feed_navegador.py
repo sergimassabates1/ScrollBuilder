@@ -4,7 +4,15 @@ sin permiso de avisos; y Ajustes ofrece instalar la app. Playwright para Node; s
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
+from navegador import (
+    RunnerFalso,
+    carpeta_capturas,
+    config,
+    guion,
+    requiere_playwright,
+    servidor,
+    sin_webkit,
+)
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
@@ -15,6 +23,9 @@ from bandeja.store import Store
 pytestmark = requiere_playwright
 
 
+@sin_webkit(
+    "un iPhone sin la app instalada no tiene `Notification`, y este WebKit como iPhone tampoco"
+)
 def test_titulo_icono_y_ajustes(tmp_path: Path) -> None:
     store = Store(tmp_path / "t.db")
     ahora = datetime.now(UTC)
@@ -51,6 +62,9 @@ def test_titulo_icono_y_ajustes(tmp_path: Path) -> None:
     assert res["instalada"] and res["botonFuera"]
 
 
+@sin_webkit(
+    "un iPhone sin la app instalada no tiene `Notification`, y este WebKit como iPhone tampoco"
+)
 def test_vienen_encendidos_y_se_pueden_apagar(tmp_path: Path) -> None:
     """Si hubiera que ir a Ajustes, casi nadie los encendería; y si al recargar volvieran solos,
     apagarlos no serviría."""

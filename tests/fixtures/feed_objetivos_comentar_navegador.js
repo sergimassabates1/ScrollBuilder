@@ -19,7 +19,21 @@ const { chromium } = require(PW);
   const fila = (raiz, t) => raiz.locator(".pz-meta", { hasText: t });
   await post.locator(".pz-mas[data-mas=metas]").click();
   await post.screenshot({ path: `${OUT}/comentar-1-plegados.png` });
-  res.solapa_abierta = await p.evaluate(() => [...document.querySelectorAll(".cj-post")].some((x) => x.scrollHeight > x.clientHeight + 1));
+  // ¿Alguna tarjeta se mete en la siguiente? Cada una a la vista: fuera de la pantalla no está pintada y mide su hueco
+  // estimado. Se vuelve donde se estaba.
+  const solapan = () => p.evaluate(async () => {
+    const pinta = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const posts = [...document.querySelectorAll(".cj-post")];
+    let marco = posts[0].parentElement;
+    while (marco && marco.scrollHeight <= marco.clientHeight + 1) marco = marco.parentElement;
+    const donde = marco ? marco.scrollTop : 0;
+    let alguna = false;
+    for (const x of posts) { x.scrollIntoView({ block: "start" }); await pinta(); alguna = alguna || x.scrollHeight > x.clientHeight + 1; }
+    if (marco) marco.scrollTop = donde;
+    await pinta();
+    return alguna;
+  });
+  res.solapa_abierta = await solapan();
   const ventas = fila(post, "Primeras ventas");
   await ventas.locator(".pz-meta-b").click();
   res.detalle = await ventas.locator(".pz-tabla").innerText();
@@ -42,7 +56,7 @@ const { chromium } = require(PW);
   let r;
   await p.waitForTimeout(500);
   // nada de la tarjeta queda debajo de la siguiente
-  res.solapa = await p.evaluate(() => [...document.querySelectorAll(".cj-post")].some((x) => x.scrollHeight > x.clientHeight + 1));
+  res.solapa = await solapan();
   r = espera();
   await post.locator(".cj-op").first().click({ timeout: 6000 });
   await p.waitForTimeout(600);

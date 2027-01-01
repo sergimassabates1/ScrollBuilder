@@ -5,7 +5,7 @@ Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 from datetime import UTC, datetime
 from pathlib import Path
 
-from navegador import carpeta_capturas, guion, requiere_playwright, servidor
+from navegador import EN_WEBKIT, carpeta_capturas, guion, requiere_playwright, servidor
 
 from bandeja import publicar
 from bandeja.config import Config
@@ -63,8 +63,12 @@ def test_web_privada(tmp_path: Path) -> None:
     assert aislada["origen"] == "null"
     assert aislada["cookie"] == "SecurityError" and aislada["padre"] == "SecurityError"
     assert aislada["api"] == "TypeError"
-    assert len(res["cookiesApi"]) >= 2 and not any(res["cookiesApi"])  # la imagen y la navegación
-    assert "sin sesión" in res["navegando"]
+    # La imagen y la navegación salen sin cookie. WebKit sí la manda al navegar: ahí lo que se comprueba es la
+    # respuesta, sin sesión (`app.token_de`).
+    assert res["cookiesApi"]
+    if not EN_WEBKIT:
+        assert len(res["cookiesApi"]) >= 2 and not any(res["cookiesApi"])
+    assert "sin ses" in res["navegando"]  # WebKit pinta el JSON sin `charset` como «sesiÃ³n»
     assert res["fuera"] == [] and res["barra"] == "/w/web/"
     assert "evil.invalid" in res["pregunta"] and res["pestanas"] == 1
     assert res["abrirYa"] is None and res["trasEnter"] == 1

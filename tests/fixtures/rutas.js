@@ -24,4 +24,19 @@ const abrirFilas = (p) => p.waitForFunction(() => {
   return true;
 });
 
-module.exports = { quitar, unaVez, abrirFilas };
+// Como un dedo: se llega hasta lo que se va a tocar y se espera a que quede bajo él. El Feed solo pinta lo cercano a la
+// pantalla; en WebKit, al saltar de golpe encoge lo de alrededor y el toque caía en otra cosa (SB-930).
+const asentar = async (objetivo) => {
+  for (let vez = 0; vez < 10; vez++) {
+    const puesto = await objetivo.evaluate((n) => {
+      const r = n.getBoundingClientRect(), x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      if (x && (n.contains(x) || x.closest(".cj-portada")?.contains(n))) return true;
+      (n.closest(".cj-post") || n).scrollIntoView({ block: "center" });
+      return false;
+    });
+    await objetivo.page().waitForTimeout(300);
+    if (puesto) return;
+  }
+};
+
+module.exports = { quitar, unaVez, abrirFilas, asentar };

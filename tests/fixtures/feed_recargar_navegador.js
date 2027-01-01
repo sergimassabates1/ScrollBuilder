@@ -4,6 +4,7 @@
 const http = require("http");
 const [, , PW, base, , parte] = process.argv; // `parte`: «irse» (recargar o cerrar) o «salir» (cerrar la sesión y la cola)
 const { chromium } = require(PW);
+const { asentar } = require("./rutas");
 const res = { errores: [], casos: {} };
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -47,7 +48,8 @@ const intermediario = (retraso) => new Promise((listo) => {
     return { ctx, abrir };
   };
   const carta = (p, texto) => p.locator(".cj-post:not(.sale)", { hasText: texto });
-  const opcion = (texto) => async (p) => carta(p, texto).locator(".cj-resp .cj-op").first().click();
+  const tocar = async (boton) => { await asentar(boton); await boton.click(); };
+  const opcion = (texto) => async (p) => tocar(carta(p, texto).locator(".cj-resp .cj-op").first());
   // Lo que el dispositivo tiene aún sin confirmar: la cola (IndexedDB) y el apunte de salida.
   const guardados = (p) => p.evaluate(async () => {
     const cola = await new Promise((ok) => {
@@ -82,10 +84,10 @@ const intermediario = (retraso) => new Promise((listo) => {
     await caso("lenta", opcion("Pregunta 4:"), "recargar", `http://127.0.0.1:${lento.address().port}/`);
     await caso("lentaCierre", opcion("Pregunta 5:"), "cerrar", `http://127.0.0.1:${lento.address().port}/`);
     await caso("sinRed", opcion("Pregunta 6:"), "sin-red");
-    await caso("tarea", async (p) => carta(p, "Activar el cobro").locator('[data-resp="si"]').click(), "recargar");
-    await caso("objetivo", async (p) => carta(p, "Cien visitas").locator('[data-resp="vale"]').click(), "cerrar");
+    await caso("tarea", async (p) => tocar(carta(p, "Activar el cobro").locator('[data-resp="si"]')), "recargar");
+    await caso("objetivo", async (p) => tocar(carta(p, "Cien visitas").locator('[data-resp="vale"]')), "cerrar");
     // Dos envíos encadenados (la valoración y el cierre de la carta): salen los dos.
-    await caso("valorada", async (p) => carta(p, "Demo de la portada").locator(".val-feed").first().click(), "recargar");
+    await caso("valorada", async (p) => tocar(carta(p, "Demo de la portada").locator(".val-feed").first()), "recargar");
   } else {
     // Cerrar la sesión con algo en la ventana de «Deshacer»: sale antes y no queda nada en el dispositivo.
     {

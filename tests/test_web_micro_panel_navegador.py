@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from navegador import requiere_playwright
+from navegador import requiere_playwright, sin_webkit
 from test_plugins_acoplado_navegador import OidoFalso
 from test_web_barra_simple_navegador import _correr
 
@@ -29,6 +29,7 @@ def test_el_panel_es_bajo_y_los_mandos_van_en_una_fila(panel: dict[str, Any], an
     assert panel["errores"] == []
 
 
+@sin_webkit("su micrófono simulado casi no calla (1 muestra de 80 en silencio)")
 def test_la_onda_separa_el_silencio_de_la_voz(panel: dict[str, Any]) -> None:
     """Si el fondo vuelve a abultar o un sonido apenas levanta las barras."""
     bajo, alto = panel["tamanos"]["390"]["rango"]

@@ -4,7 +4,15 @@ Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
+from navegador import (
+    RunnerFalso,
+    carpeta_capturas,
+    config,
+    guion,
+    requiere_playwright,
+    servidor,
+    sin_webkit,
+)
 
 from bandeja.extensiones import Registro
 from bandeja.mazo_ext import extension
@@ -13,6 +21,7 @@ from bandeja.store import Store
 pytestmark = requiere_playwright
 
 
+@sin_webkit("el WebKit de móvil del simulador no admite la rueda del ratón")
 def test_el_aviso_abre_el_feed_en_su_publicacion(tmp_path: Path) -> None:
     store = Store(tmp_path / "t.db")
     ahora = datetime.now(UTC)

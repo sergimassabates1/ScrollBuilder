@@ -162,7 +162,14 @@ def nombre_cookie(cfg: Config, base: str) -> str:
 
 def token_de(request: HTTPConnection, cfg: Config) -> str | None:
     """La cookie de sesión: la actual y, si no está, una de las `cookie_legado` (las sesiones
-    abiertas antes de cambiar el nombre siguen valiendo)."""
+    abiertas antes de cambiar el nombre siguen valiendo).
+
+    A la API no se le reconoce en una petición que el navegador marca como de otro sitio: WebKit
+    manda la cookie `SameSite=Strict` al navegar un marco aislado (una web privada, un HTML de
+    Claude) y Chromium no (SB-930)."""
+    de_otro_sitio = request.headers.get("sec-fetch-site") == "cross-site"
+    if de_otro_sitio and request.url.path.startswith("/api/"):
+        return None
     for nombre in (cfg.cookie, *cfg.cookie_legado):
         if token := request.cookies.get(nombre):
             return token

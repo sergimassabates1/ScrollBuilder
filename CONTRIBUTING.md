@@ -19,6 +19,11 @@ uv run mypy
 needs Node and Playwright (it tells you how to install it), or `--sin-navegador` to skip them. `./entrega.py` says how far
 your branch is on its way to production and what the next step is.
 
+Browser tests run on Chromium. `SB_MOTOR=webkit` runs the same scripts on Safari's engine, as an iPhone, and
+`tests/webkit.sh` runs the short set of main screens that way (run it by hand when you touch `web/`; it needs
+`playwright install webkit` once). What that engine cannot measure is skipped with its cause
+(`sin_webkit` in `tests/navegador.py`); the workarounds, and why each one, are in `tests/fixtures/motor_webkit/`.
+
 ## Core, plugin or extension?
 
 - **Plugin** (most new views): build it with `scrollbuilder plugin nuevo <id>` and publish it from your own

@@ -1,5 +1,6 @@
 // El icono de ampliar del Feed: se toca en su centro, con el dedo y con el ratón, y se vuelve con atrás.
 // Uso: node feed_ampliar_navegador.js <playwright> <url> <carpeta de capturas>. Última línea: JSON.
+const { asentar } = require("./rutas");
 const [, , PW, URL, OUT] = process.argv;
 const { chromium } = require(PW);
 
@@ -24,6 +25,7 @@ const { chromium } = require(PW);
       await p.waitForTimeout(400);
       if (clase === "accion") { await post.locator(".cj-post-mas").click({ timeout: 3000 }); await p.waitForTimeout(400); await post.locator(".cj-portada").scrollIntoViewIfNeeded(); }
       const icono = post.locator(".cj-ampliar");
+      await asentar(icono);
       const r = await icono.boundingBox(), f = await post.locator(".cj-portada").boundingBox();
       const dentro = r.x >= f.x && r.y >= f.y && r.x + r.width <= f.x + f.width && r.y + r.height <= f.y + f.height;
       await p.screenshot({ path: `${OUT}/ampliar-${ancho}-${clase}.png` });

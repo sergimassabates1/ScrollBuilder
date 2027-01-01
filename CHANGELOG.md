@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **En el iPhone, una web privada ya no puede abrir datos de tu Scroll Builder con tu sesión.** Safari mandaba tu sesión cuando la página de una web privada navegaba a una dirección de la app. No podía leer la respuesta, y ahora esa petición llega sin sesión, como en Chrome.
 - **«Tareas a la vez» es un solo número.** En «Tu equipo» queda un punto: cuántas quieres como mucho. Desaparecen el mínimo y la media, que no cambiaban nada. Se conserva el número que querías: tu media si era menor que el máximo y, si no, el máximo; si solo habías puesto mínimo o media, el mayor.
 - **Al salir una versión nueva, las pruebas antiguas se juntan en una.** El Feed enseña una sola publicación con lo que ha cambiado, lo que ya está probado y una única prueba sobre la última versión. Tu respuesta llega a cada tarea.
 - **Si hay sitio y no quedan tareas listas, Claude prepara más solo.** Con las tareas automáticas encendidas y cuota libre, a los 10 minutos sin nada que empezar una conversación por proyecto saca de las tareas paradas lo que ya se puede hacer y, si no basta, crea las que acercan a tus objetivos activos. Respeta tu foco, tus vetos, tus pausas y el límite de la semana, y descansa si no encuentra nada. Además, una tarea «pendiente» que no dice a qué espera arranca sola. **Al actualizar:** gastará más de tu semana, hasta el límite que tengas puesto; para evitarlo, baja ese límite o pausa el proyecto.

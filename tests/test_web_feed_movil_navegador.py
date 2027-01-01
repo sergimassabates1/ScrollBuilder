@@ -6,7 +6,15 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
+from navegador import (
+    RunnerFalso,
+    carpeta_capturas,
+    config,
+    guion,
+    requiere_playwright,
+    servidor,
+    sin_webkit,
+)
 
 from bandeja.extensiones import Registro
 from bandeja.mazo_ext import extension
@@ -54,6 +62,7 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         return guion("feed_a_medias_navegador.js", url, carpeta_capturas(tmp))
 
 
+@sin_webkit("sin `PushManager` (iPhone sin instalar) la web no escucha al service worker")
 @pytest.mark.parametrize("pieza", ["mazo-puro.js", "cartas-puro.js"])
 def test_con_el_feed_a_medias_se_contesta_en_la_bandeja(res: dict[str, Any], pieza: str) -> None:
     assert res[pieza]["vista"] == "bandeja"
