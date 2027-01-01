@@ -1,34 +1,87 @@
-/* La estación de «En directo» (directo-vias.js): un dibujo sin cajas. El color de cada vía es el de su
-   proyecto; el de estado, solo en lo apartado y en lo que ya está en vivo. */
-.vias{display:flex;flex-direction:column;align-items:center;gap:var(--e3);padding:var(--e2) 0}
-.vias p{margin:0}
-.vias-libre{color:var(--muted)}
-.vias-dibujo{display:block;width:100%;max-width:460px;height:auto;overflow:visible}
-.vias-via{fill:none;stroke-width:2;stroke-linecap:round}
-.vias-tronco,.vias-ramal,.vias-cadena{fill:none;stroke:var(--line);stroke-width:2;stroke-linecap:round}
-.vias-diana{fill:transparent;stroke:none}
-.vias-fondo{fill:var(--panel)}
-.vias-toca{cursor:pointer;outline:none}
-.vias-toca:focus-visible .vias-diana,.vias-toca.on .vias-diana{stroke:var(--accent);stroke-width:1}
-.vias-bola{animation:vias-corre 2.4s ease-in-out infinite alternate}
-.vias-bola.r1{animation-delay:-.7s}
-.vias-bola.r2{animation-delay:-1.3s}
-.vias-bola.r3{animation-delay:-1.9s}
-@keyframes vias-corre{to{transform:translateX(16px)}}
-.vias-punto.revision{fill:var(--panel);stroke-width:3}
-.vias-punto.sin_instalar{stroke:var(--ok);stroke-width:3}
-.vias-aro{fill:none;stroke-width:2;stroke-dasharray:60 34;transform-box:fill-box;transform-origin:center;animation:vias-gira 1.6s linear infinite}
-@keyframes vias-gira{to{transform:rotate(360deg)}}
-.vias-eslabon{fill:var(--bg);stroke:var(--muted);stroke-width:2}
-.vias-meta{fill:var(--ok-punto)}
-.vias-num{font:600 var(--letra-4) var(--font);fill:var(--text);font-variant-numeric:tabular-nums}
-.vias-cuantos{font:600 var(--letra-3) var(--font);fill:var(--on-fuerte);font-variant-numeric:tabular-nums}
-.vias-pie{font:var(--letra-1) var(--font);fill:var(--muted)}
-.vias-pie.mal{fill:var(--peligro-texto)}
-.vias-detalle{list-style:none;margin:0;padding:0;width:100%;max-width:480px;max-height:240px;overflow:auto}
-.vias-detalle li{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--e2);align-items:center;padding:var(--e2) 0;border-top:1px solid var(--line)}
-.vias-color{width:8px;height:8px;border-radius:var(--radio-pildora)}
-.vias-titulo{overflow-wrap:anywhere}
-.vias-sub{grid-column:2;font-size:var(--letra-1);color:var(--muted);overflow-wrap:anywhere}
-.vias-sub.mal{color:var(--peligro-texto);white-space:pre-line}
-@media (prefers-reduced-motion:reduce){.vias-bola,.vias-aro{animation:none}}
+/* La estación de «En directo» (directo-vias.js): el camino y, debajo, un hilo por proyecto con sus nudos.
+   Color solo de estado (naranja lo que nadie arregla, verde lo que va o ya está) y el hilo de cada proyecto. */
+.vias{--vias-fondo:var(--panel);display:flex;flex-direction:column;gap:var(--e3);width:100%;max-width:560px;margin:0 auto;padding:var(--e3);box-sizing:border-box}
+.vias p,.vias ul{margin:0;padding:0;list-style:none}
+.vias-libre{color:var(--muted);text-align:center}
+.vias-camino{display:flex}
+.vias-paso+.vias-paso::before{content:"";position:absolute;top:23px;left:-50%;width:100%;height:2px;background:var(--line)}
+.vias-paso{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:var(--e1);padding:var(--e1) 0;border:0;background:none;color:var(--text);font:inherit;cursor:pointer}
+.vias-n{position:relative;z-index:1;display:grid;place-items:center;width:40px;height:40px;box-sizing:border-box;border:2px solid var(--faint);border-radius:var(--radio-pildora);background:var(--panel);font-size:var(--letra-3);font-weight:600;font-variant-numeric:tabular-nums}
+.vias-nombre{font-size:var(--letra-1);color:var(--muted);white-space:nowrap}
+.vias-paso.pruebas .vias-n{border-color:var(--s-prog)}
+.vias-paso.vivo .vias-n{border-color:var(--ok-punto);background:var(--ok-punto);color:var(--on-fuerte)}
+.vias-paso.nada .vias-n{border-color:var(--line);background:var(--panel);color:var(--muted)}
+.vias-paso[aria-pressed=true] .vias-n{outline:2px solid var(--accent);outline-offset:2px}
+.vias-paso[aria-pressed=true] .vias-nombre{color:var(--text);font-weight:600}
+.vias-que{display:flex;align-items:center;justify-content:space-between;gap:var(--e3);padding-top:var(--e3);border-top:1px solid var(--line);font-size:var(--letra-4);font-weight:600}
+.vias-que+*{margin-top:calc(-1*var(--e2))}
+.vias-que .tlink{flex:none;font-family:var(--font)}
+.vias .mal{color:var(--peligro-texto)}
+.vias .bien{color:var(--ok-texto)}
+/* El hilo va por el centro de la primera columna (26 px): sale del punto del proyecto y cruza cada tarea. */
+.vias-proyecto{position:relative;display:flex;align-items:center;min-height:32px;padding-left:64px;font-size:var(--letra-2);font-weight:600}
+.vias-proyecto::before{content:"";position:absolute;left:19px;width:14px;height:14px;border-radius:var(--radio-pildora);background:var(--hilo)}
+.vias-proyecto::after,.vias-grupo li:not(:last-child)::after{content:"";position:absolute;left:24px;bottom:0;width:4px;background:var(--hilo);pointer-events:none}
+.vias-proyecto::after{top:50%}
+.vias-grupo li{position:relative}
+.vias-grupo li:not(:last-child)::after{top:64px}
+.vias-fila{--tras:var(--vias-fondo);display:grid;grid-template-columns:52px minmax(0,1fr) auto;column-gap:12px;align-items:start;width:100%;min-height:64px;box-sizing:border-box;padding:0;border:0;border-radius:var(--radio-control);background:none;color:var(--text);font:inherit;text-align:left}
+button.vias-fila{cursor:pointer}
+@media (hover:hover){button.vias-fila:hover{--tras:var(--hover);background:var(--hover)}}
+.vias-hilo{width:52px;height:64px;fill:none;stroke:var(--nudo);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.vias-hilo.parado,.vias-hilo.tuyo{--nudo:var(--peligro-texto)}
+.vias-hilo.turno{--nudo:var(--faint)}
+.vias-hilo.arreglando{--nudo:var(--ok-punto)}
+.vias-hilo .punta{stroke:var(--hilo);stroke-linecap:butt}
+.vias-hilo .hueco{stroke:var(--tras);stroke-width:8;stroke-linecap:butt}
+.vias-tu{fill:var(--nudo);stroke:var(--tras);stroke-width:4}
+.vias-hilo text{fill:var(--tras);stroke:none;font:700 var(--letra-2) var(--font)}
+.vias-cuenta{fill:var(--tras);stroke:var(--hilo)}
+.vias-hilo .vias-turno{fill:var(--text);font-size:var(--letra-1)}
+.vias-cuenta.vivo{fill:var(--ok-punto);stroke:var(--tras)}
+.vias-hilo .brillo{stroke:var(--tras);stroke-width:2;stroke-dasharray:12 88;animation:vias-suelta 2.4s linear infinite}
+@keyframes vias-suelta{from{stroke-dashoffset:12}to{stroke-dashoffset:-88}}
+@media (prefers-reduced-motion:reduce){.vias-hilo .brillo{display:none}}
+.vias-texto{align-self:center;display:flex;flex-direction:column;gap:2px;padding:var(--e2) 0}
+.vias-titulo{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:var(--letra-3);line-height:1.3;overflow-wrap:anywhere}
+[aria-expanded=true] .vias-titulo{-webkit-line-clamp:none}
+.vias-sub{font-size:var(--letra-1);color:var(--muted)}
+.vias-sub b{margin-right:var(--e1);font-weight:600}
+.vias-sub .parado,.vias-sub .tuyo{color:var(--peligro-texto)}
+.vias-sub .arreglando{color:var(--ok-texto)}
+.vias-cuanto{align-self:center;padding-right:var(--e2);font-size:var(--letra-1);color:var(--muted);white-space:nowrap}
+.vias-botones{display:flex;flex-wrap:wrap;gap:var(--e2)}
+.vias-botones:empty{display:none}
+.vias-nota{display:flex;flex-direction:column;align-items:flex-start;gap:var(--e2);padding:0 0 var(--e3) 64px;font-size:var(--letra-1);color:var(--muted)}
+.vias-nota p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.vias .vias-nota .btn,.vias-que .tlink,.vias-mas{min-height:44px}
+.vias-mas{align-self:flex-start;font-family:var(--font)}
+/* Más nudos de los que caben con texto: solo el dibujo, tumbado, en la misma cuerda. */
+.vias-grupo.sigue li:last-child::after{content:"";position:absolute;left:24px;top:64px;bottom:0;width:4px;background:var(--hilo);pointer-events:none}
+.vias-mini{--tras:var(--vias-fondo);position:relative;display:flex;flex-wrap:wrap;padding-left:38px}
+.vias-mini::before{content:"";position:absolute;left:24px;top:0;width:14px;height:23.5px;box-sizing:border-box;border:solid var(--hilo);border-width:0 0 3px 4px;border-radius:0 0 0 var(--radio-tarjeta)}
+.vias-mini button{width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
+.vias-mini .vias-hilo{display:block;width:44px;height:44px}
+/* La fila: ocho por vuelta; el hilo da la vuelta y sigue por debajo en sentido contrario. */
+.vias-cola .vias-proyecto{padding-left:0;gap:var(--e2)}
+.vias-cola .vias-proyecto::before{position:static;width:8px;height:8px}
+.vias-cola .vias-proyecto::after{content:none}
+.vias-cuentas{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-auto-rows:44px;max-width:400px;margin-right:14px}
+.vias-cuentas:has(.vuelve){margin-left:14px}
+.vias-c{position:relative;display:grid;place-items:center;padding:0;border:0;background:none;color:var(--text);font:600 var(--letra-1) var(--font);font-variant-numeric:tabular-nums}
+button.vias-c{cursor:pointer}
+.vias-c::before{content:"";position:absolute;top:20px;left:0;width:100%;height:4px;background:var(--hilo)}
+.vias-c.sale::before{left:50%;width:50%}
+.vias-c:not(.pasa):not(.gira)::before{width:50%}
+.vias-c.vuelve:not(.pasa):not(.gira)::before{left:50%}
+.vias-c.gira::after{content:"";position:absolute;top:20px;left:100%;width:14px;height:48px;box-sizing:border-box;border:4px solid var(--hilo);border-left:0;border-radius:0 var(--radio-tarjeta) var(--radio-tarjeta) 0}
+.vias-c.gira.vuelve::after{left:auto;right:100%;border:4px solid var(--hilo);border-right:0;border-radius:var(--radio-tarjeta) 0 0 var(--radio-tarjeta)}
+.vias-c>span{position:relative;z-index:1;display:grid;place-items:center;width:28px;height:28px;box-sizing:border-box;border:3px solid var(--hilo);border-radius:var(--radio-pildora);background:var(--vias-fondo)}
+.vias-c.probando>span{background:var(--hilo);animation:vias-late 1.2s ease-in-out infinite alternate}
+.vias-c.revision>span{width:20px;height:20px;border:2px dashed var(--faint)}
+.vias-c.salida>span{border-color:var(--ok-punto);background:var(--ok-punto);color:var(--on-fuerte)}
+.vias-c[aria-pressed=true]>span{outline:2px solid var(--accent);outline-offset:2px}
+@keyframes vias-late{to{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.vias-c.probando>span{animation:none}}
+.vias-marcada{display:flex;align-items:center;justify-content:space-between;gap:var(--e3);width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left}
+button.vias-marcada{cursor:pointer}

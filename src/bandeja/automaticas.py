@@ -793,7 +793,7 @@ def _orden(task: Mapping[str, Any]) -> tuple[int, str, str, str]:
 
 
 def foto_del_tablero(store: Store, ahora: datetime, cfg: Config | None = None) -> _Foto:
-    """Una lectura para `siguientes` y `plan`, que miran lo mismo."""
+    """Una lectura para quien mira varias cosas o varias tareas seguidas."""
     return _foto(store, ahora, cfg)
 
 
@@ -1396,13 +1396,18 @@ def _parar_scope(nucleo: Nucleo) -> pausas.PararScope | None:
 
 
 def ficha(
-    store: Store, cfg: Config, tid: str, ahora: datetime, registro: Registro | None = None
+    store: Store,
+    cfg: Config,
+    tid: str,
+    ahora: datetime,
+    registro: Registro | None = None,
+    foto: _Foto | None = None,
 ) -> dict[str, Any]:
     """Lo que la ficha de una tarea de Claude no sabe por sí sola: `salidas`, si se puede pausar
     (`pausable`), si está pausada a medias (`reanudable`), por qué no arranca (`motivo`, lo suyo;
     `espera`, sin nada suyo, la frase de lo que para a todas o del cupo lleno) y por qué no se
     revisa su entrega (`sinRevisar`)."""
-    foto = _foto(store, ahora, cfg)
+    foto = foto or _foto(store, ahora, cfg)
     activos = {x for x in leer(store).proyectos if x in cfg.scopes}
     foto.sin_parte = _sin_parte(store, activos)
     out: dict[str, Any] = dict(_salidas(store, cfg, tid, foto))
@@ -1481,7 +1486,13 @@ def quien_retoma(
     return retoma
 
 
-def la_dejan(store: Store, cfg: Config, task: Mapping[str, Any], ahora: datetime) -> bool:
+def la_dejan(
+    store: Store,
+    cfg: Config,
+    task: Mapping[str, Any],
+    ahora: datetime,
+    foto: _Foto | None = None,
+) -> bool:
     """¿Las órdenes de la persona dejan arrancar esta tarea, guardada o por crear? Mira solo lo que
     no se pasa solo con esperar: «Solo la carpeta del proyecto», el apagado, proyecto encendido,
     pausas, vetos, objetivos parados, foco, reparto y «solo lo prioritario». Para saber si puede
@@ -1492,7 +1503,7 @@ def la_dejan(store: Store, cfg: Config, task: Mapping[str, Any], ahora: datetime
     scope = str(task.get("scope"))
     if scope not in activos:
         return False
-    foto = _foto(store, ahora)
+    foto = foto or _foto(store, ahora)
     return not (
         foto.bloqueos.bloquea(scope)
         or scope in _sin_parte(store, activos)
@@ -1506,7 +1517,9 @@ def la_dejan(store: Store, cfg: Config, task: Mapping[str, Any], ahora: datetime
     )
 
 
-def la_cogera(store: Store, task: Mapping[str, Any], ahora: datetime) -> bool:
+def la_cogera(
+    store: Store, task: Mapping[str, Any], ahora: datetime, foto: _Foto | None = None
+) -> bool:
     """¿Queda quien trabaje en esta tarea sin que la persona haga nada? Solo mira lo que no se
     pasa solo: un estado que el lanzador no coge, una espera (a la persona, a otra tarea o a una
     fecha), el tope de intentos o que la parase. Las órdenes, en `la_dejan`."""
@@ -1515,7 +1528,7 @@ def la_cogera(store: Store, task: Mapping[str, Any], ahora: datetime) -> bool:
         st == "pending" and not task.get("blockedBy")
     ):
         return False
-    foto = _foto(store, ahora)
+    foto = foto or _foto(store, ahora)
     trabajos = foto.trabajos(tid)
     start = str(task.get("start") or "")[:10]
     return not (

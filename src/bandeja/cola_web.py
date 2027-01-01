@@ -12,8 +12,10 @@ Encenderla, pedir o no revisión y decir cómo se prueba solo se puede aquí, co
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +24,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from bandeja import actualizacion as act
-from bandeja import cola, cola_lista, cola_servicio, directo, i18n
+from bandeja import automaticas, cola, cola_arreglo, cola_lista, cola_servicio, directo, i18n
 from bandeja.config import ruta_config
 from bandeja.extensiones import ErrorHttp, Nucleo
 
@@ -85,7 +87,8 @@ def vias(nucleo: Nucleo) -> dict[str, Any]:
         return {"s": pid, "proyecto": str(nombre), "color": str(d.get("color") or "")}
 
     paralelo = []
-    for run, sesion, _rid in directo.runs_vivos(store):
+    vivos = directo.runs_vivos(store)
+    for run, sesion, _rid in vivos:
         tid = str(sesion.get("task") or "")
         tarea = store.get("tasks", tid) if tid else None
         titulo = (tarea["data"].get("title") if tarea else None) or sesion.get("title") or tid
@@ -107,7 +110,34 @@ def vias(nucleo: Nucleo) -> dict[str, Any]:
     ]
 
     encendidos = c.encendidos()
-    cambios = [{**proyecto(pid), **x} for pid in encendidos for x in c.vias(pid)]
+
+    ahora = datetime.now(UTC)
+
+    @functools.cache
+    def foto() -> Any:
+        """Lee el tablero entero: una vez por petición, y solo si hay algo atascado con tarea."""
+        return automaticas.foto_del_tablero(store, ahora, cfg)
+
+    def cambio(pid: str, x: dict[str, Any]) -> dict[str, Any]:
+        """Como lo lee la persona: el título de su tarea y, si está atascado, por qué y si alguien
+        lo está arreglando."""
+        tarea, sesion = tareas.get(x["tarea"]) or {}, str(x["autor"] or "")
+        out = {
+            **proyecto(pid),
+            **{k: v for k, v in x.items() if k != "autor"},
+            "titulo": str(tarea.get("title") or cola.titulo_llano(x["titulo"])),
+            "llano": "",
+            "sesion": sesion if sesion and store.get("sessions", sesion) else "",
+        }
+        if x["estacion"] == "apartado":
+            quien = cola_arreglo.arreglo(nucleo, pid, x, tareas, vivos, ahora, foto)
+            out["llano"] = cola_lista.motivo_llano(x)
+            out["corto"] = cola_lista.motivo_corto(x)
+            out["sesion"] = quien.pop("sesion", "") or out["sesion"]
+            out["arreglo"] = quien
+        return out
+
+    cambios = [cambio(pid, x) for pid in encendidos for x in c.vias(pid)]
     return {"paralelo": paralelo, "serie": serie, "cola": bool(encendidos), "cambios": cambios}
 
 

@@ -68,6 +68,7 @@ SIN_INSTALAR = "en main, sin instalar"  # solo se enseña: guardado, y la app pu
 _APRUEBA = re.compile(r"APROBADO(?:\s\([^()]*commit\s([0-9a-f]{40})\)|\s([0-9a-f]{40}))\.?")
 _RECHAZA = re.compile(r"[\W_]*(?:no\s+aprobado|rechazado|cambios|changes\s+requested)\b", re.I)
 _CON_PERMISO = ("OWNER", "MEMBER", "COLLABORATOR")
+PRS_MAX = 30  # los PR abiertos que se miran en cada pasada
 _CAMPOS_PR = (
     "number,title,headRefOid,state,isDraft,isCrossRepository,baseRefName,statusCheckRollup,"
     "comments,reviewDecision"
@@ -427,8 +428,11 @@ class Cola:
         de una tarea (o de un mismo título, si no la tienen) hasta que uno entra son un solo
         cambio, y sale el que manda: `desde` es cuándo se pidió el primero, `rehecho` cuántos hubo
         antes de ese y `fallo` por qué se cayó el anterior. De una tarea cerrada no sale nada
-        por revisar ni apartado: ya no espera a nadie."""
+        por revisar ni apartado: ya no espera a nadie. Tampoco sale un PR ya cerrado o fusionado.
+        `turno`, en lo que está en fila, es el orden en que lo cogerá `_formar` (1, el primero)."""
         ajustes = self.ajustes(pid)
+        debajo = i18n.variantes("lleva debajo un cambio devuelto: que otra conversación lo revise")
+        fila: list[tuple[tuple[bool, int, int], dict[str, Any]]] = []
         cadenas: dict[tuple[str, str], list[sqlite3.Row]] = {}
         entraron: list[list[sqlite3.Row]] = []
         for f in self._todos(
@@ -460,26 +464,37 @@ class Cola:
             elif estado == PUBLICANDO:
                 estacion = "probando"
             elif estado == ESPERANDO:
-                estacion = "lista" if self._aprobado(ajustes, f) else "revision"
+                lista = self._aprobado(ajustes, f) and f["motivo"] not in debajo
+                estacion = "lista" if lista else "revision"
+            elif estado == DEVUELTO and (por := devuelto_por(f["motivo"])):
+                if por == "cerrado":
+                    continue
+                estacion = "revision"  # hay un commit sin revisar: no está atascado
             else:
                 estacion = "apartado"
             if estacion in ("revision", "apartado") and self._cerrada(self._tarea_de(f)):
                 continue
-            salen.append(
-                (
-                    f["id"],
-                    {
-                        "titulo": f["titulo"],
-                        "tarea": f["tarea"],
-                        "estacion": estacion,
-                        "motivo": f["motivo"],
-                        "desde": cadena[0]["at"],
-                        "at": at,
-                        "rehecho": len(antes),
-                        "fallo": next((x["motivo"] for x in antes[::-1] if x["motivo"]), ""),
-                    },
-                )
-            )
+            x = {
+                "id": f["id"],
+                "titulo": f["titulo"],
+                "tarea": self._tarea_de(f),
+                "autor": f["autor"],
+                "estado": estado,
+                "llano": f["llano"],
+                "estacion": estacion,
+                "motivo": f["motivo"],
+                "desde": cadena[0]["at"],
+                "at": at,
+                "rehecho": len(antes),
+                "fallo": next((x["motivo"] for x in antes[::-1] if x["motivo"]), ""),
+                "turno": 0,
+            }
+            salen.append((f["id"], x))
+            if estacion == "lista":
+                delante = bool(ajustes["aviso"]) and self._arregla_la_rama(f)
+                fila.append(((not delante, f["solo"], f["id"]), x))
+        for turno, (_, x) in enumerate(sorted(fila, key=lambda par: par[0]), 1):
+            x["turno"] = turno
         return [x for _, x in sorted(salen, key=lambda par: par[0])]
 
     def cadenas(self, pid: str) -> list[list[sqlite3.Row]]:
@@ -737,12 +752,22 @@ class Cola:
         if not gh_repo or not git_.merge:  # sin permiso de fusionar, ningún PR entra solo
             return
         try:
-            lista = json.loads(
-                self.gh(["pr", "list", "--repo", gh_repo, "--limit", "30", "--json", _CAMPOS_PR])
-            )
+            orden = ["pr", "list", "--repo", gh_repo, "--limit", str(PRS_MAX)]
+            lista = json.loads(self.gh([*orden, "--json", _CAMPOS_PR]))
         except (ci.ErrorGh, ValueError) as e:
             log.warning("%s: %s", pid, e)
             return
+        if len(lista) < PRS_MAX:  # están todos: el que falta se fusionó o se cerró por fuera
+            abiertos = {pr["number"] for pr in lista}
+            cerrado = _t("no está abierto para fusionar")
+            for f in self._todos("SELECT * FROM cambios WHERE pid=?", pid):
+                if (
+                    f["pr"]
+                    and f["pr"] not in abiertos
+                    and f["estado"] in (PARADO, DEVUELTO)
+                    and devuelto_por(f["motivo"]) != "cerrado"
+                ):
+                    self._pon([f["id"]], DEVUELTO, cerrado)
         url = self._origen(pid, repo)
         for pr in lista:
             sha = str(pr.get("headRefOid") or "")
@@ -917,11 +942,12 @@ class Cola:
         self.store.set("tasks", siguiente_id(self.store, "ARREGLO"), con, None)
         return True
 
-    def _arregla_la_rama(self, c: sqlite3.Row, rama: str) -> bool:
-        """¿Es el arreglo de lo publicado, que ya falla?"""
+    def _arregla_la_rama(self, c: sqlite3.Row, rama: str = "") -> bool:
+        """¿Es el arreglo de lo publicado, que ya falla? Sin `rama`, de la que sea."""
         tid = self._tarea_de(c)
         doc = self.store.get("tasks", tid) if tid else None
-        return bool(doc and doc["data"].get("arregla") == f"rama:{rama}")
+        arregla = str(doc["data"].get("arregla") or "") if doc else ""
+        return arregla == f"rama:{rama}" if rama else arregla.startswith("rama:")
 
     def _pon(self, ids: Sequence[int], estado: str, motivo: str = "", llano: str = "") -> None:
         """`motivo` es el técnico (lo lee quien lo arregla); `llano`, el de la carta del Feed."""

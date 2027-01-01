@@ -57,8 +57,10 @@ def aviso_llano(aviso: str) -> str:
     return i18n.t("La publicación está parada por un problema. Pídele a Claude que lo mire.")
 
 
-def _motivo(f: sqlite3.Row) -> str:
-    """Por qué está parado, en llano. Lo parado antes de guardarse el llano se deduce."""
+def motivo_llano(f: sqlite3.Row | dict[str, Any]) -> str:
+    """Por qué está parado o devuelto, en llano. Lo parado antes de guardarse el llano se deduce."""
+    if f["estado"] == cola.DEVUELTO:
+        return _t("La revisión pide cambios")
     if f["llano"]:
         return str(f["llano"])
     motivo = str(f["motivo"])
@@ -67,6 +69,18 @@ def _motivo(f: sqlite3.Row) -> str:
     if motivo.startswith(i18n.prefijos("al instalarlo falló ({0}); sigue la anterior")):
         return _t("Al instalarlo ha fallado. Sigue la versión anterior.")
     return _t("No ha pasado las comprobaciones. Lo anterior sigue funcionando.")
+
+
+def motivo_corto(f: sqlite3.Row | dict[str, Any]) -> str:
+    """Lo de `motivo_llano` en dos o tres palabras: lo que se lee de un vistazo en «En directo»."""
+    if f["estado"] == cola.DEVUELTO:
+        return _t("Piden cambios")
+    motivo = str(f["motivo"])
+    if motivo in i18n.variantes("choca con lo publicado"):
+        return _t("Choca con otro")
+    if motivo.startswith(i18n.prefijos("al instalarlo falló ({0}); sigue la anterior")):
+        return _t("Falla al instalar")
+    return _t("Fallan las pruebas")
 
 
 def _proyecto(c: cola.Cola, pid: str) -> dict[str, Any]:
@@ -133,9 +147,9 @@ def _del_proyecto(c: cola.Cola, pid: str) -> tuple[list[dict[str, Any]], dict[st
             if por == "posterior":
                 linea = _t("Falta revisar lo último")
             else:
-                estado, motivo = "parado", _t("La revisión pide cambios")
+                estado, motivo = "parado", motivo_llano(f)
         else:
-            estado, motivo, reintentable = "parado", _motivo(f), True
+            estado, motivo, reintentable = "parado", motivo_llano(f), True
         sesion = str(f["autor"])
         filas.append(
             {

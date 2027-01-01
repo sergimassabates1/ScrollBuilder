@@ -77,6 +77,7 @@ MODULOS = (
     "codex",
     "codex_adapter",
     "cola",
+    "cola_arreglo",
     "cola_lista",
     "cola_mcp",
     "cola_servicio",

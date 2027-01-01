@@ -3,7 +3,7 @@
 Junta lo revisado, lo prueba en este equipo, aparta lo que falla y es la que escribe en `main`, sin PR.
 **Nace apagada** y se enciende por proyecto en **Ajustes › Por proyecto › Publicar lo aprobado**.
 Necesita Linux o WSL con systemd de usuario.
-Con la cola encendida, **En directo** dibuja bajo el círculo lo que está en marcha, la fila y lo publicado hoy.
+Con la cola encendida, **En directo** enseña bajo el círculo en qué paso va cada cambio, en qué orden sale lo que está en fila y, de lo atascado, por qué y si alguien lo está arreglando.
 
 - **Qué entra:** el commit exacto que dejó una conversación (herramienta `cola`, `pedir`) y aprobó
   **otra** (`revisar`). Un commit posterior no entra. También un PR con `APROBADO` sobre su commit actual, solo si el proyecto

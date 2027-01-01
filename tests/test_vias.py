@@ -102,3 +102,54 @@ def test_una_tarea_cerrada_no_deja_nada_por_revisar_ni_apartado(tmp_path: Path) 
         ("Sin revisar, abierta", "revision"),
         ("Apartado, sin ficha", "apartado"),
     ]
+
+
+def test_lo_ya_cerrado_no_sale_y_lo_cambiado_espera_revision(tmp_path: Path) -> None:
+    """Si falla, un cambio ya publicado por fuera sale como atascado para siempre."""
+    c = cola.Cola(config(tmp_path), Store(tmp_path / "t.db"))
+    motivos = [
+        ("Fusionado por fuera", "no está abierto para fusionar"),
+        ("Con algo nuevo", "hay un commit posterior a la revisión"),
+        ("Rechazado", "falta la prueba"),
+    ]
+    for i, (titulo, motivo) in enumerate(motivos):
+        c._hacer(
+            "INSERT INTO cambios(pid, sha, autor, titulo, estado, motivo, at) VALUES(?,?,?,?,?,?,?)",
+            *("demo", f"{i:040d}", "a", titulo, cola.DEVUELTO, motivo, "2030-05-10T08:00:00Z"),
+        )
+    assert [(x["titulo"], x["estacion"]) for x in c.vias("demo")] == [
+        ("Con algo nuevo", "revision"),
+        ("Rechazado", "apartado"),
+    ]
+
+
+def test_el_turno_es_el_orden_en_que_los_coge_la_cola(tmp_path: Path) -> None:
+    """Si falla, «En directo» dice que sale antes algo que la cola cogerá después."""
+    store = Store(tmp_path / "t.db")
+    store.set("tasks", "SB-9", {"scope": "demo", "arregla": "rama:main"}, None)
+    c = cola.Cola(config(tmp_path), store)
+    debajo = "lleva debajo un cambio devuelto: que otra conversación lo revise"
+    filas = [
+        # título, tarea, estado, revisor, solo, motivo
+        ("Va solo", "", cola.ESPERANDO, "otra", 1, ""),
+        ("Primero", "", cola.ESPERANDO, "otra", 0, ""),
+        ("Sin revisar", "", cola.ESPERANDO, "", 0, ""),
+        ("Sobre un devuelto", "", cola.ESPERANDO, "otra", 0, debajo),
+        ("Arreglo de main", "SB-9", cola.ESPERANDO, "otra", 0, ""),
+    ]
+    for i, (titulo, tarea, estado, revisor, solo, motivo) in enumerate(filas):
+        c._hacer(
+            "INSERT INTO cambios(pid, sha, autor, titulo, tarea, estado, revisor, solo, motivo, at)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?)",
+            *("demo", f"{i:040d}", "a", titulo, tarea, estado, revisor, solo, motivo),
+            "2030-05-10T08:00:00Z",
+        )
+
+    def turnos() -> dict[str, int]:
+        return {x["titulo"]: x["turno"] for x in c.vias("demo")}
+
+    sin_turno = {"Sin revisar": 0, "Sobre un devuelto": 0}
+    assert turnos() == {"Primero": 1, "Arreglo de main": 2, "Va solo": 3, **sin_turno}
+    c.poner("demo", encendida=True)
+    c._hacer("UPDATE proyectos SET aviso='main ya falla' WHERE pid='demo'")
+    assert turnos() == {"Arreglo de main": 1, "Primero": 2, "Va solo": 3, **sin_turno}

@@ -617,6 +617,27 @@ def test_un_pr_aprobado_entra_y_se_cierra_y_uno_que_cambia_no(
     assert ordenes[-1][:3] == ["pr", "close", "7"]
 
 
+def test_un_pr_fusionado_por_fuera_deja_de_contar_como_atascado(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = Mundo(tmp_path, origen=True)
+    monkeypatch.setattr(cola.ci, "repo_de", lambda repo, remoto="origin": "ana/demo")
+    cfg = config(tmp_path, "demo")
+    cfg.git.merge = True
+    abiertos = [{**pr("d" * 40), "number": 8, "comments": []}]
+    m.montar(cfg, gh=lambda args: json.dumps(abiertos))
+    for n in (7, 8):
+        m.cola._hacer(
+            "INSERT INTO cambios(pid, sha, autor, titulo, pr, estado, motivo, at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            *("demo", str(n) * 40, "pr", f"PR {n}", n, cola.DEVUELTO),
+            *("hay un commit posterior a la revisión", "2030-05-10T08:00:00Z"),
+        )
+    m.cola.pasada("demo")
+    motivos = [cola.devuelto_por(f["motivo"]) for f in m.cola._todos("SELECT * FROM cambios")]
+    assert motivos == ["cerrado", "posterior"]
+
+
 def test_la_herramienta_toma_autor_y_revisor_de_la_conversacion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
