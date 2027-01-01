@@ -1284,6 +1284,7 @@ def crear_app(
                 "comentario": comentario,
                 "titulo": meta["titulo"],
                 "origen": meta.get("origen"),
+                "huella": meta.get("huella"),
                 "at": _ahora().isoformat(timespec="seconds"),
             },
             None,

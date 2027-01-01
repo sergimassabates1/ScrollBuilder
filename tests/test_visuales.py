@@ -406,7 +406,7 @@ def test_cuota_llena_borra_lo_mas_viejo_primero(
 ) -> None:
     alm = _alm(tmp_path)
     ruta = str(_fichero(tmp_path, "a.png"))
-    monkeypatch.setattr(mod, "CUOTA_MAX", 3 * len(PNG) + 3 * 200)
+    monkeypatch.setattr(mod, "CUOTA_MAX", 3 * len(PNG) + 3 * 300)
     viejo, medio, nuevo = (alm.guardar({"ruta": ruta, "titulo": "x"})["id"] for _ in range(3))
     _envejecer(alm, viejo, 72)
     _envejecer(alm, medio, 48)

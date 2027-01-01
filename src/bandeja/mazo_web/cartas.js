@@ -315,6 +315,7 @@
     const pospuestas = () => { const b = (E.c && E.c.b) || {}; return [...(b.pospuestas || []), ...(b.pospuestas_mazo || []), ...(b.pospuestas_ext || [])]; };
     function pintarVista(forzar) {
       if (!E.vistas.length || !hayDatos()) return;
+      soltarHeredadas();
       // la primera vez que hay datos, el título y los chips de la Bandeja cuentan ya lo que traen reglas, objetivos y recordatorios
       if (!E.titulado && E.c.repintar) { E.titulado = true; E.c.repintar(); }
       const cartas = E.modo === "feed" ? P.loNuevoArriba(repartir(), window.SBPARAN) : repartir();
@@ -1846,9 +1847,30 @@
       avisarFuera("pendientes", enVuelo());
       p.timer = setTimeout(() => confirmar(p, false), DESHACER_MS);
     }
+    // Lo contestado que el PC aún no ha confirmado se apunta en el móvil: si la página se recarga antes, la carta no vuelve a salir
+    // mientras su respuesta sigue en la cola. Con la cola vacía se relee la Bandeja y se suelta (si el PC la rechazó, vuelve).
+    const APUNTE = "sb-contestadas";
+    const apuntadas = () => { try { return JSON.parse(window.localStorage.getItem(APUNTE)) || []; } catch (_) { return []; } };
+    const apuntarClaves = (claves, si) => {
+      const otras = apuntadas().filter((k) => !claves.includes(k));
+      try { window.localStorage.setItem(APUNTE, JSON.stringify(si ? [...otras, ...claves] : otras)); } catch (_) { /* sin almacenamiento */ }
+    };
+    let heredadas = apuntadas();
+    for (const k of heredadas) E.ocultas.add(k);
+    async function soltarHeredadas() {
+      if (!heredadas.length || !hayDatos() || !BandejaExt.recuperado || !BandejaExt.recuperado() || BandejaExt.enCola().length) return;
+      const claves = heredadas;
+      heredadas = [];
+      apuntarClaves(claves, false);
+      try { await E.c.recargar(); } catch (_) { /* la próxima recarga lo trae */ }
+      for (const k of claves) E.ocultas.delete(k);
+      pintarVista();
+    }
+    window.addEventListener("sb-cola", () => { soltarHeredadas(); });
     async function confirmar(p, alIrse) {
       if (p.hecho) return;
       p.hecho = true;
+      apuntarClaves(p.keys, true);
       clearTimeout(p.timer);
       // Con la página cerrándose, el documento se descarga antes de que vuelva la respuesta: el apunte sale junto al envío (keepalive).
       // Si el envío falla al irse, sobra un apunte; es mucho menos frecuente que perderlo siempre.
@@ -1899,7 +1921,7 @@
       for (const k of claves) { const clave = k.replace(/~\d+$/, ""); if (antes[clave]) out[clave] = modo || antes[clave]; }
       avisarFuera("enviada", out);
     }
-    const soltarClaves = (p) => { for (const k of p.keys || [p.key]) { E.ocultas.delete(k); sinRed.delete(k); } avisarFuera("pendientes", enVuelo()); };
+    const soltarClaves = (p) => { apuntarClaves(p.keys || [p.key], false); for (const k of p.keys || [p.key]) { E.ocultas.delete(k); sinRed.delete(k); } avisarFuera("pendientes", enVuelo()); };
     async function fallar(p, e) {
       soltarClaves(p);
       E.pend = E.pend.filter((x) => x !== p);

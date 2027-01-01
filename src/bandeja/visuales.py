@@ -723,6 +723,7 @@ class Visuales:
             "nota": nota,
             "nombre": "".join(c for c in real.name if c.isprintable())[:NOMBRE_MAX],
             "tamano": destino.stat().st_size,
+            "huella": hashlib.sha256(destino.read_bytes()).hexdigest(),
             "fichero": destino.name,
             "creadoAt": _ahora(),
         }
@@ -1005,7 +1006,7 @@ class Visuales:
         """Lo que ve la web: sin la ruta del PC."""
         claves = (
             *("id", "clase", "tipo", "titulo", "nota", "nombre", "tamano", "vista"),
-            *("origen", "modelo", "recorrido"),
+            *("origen", "modelo", "recorrido", "huella"),
         )
         return {k: meta[k] for k in claves if k in meta}
 

@@ -5,6 +5,7 @@ tiene el repo oficial de la bandeja: el Mazo funciona solo con los tres tipos de
 (pregunta, sí / no y demostración). Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -117,3 +118,17 @@ def test_mostrar_trae_las_cartas_que_quedaron_fuera_por_las_preferencias(
 
 def test_el_boton_principal_se_lee_con_el_puntero_encima(res: dict[str, Any]) -> None:
     assert min(res["contrasteEncima"].values()) >= 4.5, res["contrasteEncima"]
+
+
+def test_recargar_con_la_respuesta_sin_confirmar_no_repite_la_carta(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    _tarea(store, "PRJ-1", "demo", "Elegir el dominio", ["A) uno.example", "B) dos.example"], 4)
+    _tarea(store, "PRJ-2", "otro", "Publicar la guía", ["A) Sí", "B) No"], 3)
+    registro = Registro([extension(config(tmp_path))])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        res = guion("feed_recarga_navegador.js", url, carpeta_capturas(tmp_path))
+    assert res["errores"] == []
+    assert res["trasRecargar"] == 0 and res["entregada"] == 0
+    assert res["apuntadas"] == "[]"
+    tarea = store.get("tasks", "PRJ-1")
+    assert tarea is not None and tarea["data"]["status"] != "blocked-question"

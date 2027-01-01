@@ -1028,13 +1028,16 @@ def ensenado_por_juzgar(
     concepto generado si ya hay captura de lo construido, en el mismo turno o en la entrega de su
     tarea. Las más nuevas, primero."""
     ahora = ahora or datetime.now(UTC)
-    juzgados = {d["id"]: d["data"].get("tipo") for d in store.list("veredictos")}
+    veredictos = store.list("veredictos")
+    juzgados = {d["id"]: d["data"].get("tipo") for d in veredictos}
     # Los runs de un aviso ya registrado: sus imágenes se vieron con él (no vuelven como cartas).
     registrados = {str(d["data"].get("run")) for d in store.list(REGISTROS) if d["data"].get("run")}
     out: list[VisualPorJuzgar] = []
     # Antes de cortar la lista: lo oculto no ocupa sitio
     fuera = proyectos.quitados_del_tablero(store)
-    for doc in store.list("sessions"):
+    sesiones = store.list("sessions")
+    de_proyecto = {d["id"]: str(d["data"].get("scope") or "") for d in sesiones}
+    for doc in sesiones:
         s = doc["data"]
         if s.get("scope") in fuera:
             continue
@@ -1177,7 +1180,83 @@ def ensenado_por_juzgar(
                 carta["opcion"] = f["opcion"]
             out.append(carta)
     out.sort(key=lambda v: v["since"], reverse=True)
-    return out
+    return _sin_superadas(store, out, veredictos, de_proyecto, ficha_de)
+
+
+def _nombre_de(titulo: Any) -> str:
+    return " ".join(str(titulo or "").casefold().split())
+
+
+def _sin_superadas(
+    store: Store,
+    out: list[VisualPorJuzgar],
+    veredictos: list[Doc],
+    de_proyecto: dict[str, str],
+    ficha_de: Callable[[str], dict[str, Any] | None] | None,
+) -> list[VisualPorJuzgar]:
+    """Entre conversaciones: lo que otra de su proyecto enseñó después con el mismo título, origen y
+    clase lo deja atrás, también si esa ya se juzgó (si no, al valorar una salía la copia vieja en
+    su sitio). Cuenta cuándo se enseñó lo juzgado, no cuándo se contestó. Y lo mismo, byte a byte,
+    que algo ya juzgado sin pedir cambios no vuelve. `out`, las más nuevas primero. Las alternativas
+    de una elección no se tocan."""
+    juzgado: dict[tuple[str, str, Any], list[tuple[str, str, str]]] = {}
+    vistas: set[str] = set()
+    for d in veredictos:
+        v = d["data"]
+        if v.get("huella") and v.get("tipo") != "ajustar":
+            vistas.add(str(v["huella"]))
+        sid = str(v.get("session") or "")
+        nombre = _nombre_de(v.get("titulo"))
+        if sid in de_proyecto and nombre:
+            clave = (de_proyecto[sid], nombre, v.get("origen"))
+            juzgado.setdefault(clave, []).append((sid, d["id"], str(v.get("at"))))
+    turnos: dict[str, list[Doc]] = {}  # solo de las conversaciones que haga falta mirar
+    duena: dict[tuple[str, str, Any, str], str] = {}
+    quedan: list[VisualPorJuzgar] = []
+    for carta in out:
+        nombre = _nombre_de(carta["titulo"])
+        if carta.get("grupo") or not nombre:
+            quedan.append(carta)
+            continue
+        clave = (carta["scope"], nombre, carta["origen"])
+        if duena.setdefault((*clave, carta["clase"]), carta["session"]) != carta["session"]:
+            continue
+        superada = False
+        for sid, vid, at in juzgado.get(clave, []):
+            if sid == carta["session"]:
+                continue
+            if sid not in turnos:
+                turnos[sid] = store.query("runs", [("session", "==", sid)])
+            clase, hora = _ensenado_antes(turnos[sid], vid, at)
+            if clase == carta["clase"] and hora and _instante(carta["since"]) <= hora:
+                superada = True
+                break
+        if superada:
+            continue
+        ficha = (ficha_de(carta["id"]) if vistas and ficha_de else None) or {}
+        if ficha.get("huella") in vistas:
+            continue
+        quedan.append(carta)
+    return quedan
+
+
+def _ensenado_antes(turnos: list[Doc], vid: str, at: str) -> tuple[str, datetime | None]:
+    """La clase de `vid` y cuándo se enseñó por última vez, en un turno empezado antes de `at` (su
+    veredicto). Sin encontrarlo no se sabe, y entonces no deja atrás nada."""
+    clase, hora = "", None
+    for d in turnos:
+        ficha = next((f for f in fichas_de_run(d["id"], d["data"]) if f["id"] == vid), None)
+        if ficha is None:
+            continue
+        try:
+            suya = _instante(_hora_del_turno(d["data"], ""))
+            if (empezo := d["data"].get("createdAt")) and _instante(str(empezo)) > _instante(at):
+                continue
+        except ValueError:
+            continue
+        if hora is None or suya > hora:
+            clase, hora = str(ficha["clase"]), suya
+    return clase, hora
 
 
 def imagen_suelta(store: Store, sesion: dict[str, Any], vid: str) -> bool:

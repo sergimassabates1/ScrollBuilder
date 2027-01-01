@@ -4367,6 +4367,8 @@
     lista: () => (cola ? cola.lista().filter((i) => i.apartado && !cola.lista().some((o) => o.recupera && o.recupera.includes(i.id))) : []),
     quitar: (id) => (cola ? cola.descartar(id) : Promise.resolve()),
   };
+  let enviosRecuperados = false;
+  const recuperado = () => enviosRecuperados; // ya está en la cola lo que dejó la visita anterior
   const enCola = () => (cola ? cola.lista().filter((i) => i.estado !== "fallido").map((i) => i.id) : []);
   // ¿Hay algo que ya se intentó enviar y el PC no tiene? (sin red, o el PC no contesta).
   const sinSalir = () => !!cola && cola.lista().some((i) => i.estado !== "fallido" && i.intentos > 0);
@@ -4455,6 +4457,7 @@
       // Una grabación que se cortó con la página abierta no guardó su duración: sale de los trozos (cada uno dura TROZO_MS).
       if (it.tipo === "audio" && !it.dur) it.dur = Math.round(((await almacenEnvios.trozos(it.id)).length * TROZO_MS) / 1000);
     }
+    enviosRecuperados = true;
     pintarPend();
   }
   // Al entrar: lo que dejó una visita anterior (si es lo que sigue en marcha en esta página, o en otra viva, no).
@@ -6447,7 +6450,7 @@
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), h, poner, hace, colorCss, aviso, punto, avisoBreve,
     // `enCola()` → los `cid` guardados que aún esperan al PC; `esperarEnvios(ids)` → Promise<{ok, resp}> cuando lo confirma o lo rechaza.
     // Sirven para no dar por hecha (ni devolver al montón) una carta cuya respuesta sigue en la cola.
-    enCola, esperarEnvios, sinSalir,
+    enCola, esperarEnvios, sinSalir, recuperado,
     nombreScope, colorScope, logoScope,
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,

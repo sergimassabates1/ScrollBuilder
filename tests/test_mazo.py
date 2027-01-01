@@ -364,7 +364,8 @@ def test_visuales_por_juzgar_no_lee_los_runs_ya_vencidos(store: Store, monkeypat
 
 def _enseno(store: Store, sid: str, pasos: list[dict[str, Any]], at: str) -> None:
     store.set("sessions", sid, {"scope": "proy-a", "title": "Charla", "createdAt": at}, None)
-    store.set("runs", f"r-{sid}", {"status": "done", "endedAt": at, "steps": pasos}, None)
+    run = {"session": sid, "status": "done", "endedAt": at, "steps": pasos}
+    store.set("runs", f"r-{sid}", run, None)
     s = store.get("sessions", sid)
     assert s is not None
     store.update("sessions", sid, {"lastRun": {"id": f"r-{sid}", "endedAt": at}}, s["version"])
@@ -820,9 +821,10 @@ def test_volver_a_ensenar_lo_mismo_deja_solo_lo_ultimo(store: Store) -> None:
     prueba = _con("d", "El panel, en el móvil", para="prueba")  # no sale: no quita nada
     _dos_turnos(store, antes, [_con("c", "El  panel NUEVO"), prueba])
     _enseno(store, "s2", [_con("e", "El panel nuevo")], "2026-11-30T10:00:00Z")  # otra charla
-    assert _salen(store) == ["b", "c", "e"]
-    store.set("veredictos", "c" * 32, {"tipo": "esta"}, None)
-    assert _salen(store) == ["b", "e"]  # contestada la última, la de antes no vuelve
+    assert _salen(store) == ["b", "c"]  # también la de la otra charla, que es anterior
+    juicio = {"session": "s1", "tipo": "esta", "titulo": "El  panel NUEVO", "origen": "captura"}
+    store.set("veredictos", "c" * 32, {**juicio, "at": "2026-11-30T11:30:00Z"}, None)
+    assert _salen(store) == ["b"]  # contestada la última, las de antes no vuelven
 
 
 def test_el_mismo_titulo_en_un_turno_o_de_otra_clase_son_dos_cosas(store: Store) -> None:
@@ -842,3 +844,52 @@ def test_si_vuelve_solo_una_de_dos_con_el_mismo_titulo_siguen_todas(store: Store
     dos = [_con("a", "Portada"), _con("b", "Portada")]
     _dos_turnos(store, dos, [_con("c", "Portada")])
     assert _salen(store) == ["a", "b", "c"]  # no se sabe a cuál sustituye
+
+
+def _captura(vid: str, titulo: str = "Workstation nueva") -> dict[str, Any]:
+    return {"visual": {"clase": "imagen", "id": vid, "titulo": titulo, "origen": "captura"}}
+
+
+def _juzgar(store: Store, vid: str, sid: str, at: str, **mas: str) -> None:
+    datos = {"session": sid, "tipo": "esta", "titulo": "Workstation nueva", "origen": "captura"}
+    store.set("veredictos", vid, {**datos, "at": at, **mas}, None)
+
+
+def test_al_valorar_la_ultima_no_sale_la_copia_de_otra_conversacion(store: Store) -> None:
+    _enseno(store, "s1", [_captura("a" * 32)], "2026-11-30T09:00:00Z")
+    _enseno(store, "s2", [_captura("b" * 32)], "2026-11-30T10:00:00Z")
+    (sale,) = bandeja.visuales_por_juzgar(store, None, AHORA)
+    assert sale["id"] == "b" * 32
+    _juzgar(store, "b" * 32, "s2", "2026-11-30T10:30:00Z")
+    assert bandeja.visuales_por_juzgar(store, None, AHORA) == []
+    _enseno(store, "s3", [_captura("c" * 32)], "2026-11-30T11:00:00Z")  # una posterior sí sale
+    assert [v["id"] for v in bandeja.visuales_por_juzgar(store, None, AHORA)] == ["c" * 32]
+
+
+def test_lo_identico_a_algo_ya_visto_no_vuelve_aunque_cambie_el_titulo(store: Store) -> None:
+    _juzgar(store, "a" * 32, "s1", "2026-11-30T09:00:00Z", huella="x")
+    _enseno(store, "s2", [_captura("b" * 32, "Otra vez")], "2026-11-30T10:00:00Z")
+    assert bandeja.visuales_por_juzgar(store, None, AHORA, lambda _: {"huella": "x"}) == []
+    assert bandeja.visuales_por_juzgar(store, None, AHORA, lambda _: {"huella": "y"})
+
+
+def test_valorar_una_captura_no_quita_otra_del_mismo_turno_con_su_titulo(store: Store) -> None:
+    dos = [_captura("a" * 32), _captura("b" * 32)]
+    _enseno(store, "s1", dos, "2026-11-30T10:00:00Z")
+    _juzgar(store, "a" * 32, "s1", "2026-11-30T10:30:00Z")
+    assert _salen(store) == ["b"]
+
+
+def test_valorar_un_pdf_no_quita_el_html_con_su_titulo(store: Store) -> None:
+    titulo = "Workstation nueva"
+    _enseno(store, "s1", [_con("a", titulo, clase="html")], "2026-11-30T09:00:00Z")
+    _enseno(store, "s2", [_con("b", titulo, clase="pdf")], "2026-11-30T10:00:00Z")
+    _juzgar(store, "b" * 32, "s2", "2026-11-30T10:30:00Z")
+    assert _salen(store) == ["a"]
+
+
+def test_valorar_la_copia_vieja_no_quita_la_nueva_de_otra_conversacion(store: Store) -> None:
+    _enseno(store, "s1", [_captura("a" * 32)], "2026-11-30T09:00:00Z")
+    _enseno(store, "s2", [_captura("b" * 32)], "2026-11-30T10:00:00Z")
+    _juzgar(store, "a" * 32, "s1", "2026-11-30T10:30:00Z")  # desde su chat, tras verse la nueva
+    assert _salen(store) == ["b"]

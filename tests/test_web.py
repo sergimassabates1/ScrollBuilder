@@ -90,6 +90,7 @@ API_EXT = [
     "punto",
     "quitarVista",
     "recargarTareas",
+    "recuperado",
     "repintar",
     "repintarBandeja",
     "repintarPrimeros",
