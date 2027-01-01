@@ -38,7 +38,7 @@ After it, **Chat** shows a short guide, **Start here**:
 3. **Connect your phone with a QR code.** In **Settings → Access**, turn on
    Tailscale (private to your devices) or a Cloudflare tunnel, press **Connect a phone** and scan the code. It works once and expires after 10 minutes. `scrollbuilder movil` shows it in the terminal (Linux).
 4. **Connect GitHub** (optional, skippable). Needed to publish plugins and, once you turn it on (see
-   [Security](#security-and-privacy)), to let Claude push code and open pull requests. It checks five things and shows the command for whatever is missing:
+   [Security](#security-and-privacy)), to let Claude push code. It checks five things and shows the command for whatever is missing:
    git and [`gh`](https://cli.github.com) installed, signed in (`gh auth login`), git able to push
    (`gh auth setup-git`) and your git name and email.
 
@@ -235,26 +235,15 @@ Read this before installing: **this app lets Claude run commands on your compute
 - **GitHub is off until you turn it on.** `scrollbuilder init` writes this line to `config.toml`:
 
   ```toml
-  git = { push = false, pr = false, merge = false }
+  git = { push = false, merge = false }
   ```
 
-  To allow something, change it to `true` **on that line** and restart the app: `push` is `git push`,
-  `pr` is creating and commenting on pull requests, `merge` is `gh pr merge` (needs `pr`). Do not add
-  a `[git]` table as well: the configuration would not load. A project can have its own values under
-  `[proyectos.<id>.git]`. Force pushes are always denied. With `pr = true`, Claude sessions also do not
-  push **code straight to the main branch** (`main`, `master` or the one the remote marks); docs still
-  go through. If a project does not use PRs, set `pr = false` (or turn off “Open PRs” in Settings → By
-  project) and it pushes to `main` as before. It guards against slips, it is not a vault: protect the
-  branch on the remote too. If the guard fails, Claude pushes nothing until it is fixed. **Codex and
-  OpenCode run without this guard.**
-  Only docs, images, audio, video, PDF, `.csv`, `.tsv` and `.jsonl` go straight there: anything the
-  guard does not recognise counts as code, and so do `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and
-  `SKILL.md`, which give agents their instructions. If your website is generated from `.md` files,
-  those changes go through and may be published without a pull request. The first push of a branch
-  that does not exist on the remote goes through whole, and so does a push when your local copy of
-  the remote branch is missing (until you `git fetch`).
-  **Not covered:** `rm -rf`, `git clean`, git inside a script or `make`, `curl` against the API,
-  `gh api …/pulls/N/merge` and the PowerShell tool.
+  To allow something, change it to `true` **on that line** and restart the app: `push` is `git push`
+  and `merge` is `gh pr merge` (and reviewing pull requests opened by others). Do not add a `[git]`
+  table as well: the configuration would not load. A project can have its own values under
+  `[proyectos.<id>.git]`. Force pushes are always denied. Scroll Builder never opens pull requests:
+  with `push` on, changes go straight to `main`. A branch that only accepts pull requests will reject
+  them.
   **Installed before this change?** If your `config.toml` has neither that line nor a `[git]` table,
   all three are **on**: add the line above the first line starting with `[`.
   You can also change it per project, without restarting, in **Settings → By project**. With Codex

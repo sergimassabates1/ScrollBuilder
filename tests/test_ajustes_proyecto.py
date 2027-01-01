@@ -22,7 +22,7 @@ def _app(tmp_path: Path) -> tuple[TestClient, Store]:
             "data_dir": tmp_path,
             "auth_path": tmp_path / "auth.json",
             "adjuntos_dir": tmp_path / "adjuntos",
-            "git": {"push": False, "pr": False, "merge": False},
+            "git": {"push": False, "merge": False},
             "proyectos": {"demo": {"repo": str(tmp_path / "demo"), "name": "Demo"}},
         }
     )
@@ -53,7 +53,7 @@ def test_de_fabrica_todo_apagado_y_lo_guardado_se_lee(tmp_path: Path) -> None:
     c, store = _app(tmp_path)
     cab = _entrar(c)
     d = c.get("/api/proyectos/demo").json()
-    assert (d["git"]["push"], d["git"]["pr"], d["git"]["merge"]) == (False, False, False)
+    assert (d["git"]["push"], d["git"]["merge"]) == (False, False)
     # lo que una instalación ya tenía guardado, en los mismos sitios de siempre
     store.set("config", "git", {"proyectos": {"demo": {"push": True}}}, None)
     store.set("config", "modelos", {"proyectos": {"demo": {"codigo": "opus"}}}, None)
@@ -66,10 +66,10 @@ def test_de_fabrica_todo_apagado_y_lo_guardado_se_lee(tmp_path: Path) -> None:
     # guardar otra cosa no pisa lo que había
     r = c.put(
         "/api/proyectos/demo/git",
-        json={"if_version": d["git"]["version"], "cambios": {"pr": True}},
+        json={"if_version": d["git"]["version"], "cambios": {"merge": True}},
         headers=cab,
     )
-    assert r.json()["git"]["override"] == {"push": True, "pr": True}
+    assert r.json()["git"]["override"] == {"push": True, "merge": True}
 
 
 def test_la_identidad_crea_la_ficha_del_proyecto_que_no_la_tenia(tmp_path: Path) -> None:

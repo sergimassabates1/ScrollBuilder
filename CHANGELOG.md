@@ -7,6 +7,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## 0.13.1 · 2027-01-01
 
+- **Scroll Builder publica sin PR.** Se quita el ajuste «Abrir PRs»: los cambios suben directos a la rama principal y Claude nunca abre un PR. Si tenías «Abrir PRs» apagado, fusionar sigue apagado. Si tu repositorio solo admite cambios por PR, no podrá publicar ahí.
 - **Versiones cada 12 horas.** Si hay cambios probados, sale una versión nueva firmada a las 9:00 y a las 21:00, sin gastar tokens. Quien está en «publicadas» se actualiza solo con ellas, y quien publica la app en ese canal recibe lo mismo y a la vez que el resto. Las copias 0.12.1 o anteriores tienen que repetir una vez el instalador.
 - Si hay sitio libre, ya no se queda nada parado sin motivo: lo que espera revisión en la cola la recibe sola, las tareas que ya no esperan a nadie se sueltan y «En directo» dice por qué no arranca más. Solo te avisa si depende de tu foco.
 - **El Feed ya no te esconde cosas que no has visto solo porque se llamen igual.** Dos conversaciones sin proyecto no se tapan, una sola no sustituye a dos, y lo que no sale por estar repetido ya no oculta lo anterior.

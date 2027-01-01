@@ -67,33 +67,30 @@ tunnel and the desktop): you declare yours.
 `bandeja init` creates the config with all three off, on a single line:
 
 ```toml
-git = { push = false, pr = false, merge = false }  # `remote = "origin"` is the remote that gets pushed to
+git = { push = false, merge = false }  # `remote = "origin"` is the remote that gets pushed to
 ```
 
-To turn something on, change it to `true` **on that line** and restart: `push` is `git push` (to `main` with
-code only if `pr` is off), `pr` is creating and commenting on pull requests and `merge` is `gh pr merge` (needs `pr`). Do not also add a
-`[git]` table: the key would be duplicated and the config would not load. For a single project (whatever it does not
-say, it inherits), at the end of the file:
+To turn something on, change it to `true` **on that line** and restart: `push` is `git push` (straight
+to `main`) and `merge` is `gh pr merge` (and reviewing pull requests opened by others). Scroll Builder
+never opens pull requests. Do not add a `[git]` table as well: the key would be duplicated and the
+config would not load. For a single project (what it does not say is inherited), at the end of the file:
 
 ```toml
 [proyectos.mi-proyecto.git]
 push = true
 ```
 
-**Earlier installs:** without that line or a `[git]` table (or without a file), all three are
+**Earlier installs:** without that line or a `[git]` table (or without a file), both are
 **on**. To turn them off, add the line above the first one that starts with `[` (below it, it would
 be read as part of that table). If you already have a `[git]` table, change its values there.
 
-**Git guards.** Each Claude session has two, on top of the rules. They stop the disguised forms of forcing or deleting on the remote and of removing worktrees or branches by force and, **with
-`pr = true`, code pushed directly to the main branch** (`main`, `master` or whichever the remote marks). Direct pushes only carry documentation, images, audio, video, PDF, `.csv`, `.tsv` and
-`.jsonl`: anything the guard does not recognise counts as code, and `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`
-and `SKILL.md` count too, because they give orders to agents. If your website is generated from `.md` files, those
-changes go through and can be published without a PR. The first push of a branch that does not exist on the remote goes
-through whole, and so does a push when your local copy of the remote branch is missing (until you run `git fetch`). If a project does not use PRs, turn off “Open PRs”. They are guards against slips: they do not see `rm -rf`, `curl`, `gh api …/pulls/N/merge`, PowerShell,
-`git clean` or git inside a script. If the push guard fails, no push goes out until it is fixed; if the cleanup guard fails, nothing is removed by force. **Codex and OpenCode run without them.**
+**Git guards.** Each Claude session has two, on top of the rules. They stop the disguised forms of forcing or deleting on the remote and of removing worktrees or
+branches by force. They are guards against slips: they do not see `rm -rf`, `curl`,
+`gh api …/pulls/N/merge`, PowerShell, `git clean` or git inside a script. If the push guard fails, no
+push goes out until it is fixed; if the cleanup guard fails, nothing is removed by force. **Codex and
+OpenCode run without them.**
 
-**From the web:** in **Settings → By project** you choose, project by project, whether to push branches, open PRs,
-merge them and the remote. It takes effect from the next run, without restarting, and it overrides the file (the web
+**From the web:** in **Settings → By project** you choose, project by project, whether to push branches, merge PRs and the remote. It takes effect from the next run, without restarting, and it overrides the file (the web
 does not write it: it saves it on the board). Claude cannot change it with `bandeja tablero`.
 
 The force push and deleting remote branches are always denied. These are best-effort rules, not a sandbox,

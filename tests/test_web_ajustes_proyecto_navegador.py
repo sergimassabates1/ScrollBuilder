@@ -32,14 +32,13 @@ def test_los_permisos_se_guardan_como_se_ven(tmp_path: Path, ancho: int) -> None
             extra=[USUARIO, str(ancho)],
         )
     assert r["errores"] == []
-    assert r["contadorAlEscribir"] == "1 de 4 propios"
-    assert r["desdeRemoto"] == {"push": "no", "pr": "igual", "merge": "igual", "remoto": "upstream"}
-    assert r["desdeIdentidad"] == {"push": "no", "pr": "no", "merge": "no", "remoto": "upstream"}
+    assert r["contadorAlEscribir"] == "1 de 3 propios"
+    assert r["desdeRemoto"] == {"push": "no", "merge": "igual", "remoto": "upstream"}
+    assert r["desdeIdentidad"] == {"push": "no", "merge": "no", "remoto": "upstream"}
     doc = store.get("config", "git")
     assert doc is not None  # «push» lo volvió a encender la otra ventana
     assert doc["data"]["proyectos"]["demo"] == {
         "push": True,
-        "pr": False,
         "merge": False,
         "remote": "upstream",
     }

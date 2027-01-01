@@ -34,7 +34,7 @@ const [base, carpeta, usuario, ancho] = process.argv.slice(3);
     await pag.waitForSelector('.pp [data-bloque="git"] .aj-aviso.ok');
   };
   const pantalla = (pag) => pag.evaluate(() => ({
-    ...Object.fromEntries(["push", "pr", "merge"].map((c) => [c, document.querySelector(`.pp .pp-gfila[data-c="${c}"] .aj-op.on`).dataset.op])),
+    ...Object.fromEntries(["push", "merge"].map((c) => [c, document.querySelector(`.pp .pp-gfila[data-c="${c}"] .aj-op.on`).dataset.op])),
     remoto: document.querySelector('.pp [data-bloque="git"] input.pp-input').value,
   }));
   const res = {};
@@ -45,9 +45,9 @@ const [base, carpeta, usuario, ancho] = process.argv.slice(3);
   await p.click(op("push", "no"));
   await guardar(p);
   res.desdeRemoto = await pantalla(p);
-  // con el cursor en la identidad, «No» en «Abrir PRs» y «Guardar»
+  // con el cursor en la identidad, «No» en «Fusionar PRs» y «Guardar»
   await p.fill(".pp .pp-area", "Sobrio");
-  await p.click(op("pr", "no"));
+  await p.click(op("merge", "no"));
   await guardar(p);
   res.desdeIdentidad = await pantalla(p);
   await p.click('.pp [data-bloque="ide"] .pp-guardar');

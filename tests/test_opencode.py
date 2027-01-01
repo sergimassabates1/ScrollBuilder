@@ -1055,7 +1055,7 @@ def test_api_opencode_probar_apunta_el_resultado(
 
 def test_opencode_niega_el_git_que_el_proyecto_no_permite(tmp_path: Path) -> None:
     """OpenCode decide con la última regla que casa: todo lo que negamos tiene que ser `deny`."""
-    apagado = permisos.ordenes_git_denegadas(GitPermisos(push=False, pr=False, merge=False))
+    apagado = permisos.ordenes_git_denegadas(GitPermisos(push=False, merge=False))
     conf = opencode_adapter.config_permisos([], tmp_path, apagado)["permission"]["bash"]
     assert set(conf.values()) == {"deny"}
     for orden in ("git push origin rama", "git -C x push", "gh pr create", "gh pr merge 3"):

@@ -179,17 +179,15 @@ _PUSH_OPCIONES = (
     "--quiet --set-upstream ",
 )
 _PREFIJOS_PUSH = ("git push", "git -C * push")
-_GH_PR_LECTURA_Y_PR = (
-    "gh pr create*",
-    "gh pr comment*",
+_GH_PR_LECTURA = (
     "gh pr view*",
     "gh pr list*",
     "gh pr diff*",
     "gh pr checks*",
     "gh pr status*",
-    "gh pr edit*",
-    "gh pr ready*",
 )
+# Sobre un PR que ya existe (de otra persona): revisarlo y fusionarlo
+_GH_PR_AJENO = ("gh pr comment*", "gh pr edit*", "gh pr ready*")
 # Lectura de CI y del repo: no cambia nada y sirve para comprobar el PR.
 # `gh auth status` a secas: con `-t`/`--show-token` imprime el token en el transcript del run.
 _GH_LECTURA = ("gh run list*", "gh run view*", "gh run watch*", "gh repo view*", "gh auth status")
@@ -269,8 +267,7 @@ def reglas_git(git: GitPermisos) -> tuple[list[str], list[str]]:
 
     Lo que el proyecto permite pasa sin preguntar; lo que desactiva se deniega (no «se pregunta»:
     una sesión sin nadie delante no puede responder). El push forzado y borrar ramas remotas se
-    deniegan siempre (`reglas_deny`). Las reglas no distinguen ramas: el código directo a `main` en
-    un proyecto con PRs lo para la guarda `bandeja.guardas.git_push`."""
+    deniegan siempre (`reglas_deny`)."""
     allow: list[str] = []
     deny: list[str] = []
     if git.push:
@@ -306,15 +303,15 @@ def reglas_git(git: GitPermisos) -> tuple[list[str], list[str]]:
     for pref in _PREFIJOS_PUSH:
         deny += [f"{pref}*--force*", f"{pref} -f*", f"{pref}* -f*"]
         deny += [f"{pref} -{a}f*" for a in "uqvn"] + [f"{pref}* -{a}f*" for a in "uqvn"]
-    if git.pr:
-        allow += [*_GH_PR_LECTURA_Y_PR, *_GH_LECTURA]
-    else:
-        deny += ["gh pr create*", "gh pr comment*", "gh pr edit*", "gh pr ready*"]
-    if git.pr and git.merge:
-        allow.append("gh pr merge*")
+    # Scroll Builder publica sin PR: no hay ajuste que lo permita (`new` es un alias de `create`)
+    deny += ["gh pr create*", "gh pr new*"]
+    if git.push or git.merge:
+        allow += [*_GH_PR_LECTURA, *_GH_LECTURA]
+    if git.merge:
+        allow += [*_GH_PR_AJENO, "gh pr merge*"]
         deny.append("gh pr merge*--admin*")  # se salta las protecciones de la rama
     else:
-        deny.append("gh pr merge*")
+        deny += [*_GH_PR_AJENO, "gh pr merge*"]
     return [f"Bash({r})" for r in dict.fromkeys(allow)], [f"Bash({r})" for r in dict.fromkeys(deny)]
 
 

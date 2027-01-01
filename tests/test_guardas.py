@@ -45,38 +45,33 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture(autouse=True)
 def ajustes() -> None:
-    git_push.AJUSTES.update(lang="es", push=True, directo=False)
+    git_push.AJUSTES.update(lang="es", push=True)
 
 
 @pytest.mark.parametrize(
     "orden",
     [
-        "git push origin main",
-        "git push",
         "sh -c 'git push -uf origin otra'",
         "git push origin +otra",
         "git push origin :otra",
         "git push --mirror",
         "git push --prune origin",
         "R=otra; git push origin $R",
-        "git switch -c rama && git switch main; git push",
     ],
 )
 def test_para_el_push_peligroso(repo: Path, orden: str) -> None:
     assert git_push.evaluar(orden, str(repo))
 
 
-def test_deja_subir_una_rama_y_dice_como_hacerlo(repo: Path) -> None:
-    motivo = git_push.evaluar("git push origin main", str(repo))
-    assert motivo and "abre un PR" in motivo
-    _git(repo, "switch", "-qc", "feat/x")
-    assert git_push.evaluar("git push -u origin feat/x", str(repo)) is None
-    assert git_push.evaluar("git status && git log --oneline", str(repo)) is None
+@pytest.mark.parametrize(
+    "orden",
+    ["git push", "git push origin main", "git push origin HEAD:main", "git push -u origin @"],
+)
+def test_a_la_principal_se_sube_directo(repo: Path, orden: str) -> None:
+    assert git_push.evaluar(orden, str(repo)) is None
 
 
 def test_respeta_los_permisos_del_proyecto(repo: Path) -> None:
-    git_push.AJUSTES.update(directo=True)  # sin PRs, se entrega subiendo a main
-    assert git_push.evaluar("git push origin main", str(repo)) is None
     assert git_push.evaluar("git push -f origin main", str(repo))
     git_push.AJUSTES.update(push=False)
     assert git_push.evaluar("env git push origin main", str(repo))
@@ -135,12 +130,12 @@ def test_como_hook_deniega_en_los_dos_idiomas(repo: Path) -> None:
 
 
 def test_se_ponen_las_dos_con_los_permisos_del_proyecto() -> None:
-    ordenes = guardas.hooks(GitPermisos(pr=False, merge=False), "es")["PreToolUse"][0]["hooks"]
+    ordenes = guardas.hooks(GitPermisos(merge=False), "es")["PreToolUse"][0]["hooks"]
     assert [o["command"].split(" -m ")[1].split()[0] for o in ordenes] == [
         "bandeja.guardas.git_push",
         "bandeja.guardas.limpieza",
     ]
-    assert "--directo" in ordenes[0]["command"]
+    assert "--no-push" not in ordenes[0]["command"]
     assert all(o["onFailure"] == "block" for o in ordenes)
 
 
@@ -208,7 +203,6 @@ FUERZA = "git push -f origin feat"
         f"ls # x\r\n{QUITA} ../tarea",
         f"echo $'it\\'s # no' # x\n{FUERZA}",
         f"git status # miro\n{FUERZA}",
-        "git push # subo\ngit status",
         "git push \\\n --force origin feat",
         f"cat <<EOF > nota\ndon't\nEOF\nls # x\n{FUERZA}\necho 'fin'",
         "git push --mirr",
@@ -218,7 +212,6 @@ FUERZA = "git push -f origin feat"
         "bash <<< 'git push -f origin feat'",
         "echo 'git push -f origin feat' | sh",
         "git config alias.p 'push -f' && git p",
-        "git push ../remoto.git feat/x:main",
         "bash <<EOF\ngit push origin feat \\\n --force\nEOF",
         "bash <<'EOF'\ngit push origin feat \\\n --force\nEOF",
         "bash <<EOF\ngit pu\\\nsh -f origin feat\nEOF",
@@ -258,94 +251,6 @@ def test_una_orden_normal_con_comentarios_pasa(repo: Path, orden: str) -> None:
     assert limpieza.evaluar(orden, str(repo)) is None
 
 
-def test_la_principal_del_remoto_tambien_cuenta(repo: Path) -> None:
-    _git(repo, "update-ref", "refs/remotes/origin/develop", "HEAD~1")
-    _git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
-    motivo = git_push.evaluar("git push origin HEAD:develop", str(repo))
-    assert motivo and "Abrir PRs" in motivo
-
-
-def _sube(repo: Path, fichero: str) -> str | None:
-    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-    _commit(repo, fichero)
-    return git_push.evaluar("git push origin main", str(repo))
-
-
-@pytest.mark.parametrize(
-    "fichero",
-    [".claude/skills/x/SKILL.md", ".github/x.md", ".husky/pre-commit", "bin/x", "a.py"],
-)
-def test_el_codigo_y_las_carpetas_ocultas_van_por_pr(repo: Path, fichero: str) -> None:
-    assert _sube(repo, fichero)
-
-
-@pytest.mark.parametrize("fichero", ["docs/guia.md", "NOTAS.md", ".gitignore", "datos/a.csv"])
-def test_la_documentacion_sigue_subiendo_directa(repo: Path, fichero: str) -> None:
-    assert _sube(repo, fichero) is None
-
-
-@pytest.mark.parametrize("orden", ["git push", "git push --al upstream"])
-def test_sin_origin_mira_el_remoto_al_que_va_de_verdad(repo: Path, orden: str) -> None:
-    _git(repo, "remote", "rename", "origin", "upstream")
-    _git(repo, "update-ref", "refs/remotes/upstream/develop", "HEAD~1")
-    _git(repo, "symbolic-ref", "refs/remotes/upstream/HEAD", "refs/remotes/upstream/develop")
-    _git(repo, "switch", "-qc", "develop")
-    _git(repo, "config", "branch.develop.remote", "upstream")
-    _git(repo, "config", "branch.develop.merge", "refs/heads/develop")
-    motivo = git_push.evaluar(orden, str(repo))
-    assert motivo and "develop" in motivo
-
-
-@pytest.mark.parametrize(
-    "fichero",
-    [
-        "a.php", "a.rb", "a.cs", "a.swift", "a.vue", "a.svelte", "a.dart", "a.lua", "a.ps1",
-        "a.scala", "a.ex", "a.ipynb", "main.tf", "Dockerfile", "Makefile", "package.json",
-        "Gemfile", "requirements.txt", "CMakeLists.txt", "logo.svg", "a.mdx", "sin_extension",
-        "src/LEEME.md", "app/.claude/x.md", "docs/conf.py",
-    ],
-)  # fmt: skip
-def test_lo_que_no_es_documentacion_reconocida_es_codigo(repo: Path, fichero: str) -> None:
-    assert _sube(repo, fichero)
-
-
-@pytest.mark.parametrize(
-    "fichero",
-    ["README", "LICENSE", "LICENSE.txt", "CHANGELOG.md", "docs/a.rst", "img/a.png", "a.pdf"],
-)
-def test_la_documentacion_reconocida_pasa(repo: Path, fichero: str) -> None:
-    assert _sube(repo, fichero) is None
-
-
-def test_renombrar_codigo_a_texto_tambien_cuenta(repo: Path) -> None:
-    git_push.AJUSTES.update(directo=False)
-    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-    _git(repo, "mv", "src/app.py", "app.md")
-    _git(repo, "commit", "-qm", "renombra")
-    motivo = git_push.evaluar("git push origin main", str(repo))
-    assert motivo and "src/app.py" in motivo
-
-
-@pytest.mark.parametrize("averia", ["tarda", "no-arranca", "error"])
-def test_si_git_falla_al_comparar_no_se_sube(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, averia: str
-) -> None:
-    real = subprocess.run
-
-    def roto(args: list[str], **kw: object) -> object:
-        if "diff" not in args:
-            return real(args, **kw)  # type: ignore[call-overload]
-        if averia == "tarda":
-            raise subprocess.TimeoutExpired(args, 10)
-        if averia == "no-arranca":
-            raise OSError("sin git")
-        return subprocess.CompletedProcess(args, 128, "", "fatal: bad object")
-
-    monkeypatch.setattr(git_push.subprocess, "run", roto)
-    motivo = git_push.evaluar("git push origin main", str(repo))
-    assert motivo and "git ha fallado" in motivo and "rama nueva" in motivo
-
-
 def test_sin_rama_remota_es_el_primer_push(repo: Path) -> None:
     _git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     assert git_push.evaluar("git push -u origin main", str(repo)) is None
@@ -357,10 +262,6 @@ def test_sin_rama_remota_es_el_primer_push(repo: Path) -> None:
         "git push --m origin",
         "git push --mi origin",
         "git push --de origin rama",
-        "gh api -X PUT repos/a/b/contents/x.py -f message=m -f content=eA==",
-        "gh api --method=DELETE repos/a/b/contents/x.py -f message=m -f sha=1",
-        "gh api -X PUT repos/a/b/contents/x.py -f branch=main -f message=m",
-        "gh api repos/a/b/merges -f base=main -f head=feat",
         "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { x } }'",
     ],
 )
@@ -414,19 +315,34 @@ def test_la_guarda_no_carga_pydantic() -> None:
     assert r.stdout.strip() == "False"
 
 
-@pytest.mark.parametrize(
-    "fichero", ["CLAUDE.md", "AGENTS.md", "docs/GEMINI.md", "a/b/SKILL.md", "claude.md"]
-)
-def test_lo_que_da_ordenes_a_los_agentes_va_por_pr(repo: Path, fichero: str) -> None:
-    assert _sube(repo, fichero)
-
-
-@pytest.mark.parametrize("orden", ["git push", "git push origin HEAD", "git push -u origin @"])
-def test_si_git_no_dice_la_rama_no_se_sube(repo: Path, orden: str) -> None:
-    (repo / ".git" / "refs" / "heads" / "main").write_text("basura\n")  # git contesta 128
-    motivo = git_push.evaluar(orden, str(repo))
-    assert motivo and "git ha fallado" in motivo
-
-
 def test_fuera_de_un_repo_git_falla_solo(tmp_path: Path) -> None:
     assert git_push.evaluar("git push", str(tmp_path)) is None
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "gh api -X PUT repos/a/b/contents/x.py -f message=m -f content=eA==",
+        "gh api --method=DELETE repos/a/b/contents/x.py -f branch=feat/x -f sha=1",
+        "gh api repos/a/b/merges -f base=main -f head=feat",
+        "gh api -XPOST repos/a/b/merges --input cuerpo.json",
+    ],
+)
+def test_sin_permiso_de_subir_tampoco_se_escribe_por_gh_api(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, orden: str
+) -> None:
+    assert git_push.evaluar(orden, str(repo)) is None  # subiendo, es una forma de entregar
+    monkeypatch.setitem(git_push.AJUSTES, "push", False)
+    assert git_push.evaluar(orden, str(repo))
+
+
+def test_sin_permiso_de_subir_gh_api_sigue_leyendo(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(git_push.AJUSTES, "push", False)
+    for orden in (
+        "gh api repos/a/b/contents/README.md",
+        "gh api repos/a/b/contents/x.py -X GET -f ref=main",
+        "gh api repos/a/b/pulls/3/comments -f body=merges",
+    ):
+        assert git_push.evaluar(orden, str(repo)) is None

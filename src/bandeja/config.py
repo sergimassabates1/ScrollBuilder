@@ -134,17 +134,30 @@ def _ruta(valor: Any) -> str:
 _REMOTO = r"[A-Za-z0-9][A-Za-z0-9._-]*"
 
 
+def _sin_pr(valores: Any) -> Any:
+    """`pr` era «Abrir PRs», que ya no existe: una config que aún lo traiga carga igual. Apagado
+    también impedía fusionar (`merge` lo necesitaba): quitarlo no puede abrir ese permiso."""
+    if not isinstance(valores, dict):
+        return valores
+    resto = {k: v for k, v in valores.items() if k != "pr"}
+    if valores.get("pr") is False:
+        resto["merge"] = False
+    return resto
+
+
 class GitPermisos(BaseModel):
     """Lo que una sesión de la bandeja puede hacer en GitHub sin pedir permiso.
 
-    De serie, en todos los proyectos: subir ramas, abrir y comentar PRs y fusionarlos. Los
-    límites no se configuran: ni push forzado ni borrar ramas remotas (reglas `deny`)."""
+    De serie, en todos los proyectos: subir y fusionar los PRs que otros hayan abierto. Scroll
+    Builder nunca abre PRs. Los límites no se configuran: ni push forzado ni borrar ramas
+    remotas (reglas `deny`)."""
 
     model_config = ConfigDict(extra="forbid")
     push: bool = True  # git push de ramas
-    pr: bool = True  # gh pr create / comment / view / edit…
-    merge: bool = True  # gh pr merge (necesita `pr`)
+    merge: bool = True  # gh pr merge / comment / edit / ready
     remote: str = Field(default="origin", pattern=rf"^{_REMOTO}$")  # remoto al que se sube
+
+    _compat = model_validator(mode="before")(_sin_pr)
 
 
 class GitPermisosParcial(BaseModel):
@@ -152,9 +165,10 @@ class GitPermisosParcial(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     push: bool | None = None
-    pr: bool | None = None
     merge: bool | None = None
     remote: str | None = Field(default=None, pattern=rf"^{_REMOTO}$")
+
+    _compat = model_validator(mode="before")(_sin_pr)
 
 
 class ScopeCfg(BaseModel):

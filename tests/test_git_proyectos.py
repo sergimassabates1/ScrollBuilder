@@ -43,7 +43,7 @@ def test_el_store_manda_sobre_el_fichero_y_solo_en_su_proyecto(
     doc = git_proyectos.guardar(store, "web", {"merge": False, "remote": "otro"}, if_version=0)
     assert doc["version"] == 1
     g = git_proyectos.efectivo(cfg, store, "web")
-    assert (g.push, g.pr, g.merge, g.remote) == (True, True, False, "otro")
+    assert (g.push, g.merge, g.remote) == (True, False, "otro")
     assert git_proyectos.efectivo(cfg, store, "docs").merge is True
     # null quita el campo y vuelve a lo del fichero
     git_proyectos.guardar(store, "web", {"remote": None, "merge": None}, if_version=1)
@@ -61,11 +61,12 @@ def test_valida_y_versiona(store: Store) -> None:
         git_proyectos.guardar(store, "web", {"push": False}, if_version=3)
 
 
-def test_la_fusion_necesita_pr(store: Store, tmp_path: Path) -> None:
-    cfg = _cfg(tmp_path)
-    with pytest.raises(ValueError, match="PR"):
-        git_proyectos.guardar(store, "web", {"pr": False}, if_version=0, cfg=cfg)
-    git_proyectos.guardar(store, "web", {"pr": False, "merge": False}, 0, cfg=cfg)
+def test_abrir_prs_ya_no_es_un_ajuste(store: Store) -> None:
+    with pytest.raises(ValueError):
+        git_proyectos.guardar(store, "web", {"pr": True}, if_version=0)
+    # lo guardado antes de quitarlo no estorba
+    store.set("config", "git", {"proyectos": {"web": {"pr": True, "push": False}}}, None)
+    assert git_proyectos.override(store, "web") == {"push": False}
 
 
 def test_las_reglas_del_run_siguen_al_store_y_el_fichero_no_cambia(
@@ -127,3 +128,13 @@ def test_el_run_lanza_con_los_permisos_de_git_del_store(
         permisos.append(json.loads(argv[argv.index("--settings") + 1])["permissions"])
     con_push = [any(r.startswith("Bash(git push") for r in p["allow"]) for p in permisos]
     assert con_push == [False, True]
+
+
+def test_un_pr_apagado_ya_guardado_sigue_sin_dejar_fusionar(store: Store) -> None:
+    store.set("config", "git", {"proyectos": {"demo": {"pr": False}}}, None)
+    assert git_proyectos.override(store, "demo") == {"merge": False}
+    # al guardar otra cosa, lo que queda escrito es `merge`, que se puede volver a encender
+    doc = git_proyectos.guardar(store, "demo", {"push": True}, if_version=1)
+    assert doc["data"]["proyectos"]["demo"] == {"push": True, "merge": False}
+    doc = git_proyectos.guardar(store, "demo", {"merge": True}, if_version=2)
+    assert doc["data"]["proyectos"]["demo"] == {"push": True, "merge": True}

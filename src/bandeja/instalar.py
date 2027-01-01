@@ -108,11 +108,11 @@ extensiones = [
   "bandeja.autonomia_ext:extension",
 ]
 
-# GitHub: en una instalación nueva Claude hace commits en tu equipo, pero no sube, ni abre PR ni
-# fusiona. Para encenderlo, cambia a `true` en esta línea lo que quieras y reinicia la web:
-# `push` es `git push` (también a `main`), `pr` es crear y comentar PR y `merge` es fusionarlos
-# (necesita `pr`). No añadas además una tabla `[git]`: la config no cargaría.
-git = {{ push = false, pr = false, merge = false }}
+# GitHub: en una instalación nueva Claude hace commits en tu equipo, pero no sube ni fusiona.
+# Para encenderlo, cambia a `true` en esta línea lo que quieras y reinicia la web:
+# `push` es `git push` (también a `main`) y `merge` es comentar y fusionar los PR que abran otros
+# (Scroll Builder nunca los abre). No añadas además una tabla `[git]`: la config no cargaría.
+git = {{ push = false, merge = false }}
 
 # Un proyecto es una carpeta donde trabajan las conversaciones. Se añaden desde la web o aquí:
 # [proyectos.mi-proyecto]
@@ -152,11 +152,11 @@ extensiones = [
   "bandeja.autonomia_ext:extension",
 ]
 
-# GitHub: on a new install Claude commits on your computer, but does not push, open PRs or merge.
+# GitHub: on a new install Claude commits on your computer, but does not push or merge.
 # To switch it on, set to `true` on this line whatever you want and restart the web app:
-# `push` is `git push` (to `main` too), `pr` is creating and commenting PRs and `merge` is merging
-# them (needs `pr`). Do not also add a `[git]` table: the config would not load.
-git = {{ push = false, pr = false, merge = false }}
+# `push` is `git push` (to `main` too) and `merge` is commenting and merging PRs that others open
+# (Scroll Builder never opens them). Do not also add a `[git]` table: the config would not load.
+git = {{ push = false, merge = false }}
 
 # A project is a folder where conversations work. Add them from the web app or here:
 # [proyectos.my-project]

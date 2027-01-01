@@ -62,11 +62,11 @@ with Qwen or OpenRouter, and in 1 or 2 s with Gemini. If the Gemini page cannot 
   your projects. There are rules, but it is **not a sandbox**: do not install it next to data you could
   not afford to leak.
 - **It is only open on your computer** until you turn on remote access or link your account. From outside it asks for your password or, if you linked it, your account.
-- **Pushing code and pull requests are off** in a new install, and so is telemetry unless you say yes (it includes counts of which part failed and
+- **Pushing and merging code are off** in a new install, and so is telemetry unless you say yes (it includes counts of which part failed and
   what type of error, never the message).
-- **With “Open PRs” on, Claude does not push code straight to the main branch:** it pushes a branch and
-  opens a pull request. If a project does not use PRs, turn it off in **Settings → By project**. It is a
-  guard against slips in Claude sessions (Codex and OpenCode run without it).
+- **Scroll Builder never opens pull requests:** what Claude changes goes straight to your main branch,
+  if you allow pushing. A repository that only accepts changes through pull requests cannot be
+  published to.
 
 Read [the full notes](docs/guide.md#security-and-privacy) before installing.
 

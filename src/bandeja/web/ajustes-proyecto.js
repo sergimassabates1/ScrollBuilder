@@ -28,7 +28,7 @@
     identidadHueco: "Cómo se ve y se siente este proyecto: colores, tipografías, formas, tono, referencias y qué no se hace.",
     identidadGuardada: "Guardado.",
     fusion: "Fusionar pull requests",
-    limites: "Ni push forzado ni borrar ramas remotas: eso no se configura. Con «Abrir PRs», Claude no sube código directo a la rama principal; sin él, sí.",
+    limites: "Ni push forzado ni borrar ramas remotas: eso no se configura. Scroll Builder nunca abre PRs: publica sin ellos.",
     motores: "Con Codex no se sube ni se fusiona nada: corre sin red. Con OpenCode solo se compara el texto de la orden: un script, un alias o la configuración de OpenCode del propio proyecto pueden saltarse estos permisos. Con OpenCode V2 no está comprobado que se apliquen.",
   };
 
@@ -289,22 +289,18 @@
     const d = S.det, g = d.git, b = bor("git");
     // valor propio: true/false o null (hereda); lo que hay guardado y, encima, el borrador
     const propio = (c) => (b[c] !== undefined ? b[c] : (c in g.override ? g.override[c] : SIN));
-    const efectivo = (c) => { const v = propio(c); return v === SIN ? g.estandar[c] : v; };
     const elegir = (c, v, enfocar) => {
       const nuevo = v === "igual" ? SIN : v === "yes";
       const guardadoV = c in g.override ? g.override[c] : SIN;
       if (nuevo === guardadoV) delete b[c]; else b[c] = nuevo;
-      // fusionar necesita PR: si se quita PR, la fusión se apaga también
-      if (c === "pr" && !efectivo("pr") && efectivo("merge")) { const gm = "merge" in g.override ? g.override.merge : SIN; if (gm === false) delete b.merge; else b.merge = false; }
       S.avisos.git = null; pintarCuerpo();
       if (enfocar) { const x = cuerpo.querySelector(`.pp-gfila[data-c="${c}"] .aj-op[data-op="${v}"]`); if (x) x.focus(); }
     };
     const fila = (c, nombre, ayuda) => {
       const v = propio(c);
-      const bloqueada = c === "merge" && !efectivo("pr");
       return h("div", { class: `pp-gfila${v === SIN ? " hereda" : " propio"}${b[c] !== undefined ? " cambiado" : ""}`, "data-c": c },
-        h("div", { class: "aj-nom" }, h("b", {}, nombre), b[c] !== undefined ? h("span", { class: "aj-sin" }, "sin guardar") : (v !== SIN ? h("span", { class: "pp-propio" }, /*tr*/"propio") : null), h("span", { class: "aj-ayuda" }, bloqueada ? "Sin PRs no hay fusión." : ayuda)),
-        escala(nombre, SINO(g.estandar[c]), v === SIN ? "igual" : v ? "yes" : "no", (x, e) => elegir(c, x, e), !g.editable || bloqueada),
+        h("div", { class: "aj-nom" }, h("b", {}, nombre), b[c] !== undefined ? h("span", { class: "aj-sin" }, "sin guardar") : (v !== SIN ? h("span", { class: "pp-propio" }, /*tr*/"propio") : null), h("span", { class: "aj-ayuda" }, ayuda)),
+        escala(nombre, SINO(g.estandar[c]), v === SIN ? "igual" : v ? "yes" : "no", (x, e) => elegir(c, x, e), !g.editable),
         h("span", { class: "pp-traza", "aria-hidden": "true" }));
     };
     const remoto = h("input", {
@@ -322,22 +318,21 @@
       ? h("a", { class: "pp-repo", href: g.repoUrl, target: "_blank", rel: "noopener noreferrer" }, g.repoUrl.replace("https://", ""))
       : h("span", { class: "pp-fijo" }, g.editable ? "Sin remoto de GitHub en este repo" : "Sin repositorio");
     const remotoPropio = () => (b.remote !== undefined ? b.remote : g.override.remote);
-    const contar = () => ["push", "pr", "merge"].filter((c) => propio(c) != null).length + (remotoPropio() ? 1 : 0);
+    const contar = () => ["push", "merge"].filter((c) => propio(c) != null).length + (remotoPropio() ? 1 : 0);
     const marca = h("span", { class: "pp-propio" }, /*tr*/"propio");
     marca.hidden = !remotoPropio();
     // Al escribir el remoto, el contador, la marca y las diferencias cambian en su sitio, sin repintar.
     function marcarRemoto() {
       marca.hidden = !remotoPropio();
       const nota = g.editable && cuerpo.querySelector('[data-bloque="git"] .pp-bcab .pp-nota');
-      if (nota) nota.textContent = `${contar()} de 4 propios`;
+      if (nota) nota.textContent = `${contar()} de 3 propios`;
       const dif = cuerpo.querySelector(".pp-dif");
       if (dif) dif.replaceWith(diferencias());
     }
-    return bloque("git", "GitHub", g.editable ? `${contar()} de 4 propios` : "Este proyecto no tiene repositorio: usa el estándar.",
+    return bloque("git", "GitHub", g.editable ? `${contar()} de 3 propios` : "Este proyecto no tiene repositorio: usa el estándar.",
       h("div", { class: "pp-filas" },
         h("div", { class: "pp-fila" }, h("b", { class: "pp-et" }, "Repositorio"), repo),
         fila("push", "Subir ramas", "git push de ramas"),
-        fila("pr", "Abrir PRs", "Abrir y comentar pull requests"),
         fila("merge", "Fusionar PRs", textos.fusion),
         h("div", { class: "pp-fila" }, h("b", { class: "pp-et" }, "Remoto"), remoto, marca, h("span", { class: "pp-nota" }, `Vacío = estándar (${g.estandar.remote})`)),
         h("p", { class: "pp-nota" }, textos.limites),
@@ -464,8 +459,8 @@
     const d = S.det;
     if (!d) return null;
     const ps = [];
-    const NOM = { push: "Subir ramas", pr: "Abrir PRs", merge: "Fusionar PRs", remote: "Remoto" };
-    for (const c of ["push", "pr", "merge", "remote"]) {
+    const NOM = { push: "Subir ramas", merge: "Fusionar PRs", remote: "Remoto" };
+    for (const c of ["push", "merge", "remote"]) {
       const v = S.bor.git && S.bor.git[c] !== undefined ? S.bor.git[c] : (c in d.git.override ? d.git.override[c] : null);
       if (v !== null && v !== "") ps.push([NOM[c], c === "remote" ? v : v ? "Sí" : "No"]);
     }

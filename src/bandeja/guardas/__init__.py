@@ -80,7 +80,6 @@ def hooks(git: GitPermisos, idioma: str) -> dict[str, Any]:
         args = [idioma]
         if guarda == "git_push":
             args += [] if git.push else ["--no-push"]
-            args += [] if git.pr else ["--directo"]  # sin PRs, se entrega subiendo a main
         ordenes.append(
             {
                 "type": "command",

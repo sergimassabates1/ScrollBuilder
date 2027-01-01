@@ -49,8 +49,8 @@ La tarjeta de datos de uso sale tras tu primera respuesta recibida, no sobre la 
 
 ## GitHub
 
-Solo hace falta para publicar plugins y que Claude suba código o abra PR; el paso se
-puede saltar. En una instalación nueva, subir, abrir PR y fusionar vienen apagados: conectar GitHub no
+Solo hace falta para publicar plugins y que Claude suba código; el paso se
+puede saltar. En una instalación nueva, subir y fusionar vienen apagados: conectar GitHub no
 los enciende, eso se hace en la [línea `git = …` de `config.toml`](configuracion.md#github-lo-que-claude-puede-hacer) (ahí se explica también qué pasa en instalaciones anteriores, sin esa línea). Scroll Builder comprueba cinco cosas y enseña la orden de lo que falte, que ejecutas tú en
 la terminal de tu ordenador:
 

@@ -64,7 +64,6 @@ def reglas(cfg: Config, tmp_path: Path) -> dict[str, list[str]]:
         "Bash(git push)",
         "Bash(git push origin *)",
         "Bash(git push -u origin *)",
-        "Bash(gh pr create*)",
         "Bash(gh pr merge*)",
     ],
 )

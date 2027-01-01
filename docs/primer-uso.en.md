@@ -49,8 +49,8 @@ The usage data card appears after your first answer is received, not over the gu
 
 ## GitHub
 
-It is only needed to publish plugins and for Claude to push code or open pull requests; the step can be
-skipped. On a new install, pushing, opening pull requests and merging are off: connecting GitHub does not
+It is only needed to publish plugins and for Claude to push code; the step can be
+skipped. On a new install, pushing and merging are off: connecting GitHub does not
 turn them on; that is done in the [`git = …` line of `config.toml`](configuracion.en.md#github-what-claude-can-do) (it also explains what happens on earlier installs, without that line). Scroll Builder checks five things and shows the command for whatever is missing, which you run in
 your computer's terminal:
 

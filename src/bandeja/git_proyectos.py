@@ -2,7 +2,7 @@
 
 El fichero de configuración puede ir versionado en una copia desplegada: la web no lo escribe nunca
 (un cambio dejaría el árbol sucio). Lo que el usuario cambia en Ajustes del proyecto vive en
-`config/git`: `{"proyectos": {scope: {push?, pr?, merge?, remote?}}}` con su
+`config/git`: `{"proyectos": {scope: {push?, merge?, remote?}}}` con su
 versión. Los permisos de un run son: estándar de la config, override del proyecto en la config y,
 encima, el override del store (`efectivo`); se calculan en cada run, así que un cambio vale desde
 el siguiente sin reiniciar la bandeja.
@@ -20,7 +20,7 @@ from bandeja.store import Doc, Store, VersionConflict
 
 COLECCION = "config"
 DOC_ID = "git"
-CAMPOS = ("push", "pr", "merge", "remote")
+CAMPOS = ("push", "merge", "remote")
 _SCOPE_OK = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$")
 
 
@@ -33,9 +33,9 @@ def _validos(override: Any) -> dict[str, Any]:
     if not isinstance(override, dict):
         return {}
     try:
-        return GitPermisosParcial(**{k: v for k, v in override.items() if k in CAMPOS}).model_dump(
-            exclude_none=True
-        )
+        # `pr` ya no es un campo, pero uno guardado apagado aún quita `merge`
+        conocidos = {k: v for k, v in override.items() if k in (*CAMPOS, "pr")}
+        return GitPermisosParcial(**conocidos).model_dump(exclude_none=True)
     except ValueError:
         return {}
 
@@ -66,11 +66,9 @@ def guardar(
     cambios: Mapping[str, Any],
     if_version: int,
     by: str = "yo",
-    cfg: Config | None = None,
 ) -> Doc:
-    """Cambia el override de `scope` (`{campo: valor}`; `None` quita el campo y hereda). Con `cfg`,
-    comprueba además que el resultado sea coherente (fusionar necesita PR). ValueError si algo no
-    vale; VersionConflict si otro escribió antes."""
+    """Cambia el override de `scope` (`{campo: valor}`; `None` quita el campo y hereda).
+    ValueError si algo no vale; VersionConflict si otro escribió antes."""
     if not isinstance(scope, str) or not _SCOPE_OK.match(scope):
         raise ValueError(i18n.t("proyecto no válido: {0}").format(repr(scope)))
     if not isinstance(cambios, Mapping) or not cambios:
@@ -94,12 +92,6 @@ def guardar(
             i18n.t("el remoto es el nombre de un remoto de git (como «origin»), no una dirección")
         ) from None
     nuevo = parcial.model_dump(exclude_none=True)
-    if cfg is not None:
-        ef = cfg.git_de(scope).model_copy(update=nuevo)
-        if ef.merge and not ef.pr:
-            raise ValueError(
-                i18n.t("fusionar necesita poder abrir PRs: desactiva también la fusión")
-            )
     proyectos = {k: v for k, v in previo.items() if k != scope}
     if nuevo:
         proyectos[scope] = nuevo

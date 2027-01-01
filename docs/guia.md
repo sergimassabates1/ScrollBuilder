@@ -40,7 +40,7 @@ objetivos. Se puede saltar; para volver a verla, añade `?bienvenida` a la direc
    equipos) o un túnel de Cloudflare, pulsa **Conectar un móvil** y escanea el código. Vale una vez y
    caduca a los 10 minutos. `scrollbuilder movil` lo enseña en la terminal (Linux).
 4. **Conecta GitHub** (opcional, se puede saltar). Hace falta para publicar plugins y, cuando lo
-   enciendas (ver [Seguridad](#seguridad-y-privacidad)), para que Claude suba código y abra PR. Comprueba cinco cosas y enseña la orden para lo que falte: git y
+   enciendas (ver [Seguridad](#seguridad-y-privacidad)), para que Claude suba código. Comprueba cinco cosas y enseña la orden para lo que falte: git y
    [`gh`](https://cli.github.com) instalados, sesión iniciada (`gh auth login`), git capaz de subir
    (`gh auth setup-git`) y tu nombre y correo en git.
 
@@ -239,20 +239,16 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   `config.toml`:
 
   ```toml
-  git = { push = false, pr = false, merge = false }
+  git = { push = false, merge = false }
   ```
 
-  Para permitir algo, cámbialo a `true` **en esa línea** y reinicia la web: `push` es `git push`,
-  `pr` es crear y comentar PR y `merge` es `gh pr merge` (necesita `pr`). No añadas además una tabla
-  `[git]`: la configuración no cargaría. Un proyecto puede tener sus propios valores en
-  `[proyectos.<id>.git]`. El push forzado se deniega siempre. Con `pr = true`, además, las sesiones de
-  Claude no suben **código directo a la rama principal** (`main`, `master` o la que marque el remoto);
-  la documentación sí pasa. Si un proyecto no usa PRs, ponle `pr = false` (o apaga «Abrir PRs» en
-  Ajustes → Por proyecto) y subirá a `main` como antes. Es una guarda contra despistes, no una caja
-  fuerte: protege también la rama en el remoto. Si la guarda falla, Claude no sube nada hasta que se
-  arregle. **Codex y OpenCode van sin esta guarda.**
+  Para permitir algo, cámbialo a `true` **en esa línea** y reinicia la web: `push` es `git push` y
+  `merge` es `gh pr merge` (y revisar los PR que abran otros). No añadas además una tabla `[git]`: la
+  configuración no cargaría. Un proyecto puede tener sus propios valores en `[proyectos.<id>.git]`. El
+  push forzado se deniega siempre. Scroll Builder nunca abre PR: con `push` encendido, los cambios
+  suben directos a `main`. Una rama que solo admita cambios por PR los rechazará.
   **¿Instalaste antes de este cambio?** Si tu `config.toml` no tiene esa línea ni una tabla `[git]`,
-  las tres están **encendidas**: añade la línea encima de la primera que empiece por `[`.
+  las dos están **encendidas**: añade la línea encima de la primera que empiece por `[`.
   También puedes cambiarlo por proyecto, sin reiniciar, en **Ajustes → Por proyecto**. Con Codex no
   se sube ni se fusiona nada (corre sin red); con OpenCode solo se compara el texto de la orden, así
   que un script o un alias se salta el permiso (y con OpenCode V2 no está comprobado que se aplique).

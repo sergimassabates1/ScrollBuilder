@@ -6,15 +6,15 @@ también las compuestas (`&&`, `;`, `|`, `sh -c`, `eval`, `$(…)`), y deniega:
 
 - forzar o borrar en el remoto, vaya a la rama que vaya (`-f`, `+rama`, `:rama`, `--mirror`,
   `--delete`, `--prune`), y un push con variables, que no se puede leer antes de que corra;
-- subir a la principal algo que no sea documentación, salvo en un proyecto sin PRs;
 - cualquier push en un proyecto que no permite subir;
-- mover `main`/`master` con `gh api` (referencias, `contents`, `merges`).
+- mover las referencias de `main`/`master` con `gh api`;
+- escribir con `gh api` (`contents`, `merges`) en un proyecto que no permite subir.
 
-Los permisos del proyecto llegan por argumentos (`--no-push`, `--directo`, `--lang en`). Solo
+Los permisos del proyecto llegan por argumentos (`--no-push`, `--lang en`). Solo
 deniega o calla: nunca concede un permiso.
 
 Protege contra ACCIDENTES de un agente, no contra quien construye la orden para engañarla: no ve
-git dentro de `make`, scripts o funciones de shell, ni un remoto sin copia local de su `main`.
+git dentro de `make`, scripts o funciones de shell.
 Solo usa la biblioteca estándar.
 """
 
@@ -29,16 +29,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-PROTEGIDAS = {"main", "master"}
-AJUSTES = {"lang": "es", "push": True, "directo": False}
+AJUSTES = {"lang": "es", "push": True}
 
 
 def tr(es: str, en: str) -> str:
     return en if AJUSTES["lang"] == "en" else es
 
 
-HEAD_ALIAS = {"HEAD", "@"}  # `@` es otro nombre de `HEAD` para git
-SEPARADORES = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n"}
 # Los que Claude Code quita antes de casar una regla (`timeout 60 git push` casa `git push*`) y
 # algún otro: el hook tiene que verlos igual, o lo que pasa por la regla `allow` se salta el guarda.
 ENVOLTORIOS = {
@@ -55,44 +52,23 @@ GIT_CON_VALOR = {
 }  # fmt: skip
 PUSH_CON_VALOR = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 MAX_PROFUNDIDAD = 4
-# Órdenes de git que crean o mueven commits o ramas: si van antes de un push en el mismo comando,
-# el hook (que lee el comando antes de ejecutarlo) no puede ver qué código llevarán.
-CAMBIAN_COMMITS = {
-    "commit", "merge", "cherry-pick", "rebase", "am", "revert", "reset", "pull",
-    # mueven la rama actual o `main` sin crear un commit: el destino que ve el hook ya no vale
-    "branch", "update-ref", "fetch", "symbolic-ref", "worktree", "filter-branch", "commit-tree",
-}  # fmt: skip
-# FALLA CERRADO: lo único que el hook da por inocuo (ni crea commits ni mueve ramas ni
-# cambia la rama de HEAD) es esta lista de órdenes conocidas de git. Cualquier otro subcomando
-# puede ser un alias (`git sw main`) o una orden externa (`git-foo`): cuenta como si moviera ramas.
-INOCUAS = {
-    "add", "status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "ls-remote",
-    "remote", "config", "tag", "restore", "rm", "mv", "clean", "describe", "blame", "grep",
-    "shortlog", "cat-file", "apply", "init", "clone", "submodule", "diff-tree", "diff-index",
-    "diff-files", "for-each-ref", "show-ref", "rev-list", "reflog", "push", "help", "version",
-    "check-ignore", "gc", "prune", "count-objects", "fsck", "archive", "bundle", "format-patch",
-    "name-rev", "merge-base", "hash-object", "write-tree", "update-index", "notes", "maintenance",
-    "sparse-checkout", "stash", "whatchanged", "var", "verify-commit", "verify-tag", "show-branch",
-    "range-diff", "difftool", "cherry", "request-pull", "credential", "check-ref-format",
+# Órdenes propias de git: cualquier otro subcomando puede ser un alias, que puede esconder un push
+CONOCIDAS = {
+    "add", "am", "apply", "archive", "blame", "branch", "bundle", "cat-file", "check-ignore",
+    "check-ref-format", "checkout", "cherry", "cherry-pick", "clean", "clone", "commit",
+    "commit-tree", "config", "count-objects", "credential", "describe", "diff", "diff-files",
+    "diff-index", "diff-tree", "difftool", "fetch", "filter-branch", "for-each-ref",
+    "format-patch", "fsck", "gc", "grep", "hash-object", "help", "init", "log", "ls-files",
+    "ls-remote", "ls-tree", "maintenance", "merge", "merge-base", "mv", "name-rev", "notes",
+    "prune", "pull", "push", "range-diff", "rebase", "reflog", "remote", "request-pull",
+    "reset", "restore", "rev-list", "rev-parse", "revert", "rm", "shortlog", "show",
+    "show-branch", "show-ref", "sparse-checkout", "stash", "status", "submodule", "switch",
+    "symbolic-ref", "tag", "update-index", "update-ref", "var", "verify-commit", "verify-tag",
+    "version", "whatchanged", "worktree", "write-tree",
 }  # fmt: skip
 ALIAS_NO = {"switch", "checkout", "push", "config"}  # órdenes de git que no son alias
 # Palabras de shell que preceden a un comando (`then git push`, `{ git push; }`, `! git push`)
 PALABRAS_SHELL = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}"}
-# Qué puede ir directo a main: solo documentación y datos que no se ejecutan ni configuran nada.
-# FALLA CERRADO: lo que no esté aquí es código (`.php`, `Makefile`, `package.json`, `.svg`…), y
-# todo lo que cuelgue de una carpeta de código o de una oculta.
-CODIGO_CARPETAS = {"src", "tests", "test", "hooks", "scripts", "ops", "bin"}
-DOC_EXT = {
-    ".md", ".markdown", ".rst", ".adoc", ".asciidoc", ".png", ".jpg", ".jpeg", ".gif", ".webp",
-    ".avif", ".bmp", ".ico", ".pdf", ".mp3", ".mp4", ".wav", ".webm", ".csv", ".tsv", ".jsonl",
-}  # fmt: skip
-# Sin extensión o en `.txt` solo pasan estos: `requirements.txt` o `CMakeLists.txt` mandan.
-DOC_NOMBRES = {
-    "readme", "license", "licence", "copying", "notice", "authors", "contributors", "changelog",
-    ".gitignore", ".mailmap",
-}  # fmt: skip
-# Son Markdown, pero dan órdenes a los agentes: se paran por su nombre.
-ORDENES_AGENTE = {"claude.md", "claude.local.md", "agents.md", "gemini.md", "skill.md"}
 # Un directorio que el hook no puede saber (`$PWD`, `cd -`, una ruta que aún no existe…)
 INCIERTO = "\0?"
 
@@ -105,41 +81,11 @@ def consejo() -> str:
     )
 
 
-def msg_sin_rama() -> str:
-    return (
-        tr(
-            "el push depende de la rama actual y no se puede probar que no sea main/master",
-            "the push depends on the current branch, which may well be main/master",
-        )
-        + f". {consejo()}"
-    )
-
-
 def msg_config() -> str:
     return (
         tr(
             "la orden cambia la configuración de git y luego sube sin destino explícito",
             "the command changes the git config and then pushes without an explicit destination",
-        )
-        + f". {consejo()}"
-    )
-
-
-def msg_upstream() -> str:
-    return (
-        tr(
-            "la orden cambia el upstream y el push va ahí: puede ser main/master",
-            "the command changes the upstream and the push goes there: it may be main/master",
-        )
-        + f". {consejo()}"
-    )
-
-
-def msg_sin_repo() -> str:
-    return (
-        tr(
-            "no se puede saber desde qué carpeta sube y puede llegar a main/master",
-            "it is unknown which folder it pushes from and it may reach main/master",
         )
         + f". {consejo()}"
     )
@@ -424,10 +370,6 @@ def _preparar(comando: str) -> tuple[str, list[str]]:
     return comando, _sustituciones(comando)
 
 
-def _es_ref(cwd: str, ref: str, tipo: str) -> bool:
-    return _rama(cwd, "rev-parse", "--verify", "-q", f"{ref}^{{{tipo}}}") is not None
-
-
 class GitFallo(Exception):
     """git no arrancó, tardó o dio un error donde hacía falta su respuesta."""
 
@@ -468,110 +410,11 @@ def _ruta(base: str, nueva: str) -> str:
     return ruta if os.path.isdir(ruta) else INCIERTO
 
 
-def _clave(cwd: str) -> str:
-    if cwd == INCIERTO:
-        return INCIERTO
-    return _rama(cwd, "rev-parse", "--show-toplevel") or os.path.normpath(cwd)
-
-
-# Qué rama tendrá cada repo cuando corra el comando, que el hook lee antes de ejecutarlo (HEAD aún
-# es la de antes). Por repo (clave: su raíz): (época, última rama, todas las ramas posibles).
 # La «época» cuenta los separadores que no son `&&`: tras `a && b` si `b` corre es que `a` fue bien,
-# pero tras `a ; b` o `a || b` no se sabe si `a` (un `switch` que puede fallar) hizo lo que decía.
-# Sin entrada: la de HEAD ahora. "?" = no se sabe.
-_RAMA: dict[str, tuple[int, str, set[str]]] = {}
-_DEFECTO: list[tuple[int, str, set[str]] | None] = [None]  # un cambio en un repo no identificable
+# pero tras `a ; b` o `a || b` no se sabe si un `cd` anterior hizo lo que decía.
 _EPOCA = [0]
 # Cambios hechos por el propio comando que invalidan lo que el hook lee de la configuración
-_CAMBIOS = {"config": False, "upstream": False, "alias": False}
-
-
-def _anota_rama(trabajo: str, nueva: str) -> None:
-    """Un `switch`/`checkout`/`branch -m`… dejó (o puede haber dejado) `nueva` en el repo."""
-    if trabajo == INCIERTO:  # no se sabe en qué repo: vale para todos
-        entrada = (_EPOCA[0], "?", {"?"})
-        for k in _RAMA:
-            _RAMA[k] = entrada
-        _DEFECTO[0] = entrada
-        return
-    clave = _clave(trabajo)
-    previa = _RAMA.get(clave) or _DEFECTO[0]
-    todas = set(previa[2]) if previa else set()
-    todas.add(nueva)
-    _RAMA[clave] = (_EPOCA[0], nueva, todas)
-
-
-def _hay_estado(cwd: str) -> bool:
-    return (_RAMA.get(_clave(cwd)) or _DEFECTO[0]) is not None
-
-
-def _candidatas(cwd: str) -> set[str] | None:
-    """Ramas en las que puede estar el repo de `cwd` cuando llegue el push. None: no se sabe."""
-    if cwd == INCIERTO:
-        return None
-    entrada = _RAMA.get(_clave(cwd)) or _DEFECTO[0]
-    if entrada and entrada[0] == _EPOCA[0]:  # misma cadena `&&`: el cambio se hizo seguro
-        cand = {entrada[1]}
-    else:
-        cand = set(entrada[2]) if entrada else set()
-        r = _git_o_fallo(cwd, "rev-parse", "--abbrev-ref", "HEAD")
-        if "not a git repository" in r.stderr:
-            return None  # git fallará solo
-        if r.returncode != 0:  # un error no es «no hay rama»: sin ella no se sabe qué sube
-            raise GitFallo("git rev-parse HEAD")
-        cand.add(r.stdout.strip())
-    return None if "?" in cand else cand
-
-
-def _implicitos(cwd: str) -> list[tuple[str, str]] | None:
-    """(origen, destino) de un push sin destino: cada rama posible y la de su upstream."""
-    cands = _candidatas(cwd)
-    if cands is None:
-        return None
-    out: list[tuple[str, str]] = []
-    for c in sorted(cands):
-        out.append((c, c))
-        up = _rama(cwd, "rev-parse", "--abbrev-ref", "--symbolic-full-name", f"{c}@{{u}}")
-        if up and c != "HEAD":
-            out.append((c, up.split("/", 1)[1] if "/" in up else up))
-    return out
-
-
-def _limpia(ref: str) -> str:
-    for pref in ("refs/heads/", "heads/"):
-        if ref.startswith(pref):
-            return ref[len(pref) :]
-    return ref
-
-
-def _es_codigo(fichero: str) -> bool:
-    *carpetas, nombre = fichero.split("/")
-    if any(c.startswith(".") for c in carpetas) or (carpetas and carpetas[0] in CODIGO_CARPETAS):
-        return True
-    if nombre.lower() in ORDENES_AGENTE:
-        return True
-    base, ext = os.path.splitext(nombre.lower())
-    return not (ext in DOC_EXT or (ext in ("", ".txt") and base in DOC_NOMBRES))
-
-
-def _codigo_hacia(cwd: str, remoto: str, destino: str, origen: str) -> list[str] | None:
-    """Ficheros de código que `origen` cambia respecto a `<remoto>/<destino>`.
-
-    None si no hay con qué comparar: no es un repo (git fallará solo) o la rama remota no existe en
-    local (primer push). Si git falla o tarda, `GitFallo`: eso no es «no hay código»."""
-    ref = f"refs/remotes/{remoto}/{destino}"
-    r = _git_o_fallo(cwd, "rev-parse", "--verify", "-q", ref)
-    if r.returncode == 1 or "not a git repository" in r.stderr:
-        return None
-    if r.returncode != 0:
-        raise GitFallo("git rev-parse")
-    # `--no-renames`: renombrar `a.py` a `a.md` también quita código. `-z`: nombres sin comillas.
-    r = _git_o_fallo(
-        cwd, "diff", "--name-only", "--no-renames", "-z", f"{ref}...{origen}", "--", timeout=10
-    )
-    if r.returncode != 0:
-        raise GitFallo("git diff")
-    return [f for f in r.stdout.split("\0") if f and _es_codigo(f)]
+_CAMBIOS = {"config": False, "alias": False}
 
 
 def _prepara(
@@ -612,7 +455,7 @@ def _expande_alias(seg: list[str], entorno: dict[str, str], cwd: str) -> list[st
         if not seg or os.path.basename(seg[0]) != "git":
             return seg
         i, trabajo, _ = _cabeza(seg, cwd, entorno)
-        if i >= len(seg) or seg[i] in ALIAS_NO or seg[i] in CAMBIAN_COMMITS | INOCUAS:
+        if i >= len(seg) or seg[i] in ALIAS_NO or seg[i] in CONOCIDAS:
             return seg
         valor = _alias(seg[1:i], entorno, trabajo, seg[i])
         if not valor or valor.startswith("!"):
@@ -655,120 +498,13 @@ def _cabeza(seg: list[str], cwd: str, entorno: dict[str, str]) -> tuple[int, str
     return i, trabajo, config
 
 
-def _rama_de_checkout(cwd: str, a: str) -> str | None:
-    """`git checkout <a>`: la rama (local, o creada por git desde `<remoto>/<a>`), "?" si deja HEAD
-    suelta o no se sabe qué es, None si `a` es una ruta."""
+def _config_push(cwd: str) -> list[str]:
+    """Los refspec de `remote.*.push`: mandan en un push sin destino. Se lee la configuración real
+    (local, global y del sistema)."""
     if cwd == INCIERTO:
-        return "?"
-    if _rama(cwd, "rev-parse", "--verify", "-q", f"refs/heads/{a}"):
-        return a
-    remotas = _rama(cwd, "for-each-ref", "--format=%(refname:strip=3)", "refs/remotes") or ""
-    if a in remotas.split():
-        return a  # DWIM: crea la rama local a partir de `<remoto>/<a>`
-    if _es_ref(cwd, a, "commit"):
-        return "?"  # un commit, una etiqueta o `origin/x`: HEAD queda suelta
-    # ni rama ni commit: una ruta. Si no existe puede que la cree otro comando del mismo compuesto
-    return None if os.path.exists(os.path.join(cwd, a)) else "?"
-
-
-def _cambio_de_rama(seg: list[str], i: int, trabajo: str) -> tuple[str | None, bool, bool]:
-    """De un `git switch|checkout …` (`seg[i]` es el subcomando): la rama a la que va (None si no
-    cambia, "?" si no se sabe) y si además la mueve (`-B`, `-C`). `checkout <ruta>`, `checkout
-    <ref> <ruta>`, `checkout <ref> -- <ruta>` y `-p` restauran ficheros y no cambian de rama;
-    `checkout <commit>` la deja suelta (`?`). Acepta formas pegadas (`-Bmain`, `--create=main`)."""
-    es_checkout = seg[i] == "checkout"
-    args = seg[i + 1 :]
-    creadoras = "bB" if es_checkout else "cC"
-    restaura = False
-    if es_checkout and "--" in args:
-        k = args.index("--")
-        restaura = bool(args[k + 1 :])  # `checkout main --` (sin rutas) sí cambia de rama
-        args = args[:k]
-    rama: str | None = None
-    mueve = crea = suelta = sigue = parche = False
-    pos: list[str] = []
-    j = 0
-    while j < len(args):
-        a = args[j]
-        if a == "-":  # la rama anterior
-            pos.append(a)
-        elif a.startswith("--"):
-            nombre, _, valor = a.partition("=")
-            if nombre in ("--create", "--force-create", "--orphan"):
-                crea = True
-                mueve = mueve or nombre == "--force-create"
-                if valor:
-                    rama = valor
-                elif j + 1 < len(args):
-                    rama = args[j + 1]
-                    j += 1
-                else:
-                    rama = "?"
-            elif nombre == "--detach":
-                suelta = True
-            elif nombre == "--track":
-                sigue = True
-            elif nombre == "--patch":
-                parche = True
-        elif a.startswith("-") and len(a) > 1:
-            for k, letra in enumerate(a[1:], 1):
-                if letra in creadoras:
-                    crea = True
-                    mueve = mueve or letra.isupper()
-                    if a[k + 1 :]:
-                        rama = a[k + 1 :]
-                    elif j + 1 < len(args):
-                        rama = args[j + 1]
-                        j += 1
-                    else:
-                        rama = "?"
-                    break
-                suelta = suelta or letra == "d"
-                sigue = sigue or letra == "t"
-                parche = parche or (es_checkout and letra == "p")
-        else:
-            pos.append(a)
-        j += 1
-    # crear una rama desde `<remoto>/x` o con `--track` fija su upstream
-    upstream = sigue or (crea and bool(pos))
-    if parche or (restaura and not crea):
-        return None, False, False
-    if not crea:
-        if suelta:
-            return "?", False, False
-        if es_checkout and len(pos) > 1:
-            return None, False, False  # `checkout <ref> <ruta>…`
-        if not pos:
-            return None, False, False
-        if pos[0] == "-" or sigue:  # `-t origin/x` crea la rama local `x`
-            rama = "?"
-        elif es_checkout:
-            rama = _rama_de_checkout(trabajo, pos[0])
-        else:
-            rama = pos[0]
-    if rama and (rama == "-" or any(c in rama for c in "$`*?[@{\\")):
-        rama = "?"
-    return rama, mueve, upstream
-
-
-def _protegidas_locales(cwd: str) -> list[tuple[str, str]]:
-    """Pares (rama, rama) de las ramas protegidas que existen en local: lo que sube `--all`, el
-    modo `matching` o un refspec con comodín."""
-    return [
-        (p, p)
-        for p in sorted(PROTEGIDAS)
-        if _rama(cwd, "rev-parse", "--verify", "-q", f"refs/heads/{p}")
-    ]
-
-
-def _config_push(cwd: str) -> tuple[list[str], str]:
-    """Lo que el repo tiene configurado para un push sin destino: los refspec de `remote.*.push`
-    y `push.default`. Se lee la configuración real (local, global y del sistema)."""
-    if cwd == INCIERTO:
-        return [], "simple"
+        return []
     lineas = (_rama(cwd, "config", "--get-regexp", r"^remote\..*\.push$") or "").splitlines()
-    refs = [ln.split(None, 1)[1].strip() for ln in lineas if len(ln.split(None, 1)) == 2]
-    return refs, (_rama(cwd, "config", "--get", "push.default") or "simple").lower()
+    return [ln.split(None, 1)[1].strip() for ln in lineas if len(ln.split(None, 1)) == 2]
 
 
 def _escribe_config(args: list[str]) -> bool:
@@ -805,14 +541,6 @@ def _escribe_config(args: list[str]) -> bool:
     return sum(1 for a in args if not a.startswith("-")) >= 2
 
 
-def _renombra_rama(args: list[str]) -> bool:
-    """¿`git branch` con `-m`/`-M`/`--move` (renombra, quizá la rama actual)?"""
-    return any(
-        a == "--move" or (a.startswith("-") and not a.startswith("--") and set(a) & set("mM"))
-        for a in args
-    )
-
-
 def _subcomando_git(seg: list[str]) -> str | None:
     """Subcomando de un `git [opciones] <subcomando> …` (ya sin envoltorios), o None."""
     if not seg or os.path.basename(seg[0]) != "git":
@@ -823,36 +551,9 @@ def _subcomando_git(seg: list[str]) -> str | None:
     return seg[i] if i < len(seg) else None
 
 
-def _es_riesgo(seg: list[str]) -> bool:
-    """¿Es una orden de git que crea o mueve commits o ramas, o que el hook no conoce (alias)?"""
-    sub = _subcomando_git(seg)
-    return sub is not None and (
-        sub in CAMBIAN_COMMITS or sub in ("switch", "checkout") or sub not in INOCUAS
-    )
-
-
-def _cambia_commits(comando: str) -> bool:
-    """¿Alguna orden de `comando` (también dentro de `sh -c`, `eval`, comillas invertidas y `$(…)`)
-    mueve ramas o commits?"""
-    texto, bajo = _preparar(comando)
-    if any(_cambia_commits(b) for b in bajo):
-        return True
-    for seg in _segmentos(_tokens(texto)):
-        seg, _, _ = desenvolver(seg)
-        if _es_riesgo(seg):
-            return True
-        es_shell = seg and (os.path.basename(seg[0]) in SHELLS or seg[0] == "eval")
-        if es_shell and any(_cambia_commits(t) for t in seg[1:] if " " in t or "git" in t):
-            return True
-    return False
-
-
-def _analiza_push(args: list[str], cwd: str, commits_antes: bool = False) -> str | None:
-    """`args`: lo que sigue a `git push`. Devuelve el motivo del rechazo o None.
-    `commits_antes`: el mismo comando crea commits o mueve ramas antes del push (no se pueden
-    comparar). FALLA CERRADO: si el push puede ir a main/master y el hook no puede probar lo
-    contrario (rama o directorio inciertos), se deniega."""
-    fuerza = mirror = borra = todas = False
+def _analiza_push(args: list[str], cwd: str) -> str | None:
+    """`args`: lo que sigue a `git push`. Devuelve el motivo del rechazo o None."""
+    fuerza = mirror = borra = False
     pos: list[str] = []
     i = 0
     while i < len(args):
@@ -868,8 +569,6 @@ def _analiza_push(args: list[str], cwd: str, commits_antes: bool = False) -> str
                 mirror = True
             elif _abrevia(nombre, "--delete") or _abrevia(nombre, "--prune"):
                 borra = True
-            elif _abrevia(nombre, "--all") or _abrevia(nombre, "--branches"):
-                todas = True
             elif nombre in PUSH_CON_VALOR and "=" not in a:
                 i += 1
         elif a.startswith("-") and len(a) > 1:
@@ -899,137 +598,20 @@ def _analiza_push(args: list[str], cwd: str, commits_antes: bool = False) -> str
             + f". {consejo()}"
         )
     refspecs = pos[1:] if pos else []
-    remoto = pos[0] if pos else _remoto_por_defecto(cwd)
-    destinos: set[str] = set()
-    pares: list[tuple[str, str]] = []  # (origen, destino) para vigilar lo que va a main
-    peligro = fuerza or borra
-    desconocido = False  # un destino con variables o comodines
-    origen_incierto = False  # `$X:main`: no se puede comparar qué sube a main
-    sin_rama = False  # el destino sale de HEAD o de la rama actual y no se puede saber cuál es
-    glob = False  # un refspec con comodín puede subir la `main` local
-    if not refspecs:
+    if not refspecs:  # `remote.<r>.push` manda cuando la línea de órdenes no dice nada
         if _CAMBIOS["config"]:
             return msg_config()
-        de_config, modo = _config_push(cwd)
-        refspecs = de_config  # `remote.<r>.push` manda cuando la línea de órdenes no dice nada
-        if not refspecs:
-            if _CAMBIOS["upstream"] and modo in ("upstream", "tracking"):
-                return msg_upstream()
-            implicitos = _implicitos(cwd)
-            if implicitos is None:
-                sin_rama = True
-            else:
-                pares += implicitos
-                destinos |= {d for _, d in implicitos}
-            if modo == "matching":  # sube todas las ramas que existen en los dos lados
-                pares += _protegidas_locales(cwd)
+        refspecs = _config_push(cwd)
     for ref in refspecs:
-        mas = ref.startswith("+")
-        ref = ref.lstrip("+")
-        if ":" in ref:
-            src, dst = ref.split(":", 1)
-            if not src:
-                peligro = True  # `:rama` borra la rama remota
-        else:
-            src, dst = ref, ref
-        dst = _limpia(dst)
-        glob = glob or "*" in ref
-        de_head = src in HEAD_ALIAS or not src
-        if dst in HEAD_ALIAS or (not dst and src in HEAD_ALIAS):
-            cands = _candidatas(cwd)
-            if cands is None:
-                sin_rama = True
-            else:
-                for c in sorted(cands):
-                    destinos.add(c)
-                    pares.append((c if de_head else src, c))
-        elif not dst or any(c in dst for c in "$`*?[@{"):
-            desconocido = True
-        else:
-            destinos.add(dst)
-            if src and not de_head and any(c in src for c in "$`*?[{"):
-                origen_incierto = origen_incierto or dst in PROTEGIDAS  # no se puede comparar
-            elif src and de_head:
-                cands = _candidatas(cwd)
-                if cands is None:
-                    sin_rama = True
-                else:
-                    pares += [(c, dst) for c in sorted(cands)]
-            elif src:
-                pares.append((src, dst))
-        peligro = peligro or mas
-    if peligro:
+        # `+rama` fuerza y `:rama` borra la rama remota
+        borra = borra or ref.startswith("+") or (ref.startswith(":") and len(ref) > 1)
+    if fuerza or borra:
         return tr(
             "forzar o borrar una rama remota reescribe lo subido. Si tu rama se ha quedado atrás, "
             "une la principal en ella; si hay que rehacerla, sube una rama nueva",
             "forcing or deleting a remote branch rewrites what was pushed. If your branch is "
             "behind, merge the main branch into it; to redo it, push a new branch",
         )
-    if AJUSTES["directo"]:  # proyecto sin PRs: subir a main es su forma de entregar
-        return None
-    principales = _principales(cwd, remoto)
-    if todas or glob:  # `--all` y los comodines suben también la `main` local
-        pares += [(p, p) for p in sorted(principales) if _es_ref(cwd, f"refs/heads/{p}", "commit")]
-    es_direccion = "/" in remoto or ":" in remoto  # no hay copia local con la que comparar
-    if es_direccion and destinos & principales:
-        return (
-            tr(
-                "sube a la principal de una dirección suelta: no se puede comparar qué lleva",
-                "the target is the main branch of a bare URL: what it carries cannot be compared",
-            )
-            + f". {consejo()}"
-        )
-    if origen_incierto:
-        return (
-            tr(
-                "el push a main/master sale de un origen que no se puede comprobar",
-                "the push to main/master comes from a source that cannot be checked",
-            )
-            + f". {consejo()}"
-        )
-    if cwd == INCIERTO:
-        if destinos & PROTEGIDAS or desconocido or sin_rama:
-            return msg_sin_repo()
-        return None
-    if (sin_rama and (commits_antes or _hay_estado(cwd))) or (desconocido and commits_antes):
-        return msg_sin_rama()
-    return _vigila_main(cwd, remoto, pares, principales, commits_antes)
-
-
-def _vigila_main(
-    cwd: str,
-    remoto: str,
-    pares: list[tuple[str, str]],
-    principales: set[str],
-    commits_antes: bool = False,
-) -> str | None:
-    """Push no forzado: a main/master solo llega documentación; el código, por rama y PR."""
-    for origen, destino in pares:
-        if destino not in principales:
-            continue
-        if commits_antes or (
-            _rama(cwd, "rev-parse", "--git-dir") and not _es_ref(cwd, origen, "commit")
-        ):
-            return (
-                tr(
-                    f"el push a {destino} va en la misma orden que crea o mueve commits o ramas",
-                    f"the push to {destino} is in the same command that creates or moves commits",
-                )
-                + f". {consejo()}"
-            )
-        codigo = _codigo_hacia(cwd, remoto, destino, origen)
-        if codigo:
-            lista = ", ".join(codigo[:3]) + (" …" if len(codigo) > 3 else "")
-            return tr(
-                f"el push a {destino} lleva código o configuración ({lista}). Súbelo a una rama "
-                "(`git switch -c <rama>`, `git push -u <remoto> <rama>`) y abre un PR. "
-                "Con «Abrir PRs» encendido el código no sube directo; si este proyecto no usa PRs, "
-                "la persona puede apagarlo en Ajustes → Por proyecto",
-                f"the push to {destino} carries code or config ({lista}). Push it to a branch "
-                "(`git switch -c <branch>`, `git push -u <remote> <branch>`) and open a PR. "
-                "With “Open PRs” on, code does not go straight there; if this project has no PRs, "
-                "the person can turn it off in Settings → By project",
-            )
     return None
 
 
@@ -1042,14 +624,16 @@ _GH_REF_MAIN = re.compile(r"(?:^|[/=\s'\"])(?:refs/)?heads/(?:main|master)(?![\w
 _GH_GRAPHQL_REF = re.compile(
     r"\b(updateRef|deleteRef|createRef|createCommitOnBranch|mergeBranch)\b"
 )
+
+
 _GH_CONTENIDO = re.compile(r"(?:^|/)repos/[^/]+/[^/]+/(contents/|merges(?=$|[?/]))")
 
 
-def _gh_api_contenido(args: list[str], cwd: str) -> str | None:
-    """`PUT|DELETE …/contents/<fichero>` y `POST …/merges` escriben en una rama sin pasar por git.
-    Solo pasan si nombran una rama que no es la principal."""
+def _gh_api_contenido(args: list[str]) -> str | None:
+    """`PUT|DELETE …/contents/<fichero>` y `POST …/merges` escriben en el remoto sin pasar por git:
+    sin permiso de subir, tampoco."""
     hallado = next((m for a in args if (m := _GH_CONTENIDO.search(unquote(a)))), None)
-    if AJUSTES["directo"] or not hallado:
+    if AJUSTES["push"] or not hallado:
         return None
     metodo = ""
     for k, t in enumerate(args):
@@ -1057,21 +641,16 @@ def _gh_api_contenido(args: list[str], cwd: str) -> str | None:
             metodo = args[k + 1].upper()
         elif m := re.match(r"(?:-X=?|--method=)(\w+)$", t):
             metodo = m.group(1).upper()
-    contenidos = hallado.group(1) == "contents/"
     campos = any(t.split("=")[0] in _GH_CAMPOS or re.match(r"-[fF]\S", t) for t in args)
-    escribe = metodo in ("PUT", "DELETE") if contenidos else (metodo or "POST") == "POST" and campos
+    if hallado.group(1) == "contents/":
+        escribe = metodo in ("PUT", "DELETE")
+    else:
+        escribe = (metodo or "POST") == "POST" and campos
     if not escribe:
         return None
-    nombre = "branch" if contenidos else "base"
-    ramas = [m.group(1) for a in args if (m := re.search(rf"(?:^|-[fF]|=){nombre}=(.*)$", a))]
-    legibles = ramas and not any("$" in r or "`" in r for r in ramas)
-    if legibles and not {_limpia(r) for r in ramas} & _principales(cwd, "origin"):
-        return None
     return tr(
-        "`gh api` escribe en la rama principal sin pasar por un PR: nombra otra rama "
-        f"(`-f {nombre}=<rama>`) y abre un PR",
-        "`gh api` writes to the main branch without a PR: name another branch "
-        f"(`-f {nombre}=<branch>`) and open a PR",
+        "este proyecto no permite subir, tampoco con `gh api` (se cambia en Ajustes)",
+        "this project does not allow pushing, not with `gh api` either (change it in Settings)",
     )
 
 
@@ -1083,7 +662,7 @@ def _gh_api_refs(seg: list[str], cwd: str) -> str | None:
     if len(seg) < 3 or os.path.basename(seg[0]) != "gh" or "api" not in seg[1:3]:
         return None
     args = seg[1:]
-    if motivo := _gh_api_contenido(args, cwd):
+    if motivo := _gh_api_contenido(args):
         return motivo
     texto = unquote(" ".join(args))
     graphql = "graphql" in args and bool(_GH_GRAPHQL_REF.search(texto))
@@ -1103,8 +682,8 @@ def _gh_api_refs(seg: list[str], cwd: str) -> str | None:
         )
     if graphql or escribe:
         return tr(
-            "`gh api` que mueve main/master se salta la revisión: la principal avanza con PR",
-            "`gh api` moving main/master skips review: the main branch moves through a PR",
+            "`gh api` que mueve main/master se salta los hooks: sube con `git push`",
+            "`gh api` moving main/master skips the hooks: use `git push`",
         )
     return None
 
@@ -1134,7 +713,7 @@ def _alias_shell(seg: list[str], entorno: dict[str, str], cwd: str) -> tuple[str
     los argumentos que git le añade, y el directorio donde corre. Los que empiezan por `!` no los
     expande `_expande_alias`: sin esto el push de dentro pasaba."""
     sub = _subcomando_git(seg)
-    if not sub or sub in ALIAS_NO or sub in CAMBIAN_COMMITS or sub in INOCUAS:
+    if not sub or sub in ALIAS_NO or sub in CONOCIDAS:
         return None
     i, trabajo, _ = _cabeza(seg, cwd, entorno)
     valor = _alias(seg[1:i], entorno, trabajo, sub)
@@ -1145,54 +724,16 @@ def _alias_shell(seg: list[str], entorno: dict[str, str], cwd: str) -> tuple[str
     return f"{valor[1:]} {args}".strip(), raiz
 
 
-_MUEVE_RAMA = {"switch", "checkout", "symbolic-ref", "branch", "rebase", "worktree", "update-ref"}
-
-
-def _mueve_rama(comando: str) -> bool:
-    """¿Alguna orden de `comando` puede dejar el repo en otra rama (o no se sabe qué hace)?"""
-    texto, bajo = _preparar(comando)
-    if any(_mueve_rama(b) for b in bajo):
-        return True
-    for seg in _segmentos(_tokens(texto)):
-        seg, _, _ = desenvolver(seg)
-        sub = _subcomando_git(seg)
-        if sub and (sub in _MUEVE_RAMA or sub not in INOCUAS | CAMBIAN_COMMITS):
-            return True
-        es_shell = seg and (os.path.basename(seg[0]) in SHELLS or seg[0] == "eval")
-        if es_shell and any(_mueve_rama(t) for t in seg[1:] if " " in t or "git" in t):
-            return True
-    return False
-
-
 def _abrevia(escrita: str, opcion: str) -> bool:
     """git admite una opción larga a medias si no es ambigua (`--mi`, `--de`). Las ambiguas las
     rechaza él, así que denegarlas tampoco quita nada."""
     return len(escrita) >= 3 and opcion.startswith(escrita)
 
 
-def _principales(cwd: str, remoto: str) -> set[str]:
-    """`main`, `master` y la que el remoto marque como suya (`refs/remotes/<remoto>/HEAD`)."""
-    ref = _rama(cwd, "symbolic-ref", "-q", f"refs/remotes/{remoto}/HEAD") or ""
-    prefijo = f"refs/remotes/{remoto}/"
-    return PROTEGIDAS | ({ref[len(prefijo) :]} if ref.startswith(prefijo) else set())
-
-
-def _remoto_por_defecto(cwd: str) -> str:
-    """A dónde va un push sin remoto, con el mismo orden que git."""
-    rama = _rama(cwd, "rev-parse", "--abbrev-ref", "HEAD") or ""
-    for clave in (f"branch.{rama}.pushRemote", "remote.pushDefault", f"branch.{rama}.remote"):
-        valor = _rama(cwd, "config", "--get", clave)
-        if valor:
-            return valor
-    remotos = (_rama(cwd, "remote") or "").split()
-    return remotos[0] if len(remotos) == 1 else "origin"
-
-
 def _git_push(
     seg: list[str],
     cwd: str,
     con_xargs: bool = False,
-    commits_antes: bool = False,
     previo: dict[str, str] | None = None,
 ) -> str | None:
     """Si `seg` es un `git push`, lo analiza. `cwd` ya incluye los `cd` anteriores y `previo` las
@@ -1226,7 +767,7 @@ def _git_push(
             "`git -c …` antes de `push` puede cambiar a dónde y qué sube: quítalo",
             "`git -c …` before `push` can change where and what it pushes: remove it",
         )
-    return _analiza_push(seg[i + 1 :], trabajo, commits_antes)
+    return _analiza_push(seg[i + 1 :], trabajo)
 
 
 def _entorno_git(entorno: dict[str, str], seg: list[str]) -> bool:
@@ -1260,7 +801,6 @@ def _evalua(
     cwd: str,
     nivel: int,
     con_xargs: bool = False,
-    commits_antes: bool = False,
     entorno: dict[str, str] | None = None,
     salida: dict[str, Any] | None = None,
 ) -> str | None:
@@ -1282,11 +822,10 @@ def _evalua(
         # sustituciones de comandos (comillas invertidas, `$(…)` entre comillas dobles):
         texto, bajo = _preparar(comando)
         for cuerpo in bajo:
-            motivo = _evalua(cuerpo, cwd, nivel + 1, con_xargs, commits_antes, entorno)
+            motivo = _evalua(cuerpo, cwd, nivel + 1, con_xargs, entorno)
             if motivo:
                 return motivo
-            commits_antes = commits_antes or _cambia_commits(cuerpo)
-        return _recorre(texto, cwd, nivel, con_xargs, commits_antes, entorno, salida)
+        return _recorre(texto, cwd, nivel, con_xargs, entorno, salida)
     finally:
         if salida is not None:
             salida["entorno"] = entorno
@@ -1297,7 +836,6 @@ def _recorre(
     cwd: str,
     nivel: int,
     con_xargs: bool,
-    commits_antes: bool,
     exportado: dict[str, str],
     salida: dict[str, Any] | None,
 ) -> str | None:
@@ -1336,7 +874,7 @@ def _recorre(
             if salida is not None:
                 salida["cwd"] = cwd
             continue
-        motivo = _git_push(seg, cwd, con_xargs, commits_antes, exportado)
+        motivo = _git_push(seg, cwd, con_xargs, exportado)
         if motivo:
             return motivo
         motivo = _gh_api_refs(seg, cwd_seg)
@@ -1346,33 +884,11 @@ def _recorre(
         heredado = {**exportado, **{k: v for k, v in entorno.items() if k.startswith("GIT_")}}
         sub = _subcomando_git(limpio)
         if sub:
-            i, trabajo, _ = _cabeza(limpio, cwd_seg, entorno)
-            args = limpio[i + 1 :]
-            if sub in CAMBIAN_COMMITS:
-                commits_antes = True
-            if sub == "branch" and any(
-                a in ("--set-upstream-to", "--track", "--unset-upstream")
-                or a.startswith(("--set-upstream-to=", "--track="))
-                or (a.startswith("-") and not a.startswith("--") and set(a) & set("ut"))
-                for a in args
-            ):
-                _CAMBIOS["upstream"] = True
-            if sub in ("switch", "checkout"):
-                nueva, mueve, upstream = _cambio_de_rama(limpio, i, trabajo)
-                if nueva:
-                    _anota_rama(trabajo, nueva)
-                _CAMBIOS["upstream"] = _CAMBIOS["upstream"] or upstream
-                commits_antes = commits_antes or mueve
-            elif sub == "config" and _escribe_config(args):
+            i, _, _ = _cabeza(limpio, cwd_seg, entorno)
+            if sub == "config" and _escribe_config(limpio[i + 1 :]):
                 _CAMBIOS["config"] = True
-                _CAMBIOS["alias"] |= any(a.lower().startswith("alias.") for a in args)
-            elif sub == "branch" and _renombra_rama(args):
-                _anota_rama(trabajo, "?")  # renombra la rama actual: ya no se sabe cómo se llama
-            elif sub == "symbolic-ref":
-                _anota_rama(trabajo, "?")
-            elif sub == "rebase" and sum(1 for a in args if not a.startswith("-")) >= 2:
-                _anota_rama(trabajo, "?")  # `rebase <base> <rama>` deja HEAD en <rama>
-            elif sub not in CAMBIAN_COMMITS and sub not in INOCUAS:
+                _CAMBIOS["alias"] |= any(a.lower().startswith("alias.") for a in limpio[i + 1 :])
+            elif sub not in CONOCIDAS:
                 if _CAMBIOS["alias"]:
                     return (
                         tr(
@@ -1384,21 +900,14 @@ def _recorre(
                 alias = _alias_shell(limpio, entorno, cwd_seg)
                 if alias:  # un alias de shell: se mira lo que hace de verdad
                     cuerpo, raiz = alias
-                    motivo = _evalua(cuerpo, raiz, nivel + 1, con_xargs, commits_antes, heredado)
+                    motivo = _evalua(cuerpo, raiz, nivel + 1, con_xargs, heredado)
                     if motivo:
                         return motivo
-                    if _cambia_commits(cuerpo):
-                        commits_antes = True
-                    if _mueve_rama(cuerpo):
-                        _anota_rama(trabajo, "?")
-                else:
-                    commits_antes = True  # ¿un alias que no se ve? se supone lo peor
-                    _anota_rama(trabajo, "?")
         if limpio and base in ENVOLTORIOS:  # `flock l -c "git push …"`, `watch 'git push …'`
             for tok in limpio[1:]:
                 palabra = os.path.basename(tok.split(None, 1)[0]) if tok.split() else ""
                 if " " in tok and (palabra in OBJETIVOS or palabra in SHELLS):
-                    motivo = _evalua(tok, cwd_seg, nivel + 1, con_xargs, commits_antes, heredado)
+                    motivo = _evalua(tok, cwd_seg, nivel + 1, con_xargs, heredado)
                     if motivo:
                         return motivo
         if limpio and limpio[0] == "eval":  # `eval "git push --force origin main"`
@@ -1409,13 +918,11 @@ def _recorre(
                 cwd_seg,
                 nivel + 1,
                 con_xargs or "xargs" in envoltorios,
-                commits_antes,
                 heredado,
                 dentro,
             )
             if motivo:
                 return motivo
-            commits_antes = commits_antes or _cambia_commits(interior)
             # lo que el `eval` exporta, cambia o quita, y su `cd`, siguen valiendo después; el
             # prefijo del `eval` (`GIT_DIR=x eval …`) no, salvo que lo toque dentro
             final = dentro.get("entorno", heredado)
@@ -1437,12 +944,10 @@ def _recorre(
                             cwd_seg,
                             nivel + 1,
                             con_xargs or "xargs" in envoltorios,
-                            commits_antes,
                             heredado,
                         )
                         if motivo:
                             return motivo
-                        commits_antes = commits_antes or _cambia_commits(limpio[k + 1])
                     break
     return None
 
@@ -1451,10 +956,8 @@ def evaluar(comando: str, cwd: str) -> str | None:
     """Motivo por el que el comando se deniega, o None si este hook no tiene nada que decir."""
 
     def una() -> str | None:
-        _RAMA.clear()
-        _DEFECTO[0] = None
         _EPOCA[0] = 0
-        _CAMBIOS.update(config=False, upstream=False, alias=False)
+        _CAMBIOS.update(config=False, alias=False)
         return _evalua(comando, cwd or os.getcwd(), 0)
 
     # también con las líneas partidas unidas: entre comillas dobles, `\\` llega como `\`
@@ -1470,10 +973,10 @@ def evaluar(comando: str, cwd: str) -> str | None:
         return tr(
             f"git ha fallado o ha tardado al comprobar esta orden ({e}) y no se puede saber qué "
             "sube. Repítela; si sigue igual, mira `git status` y `git fetch`, o sube a una rama "
-            "nueva nombrando el remoto y la rama y abre un PR",
+            "nueva nombrando el remoto y la rama",
             f"git failed or timed out while checking this command ({e}), so it is unknown what "
             "it sends. Run it again; if it persists, check `git status` and `git fetch`, or push "
-            "a new branch naming the remote and the branch and open a PR",
+            "a new branch naming the remote and the branch",
         )
 
 
@@ -1516,7 +1019,6 @@ def main(args: list[str] | None = None) -> None:
     AJUSTES.update(
         lang="en" if "en" in args else "es",
         push="--no-push" not in args,
-        directo="--directo" in args,
     )
     # Sin `try`: si algo falla, sale con error y decide la envoltura (`bandeja.guardas.comando`)
     leido = entrada()

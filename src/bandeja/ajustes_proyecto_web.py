@@ -127,7 +127,6 @@ async def _git(nucleo: Nucleo, sid: str) -> dict[str, Any]:
         "repoUrl": url,
         "remote": efectivo.remote,
         "push": efectivo.push,
-        "pr": efectivo.pr,
         "merge": efectivo.merge,
         # lo de todos los proyectos: el fichero y, si el proyecto lo cambia en él, su override
         "estandar": cfg.git_de(sid).model_dump(),
@@ -311,7 +310,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         scope_de(nucleo, sid)
         cambios = cambios_de(body, git_proyectos.CAMPOS)
         version = entero(body, "if_version")
-        git_proyectos.guardar(store, sid, cambios, if_version=version, cfg=cfg)
+        git_proyectos.guardar(store, sid, cambios, if_version=version)
         return JSONResponse(await detalle(nucleo, sid))
 
     return [

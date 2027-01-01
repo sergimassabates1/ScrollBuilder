@@ -60,11 +60,10 @@ Gemini. Si la página de Gemini no puede hablar con tu equipo, deja de enviar a 
   de tus proyectos. Hay reglas, pero **no es una caja de arena**: no la instales junto a datos que no
   puedas permitirte que se filtren.
 - **Solo se abre en tu ordenador** hasta que actives el acceso remoto o vincules tu cuenta. Desde fuera pide tu contraseña o, si la vinculaste, tu cuenta.
-- **Subir código y abrir PR vienen apagados** en una instalación nueva, y la telemetría también salvo
+- **Subir y fusionar código vienen apagados** en una instalación nueva, y la telemetría también salvo
   que digas que sí (incluye cuántas veces falla cada parte y el tipo de error, nunca el mensaje).
-- **Con «Abrir PRs» encendido, Claude no sube código directo a la rama principal:** lo sube a una rama
-  y abre un PR. Si un proyecto no usa PRs, apágalo en **Ajustes → Por proyecto**. Es una guarda contra
-  despistes en las sesiones de Claude (Codex y OpenCode van sin ella).
+- **Scroll Builder nunca abre PR:** lo que Claude cambia sube directo a tu rama principal, si dejas
+  subir. En un repositorio que solo admita cambios por PR no podrá publicar.
 
 Lee [las notas completas](docs/guia.md#seguridad-y-privacidad) antes de instalar.
 

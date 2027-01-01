@@ -81,7 +81,7 @@ A la persona solo le preguntas lo suyo:
 - **Estrategia:** a quién se sirve, qué se deja de hacer, qué proyecto va antes.
 - **Gusto que pidió decidir**, y lo que solo sabe o tiene ella (una clave, qué quiso decir).
 
-Subir una rama, abrir un PR o un despliegue que se puede deshacer no se preguntan, si el proyecto lo permite. Lo demás lo decides, lo haces y lo dices en la entrega: qué elegiste y qué descartaste. **Si dudas de si algo es legal o de si se puede deshacer, pregunta.** Antes de preguntar:
+Subir el código o un despliegue que se puede deshacer no se preguntan, si el proyecto lo permite. Lo demás lo decides, lo haces y lo dices en la entrega: qué elegiste y qué descartaste. **Si dudas de si algo es legal o de si se puede deshacer, pregunta.** Antes de preguntar:
 1. Si lo que recomiendas no toca nada de lo de arriba ni deja vencer una obligación, hazlo.
 2. Si lo puedes comprobar tú (ejecutar, mirar una captura, leer la fuente), compruébalo.
 3. Si ya está preguntado (`question` o `qlog`), no lo repitas sin algo nuevo.
@@ -112,8 +112,8 @@ en segundo plano y adelanta lo que no use la gráfica. No escribas tú `gpu/main
 gráfica la orden corre igual.
 
 ## Si la tarea toca código en GitHub
-- Pon el código de la tarea en la rama (`feat/<id>-…`) y en el título del PR: así la ficha enseña su
-  rama, su PR y su fase (`bandeja tablero github` lo lee ya).
+- Pon el código de la tarea en la rama (`feat/<id>-…`) y en el mensaje del commit: así la ficha enseña su
+  rama y su fase. Scroll Builder nunca abre PRs: el cambio va a la principal, o por la cola si está encendida (`bandeja tablero github` lo lee ya).
 - Con el PR sin fusionar (o fusionado y sin desplegar, si el proyecto tiene `despliegue`) no pasa a
   `done`: la escritura se rechaza. No es un error que rodear: fusiónalo, ciérralo o deja la tarea
   abierta.

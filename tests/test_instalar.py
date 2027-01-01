@@ -778,10 +778,11 @@ def test_una_instalacion_nueva_no_sube_ni_fusiona_y_se_puede_encender(tmp_path: 
     assert "Bash(gh pr create*)" in deny
     assert not [r for r in allow if "push" in r or "gh pr" in r]
 
-    encendida = re.sub(r"(push|pr|merge) = false", r"\1 = true", ruta.read_text("utf-8"))
+    encendida = re.sub(r"(push|merge) = false", r"\1 = true", ruta.read_text("utf-8"))
     ruta.write_text(encendida, encoding="utf-8")
     allow, deny = reglas_git(cargar_config(ruta).git_de("web"))
-    assert {"Bash(git push origin *)", "Bash(gh pr create*)", "Bash(gh pr merge*)"} <= set(allow)
+    assert {"Bash(git push origin *)", "Bash(gh pr merge*)"} <= set(allow)
+    assert "Bash(gh pr create*)" in deny
     assert "Bash(git push*)" not in deny
 
 
@@ -794,7 +795,7 @@ def test_una_clave_anadida_al_final_de_la_config_nueva_no_la_rompe(tmp_path: Pat
         f.write('cuentas_url = "https://cuentas.ejemplo.com"\n')
     cfg = cargar_config(ruta)
     assert cfg.cuentas_url == "https://cuentas.ejemplo.com"
-    assert (cfg.git.push, cfg.git.pr, cfg.git.merge) == (False, False, False)
+    assert (cfg.git.push, cfg.git.merge) == (False, False)
     with ruta.open("a", encoding="utf-8") as f:
         f.write("sobra = 1\n")
     assert "sobra: " in instalar.comprobar_config(ruta)[0].detalle

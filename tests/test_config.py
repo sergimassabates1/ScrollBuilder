@@ -6,6 +6,7 @@ import pytest
 from bandeja.config import (
     Config,
     GitPermisos,
+    GitPermisosParcial,
     cargar_config,
     modelo_para,
     ruta_config,
@@ -135,7 +136,7 @@ def test_puerto_fuera_de_rango() -> None:
 
 def test_git_de_sin_override_es_el_estandar(cfg: Config) -> None:
     g = cfg.git_de("web")
-    assert (g.push, g.pr, g.merge, g.remote) == (True, True, True, "origin")
+    assert (g.push, g.merge, g.remote) == (True, True, "origin")
     assert cfg.git_de(None) == cfg.git
     assert cfg.git_de("no-existe") == cfg.git
 
@@ -234,3 +235,11 @@ def test_la_clave_de_api_solo_se_quita_si_se_pide(
     ruta.write_text(linea, encoding="utf-8")
     cargar_config(ruta)
     assert ("ANTHROPIC_API_KEY" not in scrubbed_env({})) is quita
+
+
+@pytest.mark.parametrize("extra", [{}, {"merge": True}])
+def test_quien_tenia_prs_apagados_no_gana_el_permiso_de_fusionar(extra: dict[str, bool]) -> None:
+    for modelo in (GitPermisos, GitPermisosParcial):
+        assert modelo.model_validate({"pr": False, **extra}).merge is False
+    assert GitPermisos.model_validate({"pr": True}).merge is True
+    assert GitPermisosParcial.model_validate({"pr": True}).merge is None

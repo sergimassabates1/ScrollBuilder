@@ -66,7 +66,7 @@ def _reglas(cfg: Config, tmp_path: Path, scope: str = "web") -> dict[str, list[s
 
 def test_por_defecto_todo_permitido_con_origin(tmp_path: Path) -> None:
     g = _cfg(tmp_path).git_de("web")
-    assert (g.push, g.pr, g.merge, g.remote) == (True, True, True, "origin")
+    assert (g.push, g.merge, g.remote) == (True, True, "origin")
 
 
 def test_un_scope_desconocido_hereda_el_estandar(tmp_path: Path) -> None:
@@ -130,8 +130,6 @@ def test_campo_desconocido_se_rechaza(tmp_path: Path) -> None:
         "git worktree remove -f /tmp/w",
         "git worktree remove -ff /tmp/w",
         "git worktree remove /tmp/w -f",
-        'gh pr create --title "DEMO-12: x" --body "Tarea: DEMO-12"',
-        "gh pr create -R usuario/docs --head x --base main --title t --body b",
         "gh pr comment 12 --body 'APROBADO'",
         "gh pr view 12 --json state,mergeCommit --jq .state",
         "gh pr list --state open",
@@ -171,6 +169,8 @@ def test_el_trabajo_con_ramas_y_prs_pasa_sin_preguntar(tmp_path: Path, comando: 
         "git add -A && git push -f origin feat/x",
         "git reset --hard origin/main",
         "gh pr merge 12 --admin --merge",
+        'gh pr create --title "DEMO-12: x" --body "Tarea: DEMO-12"',
+        "gh pr create -R usuario/docs --head x --base main --title t --body b",
     ],
 )
 def test_sigue_denegado(tmp_path: Path, comando: str) -> None:
@@ -196,7 +196,7 @@ def test_otro_remoto_o_saltarse_hooks_no_pasa_sin_preguntar(tmp_path: Path, coma
 def test_sin_merge_en_el_proyecto_se_deniega_la_fusion_pero_no_el_resto(tmp_path: Path) -> None:
     r = _reglas(_cfg(tmp_path, extra={"git": {"merge": False}}), tmp_path)
     assert decision(r, "gh pr merge 12 --merge") == "deny"
-    assert decision(r, "gh pr create --title t") == "allow"
+    assert decision(r, "gh pr view 12") == "allow"
     assert decision(r, "git push -u origin feat/x") == "allow"
     # otro proyecto del mismo núcleo sigue pudiendo fusionar
     r2 = _reglas(_cfg(tmp_path, extra={"git": {"merge": False}}), tmp_path, scope="docs")
@@ -210,11 +210,14 @@ def test_sin_push_en_el_proyecto_se_deniega_todo_push(tmp_path: Path) -> None:
     assert decision(r, "gh pr view 3") == "allow"
 
 
-def test_sin_pr_tampoco_hay_fusion(tmp_path: Path) -> None:
-    r = _reglas(_cfg(tmp_path, extra={"git": {"pr": False}}), tmp_path)
+def test_una_config_con_el_ajuste_de_prs_antiguo_carga_y_no_permite_abrirlos(
+    tmp_path: Path,
+) -> None:
+    cfg = _cfg(tmp_path, extra={"git": {"pr": True}}, git={"pr": True})
+    r = _reglas(cfg, tmp_path)
     assert decision(r, "gh pr create --title t") == "deny"
-    assert decision(r, "gh pr merge 1") == "deny"
-    assert decision(r, "git push -u origin feat/x") == "allow"
+    assert decision(r, "gh pr new --title t") == "deny"
+    assert decision(r, "gh pr merge 12 --merge") == "allow"
 
 
 def test_remoto_propio_del_proyecto(tmp_path: Path) -> None:
