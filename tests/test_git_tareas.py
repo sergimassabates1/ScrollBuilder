@@ -211,6 +211,29 @@ def test_el_aviso_no_sobrevive_a_lo_que_avisaba(
     assert git_tareas.actualizar(cargar_config(conf), store, AHORA) == []
 
 
+@pytest.mark.parametrize(
+    "git", [{"prs": ["#7"]}, {"branches": ["feat/x"], "prs": 7}, "feat/x", ["#7"], {"directos": 3}]
+)
+def test_una_tarea_con_git_escrito_a_mano_no_para_las_demas(
+    instalacion: tuple[Path, str, Store], gh: GitHub, git: Any
+) -> None:
+    conf, sha, store = instalacion
+    gh.pr(sha)
+    at = "2026-12-01T10:00:00Z"
+    aceptada = {
+        "lane": {"entregada": at},
+        "deliverable": {"at": at},
+        "veredicto": {"accion": "aceptar", "entrega": at},
+    }
+    tarea = {"scope": "demo", "status": "running", "git": git}
+    store.set("tasks", "T-2", tarea, None)
+    store.set("tasks", "T-3", {**tarea, **aceptada}, None)
+    assert "T-1" in git_tareas.actualizar(cargar_config(conf), store, AHORA)
+    assert git_tareas.sin_desplegar(git) is None
+    # Aceptada, pero sin nada publicado de verdad: no se da por hecha
+    assert store.get("tasks", "T-3")["data"]["status"] == "running"  # type: ignore[index]
+
+
 def test_un_ci_cancelado_no_es_verde(
     instalacion: tuple[Path, str, Store], gh: GitHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:

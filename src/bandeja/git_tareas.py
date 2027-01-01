@@ -77,6 +77,13 @@ Fases = tuple[Callable[[str], Ci], Desplegado]
 # ---------------------------------------------------------------- fase de entrega
 
 
+def _fichas(git: dict[str, Any], campo: str) -> list[dict[str, Any]]:
+    """Las ramas, PRs o commits que trae `git`. Quien escribe a mano en el tablero deja a veces solo
+    sus nombres: eso se pasa por alto, que una tarea así no pare la lectura de todas."""
+    lista = git.get(campo)
+    return [x for x in lista if x and isinstance(x, dict)] if isinstance(lista, list) else []
+
+
 def _t(valor: Any) -> datetime | None:
     if not isinstance(valor, str) or not valor:
         return None
@@ -108,17 +115,17 @@ def calcular(
 
     Devuelve `{fase, faseDesde, atascada}` o None si git no sabe nada (aún no hay rama).
     """
-    prs = [p for p in g.get("prs", []) if p]
+    prs = _fichas(g, "prs")
     fusionadas = {(p.get("repo"), p.get("head")) for p in prs if p.get("state") == "merged"}
     abiertas = {(p.get("repo"), p.get("head")) for p in prs if p.get("state") == "open"}
     cerradas = {(p.get("repo"), p.get("head")) for p in prs if p.get("state") == "closed"}
     # Una rama más vieja que lo último fusionado de la tarea está sustituida por ese trabajo.
     integrado = [p for p in prs if p.get("state") == "merged"]
-    integrado += [{**d, "mergeSha": d.get("sha")} for d in g.get("directos", []) if d]
+    integrado += [{**d, "mergeSha": d.get("sha")} for d in _fichas(g, "directos")]
     ult_fusion = max((t for p in integrado if (t := _t(p.get("at")))), default=None)
     cand: list[tuple[str, datetime | None]] = []
 
-    for b in g.get("branches", []):
+    for b in _fichas(g, "branches"):
         clave = (b.get("repo"), b.get("name"))
         if not b.get("ahead") or clave in fusionadas:
             continue
@@ -160,7 +167,7 @@ def sin_desplegar(git: Any) -> str | None:
     `sin-pr` y `sin-subir` no cuentan: son casi todas ramas viejas ya integradas por otra vía."""
     if not isinstance(git, dict):
         return None
-    abiertos = [f"#{p.get('n')}" for p in git.get("prs") or [] if p and p.get("state") == "open"]
+    abiertos = [f"#{p.get('n')}" for p in _fichas(git, "prs") if p.get("state") == "open"]
     if abiertos:
         return i18n.t("PR {0} sin fusionar").format(", ".join(abiertos))
     return i18n.t("fusionado sin desplegar") if git.get("fase") == "fusionado" else None
@@ -516,7 +523,7 @@ def leer_proyecto(cfg: Config, scope: str, ids: Sequence[str]) -> dict[str, dict
 def sin_rastro(git: dict[str, Any], ahora: datetime, desplegado: Desplegado) -> dict[str, Any]:
     """El `git` de una tarea de la que una lectura buena ya no encuentra ni rama, ni commit, ni PR:
     quedan sus PRs fusionados o cerrados, como historia. Sin ninguno, se quita."""
-    prs = [p for p in git.get("prs") or [] if p and p.get("state") != "open"]
+    prs = [p for p in _fichas(git, "prs") if p.get("state") != "open"]
     if not prs:
         return {DELETE: True}
     viejo = ("fase", "faseDesde", "atascada", "syncedAt", "directos")
@@ -583,9 +590,9 @@ def cerrar_aceptadas(store: Store, ids: Sequence[str], ahora: datetime) -> list[
             continue
         if not aceptada(t) or sin_desplegar(t.get("git")) is not None:
             continue
-        git = t.get("git") or {}
-        publicada = bool(git.get("directos")) or any(
-            p and p.get("state") == "merged" for p in git.get("prs") or []
+        git = t["git"] if isinstance(t.get("git"), dict) else {}
+        publicada = bool(_fichas(git, "directos")) or any(
+            p.get("state") == "merged" for p in _fichas(git, "prs")
         )
         cambios: dict[str, Any] = {"veredicto": {DELETE: True}, "updatedAt": at}
         if publicada:
@@ -631,7 +638,7 @@ def motivo_no_cerrar(
         )
         return texto.format(tid)
     numeros = ", ".join(
-        f"#{p.get('n')}" for p in (git or {}).get("prs") or [] if p and p.get("state") == "open"
+        f"#{p.get('n')}" for p in _fichas(git or {}, "prs") if p.get("state") == "open"
     )
     texto = i18n.t(
         "{0} no puede quedar hecha: el PR {1} sigue sin fusionar. Fusiónalo (o ciérralo) "
