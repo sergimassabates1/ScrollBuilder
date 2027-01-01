@@ -91,6 +91,12 @@ reunion.Voces._descargar = staticmethod(_sin_red)  # type: ignore[method-assign]
 
 
 @pytest.fixture(autouse=True)
+def _sin_el_servicio_del_equipo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dónde van los runs depende de la config del servicio instalado: nunca el de este equipo."""
+    monkeypatch.setattr("bandeja.config._config_del_servicio", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def _config_no_se_hereda(monkeypatch: pytest.MonkeyPatch) -> None:
     """`main(["--config", …])` deja `BANDEJA_CONFIG` puesta y el test siguiente leía esa ruta (o la
     configuración real del equipo). Cada test empieza sin ella y al acabar se restaura."""

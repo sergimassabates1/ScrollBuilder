@@ -36,7 +36,8 @@ const [base, carpeta, usuario, ancho] = process.argv.slice(3);
   await p.locator(".ci").scrollIntoViewIfNeeded();
   await p.locator(".ci").screenshot({ path: `${carpeta}/ci-${ancho}.png` });
   await p.locator(".ci .ci-tab", { hasText: "Sin GitHub" }).click();
-  await p.waitForFunction(() => !document.querySelector(".ci .ci-cifras") && document.querySelector(".ci .co-como"));
+  // «En este ordenador» llega antes que la respuesta de /api/ci: hay que esperar también a que deje de cargar.
+  await p.waitForFunction(() => !document.querySelector(".ci .ci-cifras, .ci .ci-cuerpo .loading") && document.querySelector(".ci .co-como"));
   res.sinRepo = await p.evaluate(() => document.querySelector(".ci").innerText);
   await p.locator(".ci").screenshot({ path: `${carpeta}/ci-sin-repo-${ancho}.png` });
   res.errores = errores;

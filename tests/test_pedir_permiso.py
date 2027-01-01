@@ -154,6 +154,8 @@ _USUARIO = str(HOME).lstrip("/")
         # El plugin de los runs son enlaces a `_deploy`
         "Edit(~/.local/state/miapp/plugin/metodo/autonomia.md)",
         "Edit(~/.local/state/miapp/plugin-scope/**)",
+        "Edit(~/.local/state/miapp/instalacion-06d8/plugin/metodo/autonomia.md)",
+        "Edit(~/.local/state/miapp/instalacion-06d8/plugin-web/**)",
         "Read(//tmp/a/b/**/CLAUDE.md)",
     ],
 )

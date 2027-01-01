@@ -266,10 +266,11 @@ _HOME_PROTEGIDO = (
 # Tramos de una ruta que nunca se conceden vengan de donde vengan: la configuración de Claude Code
 # (y su `CLAUDE.md`), los hooks y la config de git de un repo, y la copia desplegada.
 _TRAMOS_PROTEGIDOS = (".claude", "CLAUDE.md", ".git", "_deploy")
-# El plugin de los runs (`~/.local/state/<app>/plugin` y `plugin-<proyecto>`) son enlaces a la
-# copia desplegada (`_deploy/…`): escribir por ellos la deja con cambios y el despliegue se para
-# Ninguna regla pedida puede tocarlo; `permisos.py` lo deniega además por su ruta exacta.
-_PLUGIN_GENERADO = re.compile(r"/\.local/state/[^/]+/plugin(-[^/]*)?(/|$)")
+# El plugin de los runs (`~/.local/state/<app>/plugin` y `plugin-<proyecto>`, también bajo
+# `instalacion-<huella>/`) son enlaces a la copia desplegada (`_deploy/…`): escribir por ellos la
+# deja con cambios y el despliegue se para. Ninguna regla pedida puede tocarlo; `permisos.py` lo
+# deniega además por su ruta exacta.
+_PLUGIN_GENERADO = re.compile(r"/\.local/state/[^/]+(/instalacion-[^/]+)?/plugin(-[^/]*)?(/|$)")
 # Niveles mínimos de una regla de ruta: fuera del home, tres; dentro, tres por debajo del home
 # (`~/Documentos/proyectos/<algo>`): ni todos los repos a la vez ni una carpeta de proyectos entera.
 _NIVELES_FUERA, _NIVELES_EN_HOME = 3, 3

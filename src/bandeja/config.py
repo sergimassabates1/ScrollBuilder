@@ -68,6 +68,42 @@ def dir_estado() -> Path:
     return _xdg("XDG_STATE_HOME", ".local/state") / "bandeja"
 
 
+def dir_estado_de(data_dir: Path) -> Path:
+    """Dónde van los runs de la bandeja con esos datos y, al lado, sus `plugin*/`, `opencode/` y su
+    config efectiva. La carpeta de estado es de la bandeja instalada; una con otros datos (un
+    servidor de prueba) va aparte: su poda y su limpieza de logs borraban lo de la otra."""
+    propios = Path(data_dir).expanduser().resolve()
+    instalada = _datos_de_la_instalada()
+    if instalada is None or propios == instalada:
+        return dir_estado()
+    return dir_estado() / f"instalacion-{huella_instalacion(propios)}"
+
+
+def _datos_de_la_instalada() -> Path | None:
+    """El `data_dir` de la bandeja instalada: el de la config de su servicio o, sin servicio, el de
+    `config.toml`. Sin ninguna de las dos, el de serie si ya tiene tablero; si no, no se sabe (None)
+    y nadie se muda. No depende de quién arranque antes ni de `BANDEJA_CONFIG`."""
+    for ruta in (_config_del_servicio(), dir_config() / "config.toml"):
+        if ruta is None or not ruta.is_file():
+            continue
+        try:
+            texto = ruta.read_text(encoding="utf-8")
+            datos = json.loads(texto) if ruta.suffix == ".json" else tomllib.loads(texto)
+            return Path(datos.get("data_dir") or dir_datos()).expanduser().resolve()
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue  # rota: esa bandeja tampoco arranca
+    serie = dir_datos().resolve()
+    return serie if (serie / "tablero.db").is_file() else None
+
+
+def _config_del_servicio() -> Path | None:
+    if os.environ.get("BANDEJA_BASE"):
+        return None  # la prueba tiene sus carpetas: el servicio es de la instalación de verdad
+    from bandeja import actualizacion  # tarde: importa este módulo
+
+    return actualizacion.config_del_servicio()
+
+
 def carpetas_reales() -> list[Path]:
     """En la prueba (`BANDEJA_BASE`), las carpetas de config, datos y estado de la instalación de
     verdad de este usuario: lo que protege sus secretos las sigue cubriendo. Fuera de ella, nada."""
@@ -234,7 +270,7 @@ class Config(BaseModel):
     adjuntos_dir: Path | None = None  # por defecto, <data_dir>/adjuntos
     visuales_dir: Path | None = None  # por defecto, <data_dir>/visuales
     # El stream-json de cada run, para que sobreviva a un reinicio. Nunca dentro de un repo.
-    runs_dir: Path | None = None  # por defecto, <estado>/runs
+    runs_dir: Path | None = None  # por defecto, `dir_estado_de(data_dir)/runs`
     runs_keep_days: int = 7
     git: GitPermisos = Field(default_factory=GitPermisos)
     # Servicios del sistema que una sesión nunca para (`systemctl --user stop …`).
@@ -302,7 +338,7 @@ class Config(BaseModel):
         if self.visuales_dir is None:
             self.visuales_dir = self.data_dir / "visuales"
         if self.runs_dir is None:
-            self.runs_dir = dir_estado() / "runs"
+            self.runs_dir = dir_estado_de(self.data_dir) / "runs"
         if self.push_path is None:
             self.push_path = dir_config() / "webpush.json"
         if self.opencode_claves is None:
