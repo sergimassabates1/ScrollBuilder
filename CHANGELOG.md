@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Dictar en el Feed ya no estorba en el chat.** Si abres una conversación mientras dictas, el panel se pone encima del cuadro y puedes adjuntar, dictar y enviar. Si caduca la sesión, el micrófono se suelta y lo dictado te espera al volver a entrar.
+
 ## 0.13.1 · 2027-01-01
 
 - **Scroll Builder publica sin PR.** Se quita el ajuste «Abrir PRs»: los cambios suben directos a la rama principal y Claude nunca abre un PR. Si tenías «Abrir PRs» apagado, fusionar sigue apagado. Si tu repositorio solo admite cambios por PR, no podrá publicar ahí.

@@ -572,6 +572,7 @@
     $("#login").hidden = false;
     $("#login").dataset.sinSesion = "1"; // confirmado por el servidor, no solo pintado (`cuenta.js`)
     cerrarFuente();
+    window.dispatchEvent(new Event("sb-sin-sesion")); // el panel del micro vive fuera de #root: se cierra él
   }
 
   // Una web privada que pidió entrar (`privada.js`) llega con `?volver=`: con la sesión abierta se vuelve a ella. Se guarda

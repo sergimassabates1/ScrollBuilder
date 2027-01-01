@@ -123,6 +123,8 @@
 .mas-sw[aria-checked="true"] .mas-sw-p{background:var(--accent)}
 .mas-sw[aria-checked="true"] .mas-sw-p::after{left:16px}
 .bb-hueco,.mic-hoja,.mic-linea{display:none}
+/* En la pantalla de entrada no asoma nada de la sesión: ni el panel ni la línea, que nombran los proyectos. */
+#login:not([hidden])~:is(.mic-hoja,.mic-linea){display:none!important}
 /* El micrófono: lo que es igual en el móvil y en el ordenador. Dónde se pone, en el bloque de cada tamaño. */
 .bb-mic{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--accent);color:var(--on-accent);-webkit-tap-highlight-color:transparent}
 .bb-mic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -218,7 +220,7 @@ body.ll-con-pastilla{--pastilla:calc(68px + env(safe-area-inset-bottom,0px))}
 .mic-suelto{position:fixed;right:24px;bottom:24px;z-index:30}
 .mic-suelto .bb-mic{box-shadow:var(--shadow)}
 .app:has(.pr-mic) .mic-suelto,.mic-abierto .mic-suelto{display:none}
-.mic-abierto .mic-hoja{box-sizing:border-box;display:block;position:fixed;right:24px;bottom:24px;z-index:29;width:320px;max-height:calc(100dvh - 48px);overflow-y:auto;padding:var(--e2);background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-tarjeta);outline:0}
+.mic-abierto .mic-hoja{box-sizing:border-box;display:block;position:fixed;right:24px;bottom:max(24px,var(--mic-c,0px) + 8px);z-index:29;width:320px;max-height:calc(100dvh - max(24px,var(--mic-c,0px) + 8px) - 24px);overflow-y:auto;padding:var(--e2);background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-tarjeta);outline:0}
 .mic-con-linea:not(.mic-abierto) .mic-linea{display:flex;flex-direction:column;gap:6px;position:fixed;right:92px;bottom:24px;z-index:29;box-sizing:border-box;width:320px;max-height:45dvh;overflow-y:auto;padding:6px 6px 6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control)}
 .mic-con-linea:not(.hay-mic) .mic-linea{display:none}
 .mic-col.mic-abierto .mic-hoja{top:var(--mic-y);left:var(--mic-x);right:auto;bottom:auto;width:var(--mic-w)}
@@ -266,8 +268,8 @@ body:has(.app.con-mic) .toast{bottom:calc(46px + var(--bbar-h))}
 /* «Respuesta enviada · Deshacer», por encima del botón (y de la línea de estado si está). */
 .app.con-mic .cj .cj-feed-aviso{margin-bottom:24px}
 .mic-con-linea:not(.teclado) .app.con-mic .cj .cj-feed-aviso{margin-bottom:calc(var(--mic-l,0px) + 36px)}
-.mic-abierto .mic-hoja{box-sizing:border-box;max-height:calc(100dvh - var(--bbar-h) - var(--pastilla,0px) - 16px);overflow-y:auto;overscroll-behavior:contain;display:block;position:fixed;left:0;right:0;bottom:calc(var(--bbar-h) + var(--pastilla,0px));z-index:29;padding:4px 8px 8px;background:var(--panel);border-top:1px solid var(--line);border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;box-shadow:var(--shadow);outline:0}
-.teclado.mic-abierto .mic-hoja{bottom:calc(var(--kb,0px) + var(--pastilla,0px));max-height:calc(100dvh - var(--kb,0px) - var(--pastilla,0px) - 8px)}
+.mic-abierto .mic-hoja{box-sizing:border-box;max-height:calc(100dvh - max(var(--bbar-h) + var(--pastilla,0px),var(--mic-c,0px)) - 16px);overflow-y:auto;overscroll-behavior:contain;display:block;position:fixed;left:0;right:0;bottom:max(var(--bbar-h) + var(--pastilla,0px),var(--mic-c,0px));z-index:29;padding:4px 8px 8px;background:var(--panel);border-top:1px solid var(--line);border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;box-shadow:var(--shadow);outline:0}
+.teclado.mic-abierto .mic-hoja{bottom:max(var(--kb,0px) + var(--pastilla,0px),var(--mic-c,0px));max-height:calc(100dvh - max(var(--kb,0px) + var(--pastilla,0px),var(--mic-c,0px)) - 8px)}
 .mic-con-linea:not(.teclado) .pend-envio{bottom:calc(var(--bbar-h) + var(--pastilla,0px) + var(--mic-l,0px) + 36px)}
 .mic-con-linea:not(.mic-abierto):not(.teclado) .mic-linea{display:flex;flex-direction:column;gap:6px;max-height:45dvh;overflow-y:auto;position:fixed;left:8px;right:8px;bottom:calc(var(--bbar-h) + var(--pastilla,0px) + 30px);z-index:29;padding:6px 6px 6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control);box-shadow:var(--shadow)}
 }

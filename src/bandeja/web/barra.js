@@ -145,9 +145,10 @@ if(candados) candados.request(MIO,()=>new Promise(()=>{}));
 const esApunte=k=>!!k&&(k===KB||k.startsWith(KB+":")); /* `KB` a secas: lo que dejó una versión anterior */
 const apuntes=()=>{try{return Object.keys(localStorage).filter(esApunte);}catch(e){return [];}};
 let sesionCerrada=false, rescatado=false;
+let caducada=false; /* sin sesión hasta volver a entrar: recargar o «Entrar con mi cuenta» tira lo que solo esté en la pantalla */
 function respaldar(){
   if(sesionCerrada||!rescatado) return; /* sin haberlo recuperado aún, no hay cuadros y se borraría */
-  const escrito=[...cuadros].filter(c=>c.voz.vivo()&&!c.ids.length&&c.fase!=="enviando"&&c.campo.value.trim())
+  const escrito=[...cuadros].filter(c=>(caducada||c.voz.vivo())&&!c.ids.length&&c.fase!=="enviando"&&c.campo.value.trim())
     .map(c=>({texto:c.campo.value.trim(),a:c.proyecto,nombre:c.nombre}));
   try{ if(escrito.length) localStorage.setItem(MIO,JSON.stringify(escrito)); else localStorage.removeItem(MIO); }catch(e){}
 }
@@ -297,6 +298,9 @@ function colocar(){
   const b=estrecho.matches?null:document.querySelector(".pr-mic"), r=b&&b.getClientRects()[0];
   raiz.classList.toggle("mic-col",!!r);
   if(r) for(const [k,v] of [["--mic-x",r.left],["--mic-y",r.top],["--mic-w",r.width]]) raiz.style.setProperty(k,`${v}px`);
+  /* En una conversación el panel va encima de su cuadro: Adjuntar, Dictar y Enviar quedan a la vista. */
+  const c=abierta()&&document.querySelector(".c-componer"), alto=c&&c.getClientRects().length?Math.max(0,Math.round(innerHeight-c.getBoundingClientRect().top)):0;
+  raiz.style.setProperty("--mic-c",`${alto}px`);
 }
 /* El botón dice lo que hace ahora y si la hoja está abierta. La barra se repinta: se vuelve a poner cada vez. */
 function rotular(){
@@ -309,6 +313,7 @@ function rotular(){
    mira que nada la haya tapado (otra hoja, un diálogo, un giro). */
 let vigia=0;
 function vigilar(){
+  colocar(); /* el cuadro del chat crece al escribir */
   if(!voz.vivo()) return;
   const tapada=!hoja.getClientRects().length||[".mic-mandos",".mic-proys"].every(q=>{
     const r=hoja.querySelector(q).getBoundingClientRect(), x=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
@@ -663,6 +668,9 @@ window.addEventListener("sb-cola",pintarAparte);
 /* Lo que otra pestaña empieza a apuntar con esta ya abierta: se queda a la espera por si se cierra. */
 window.addEventListener("storage",e=>{ if(candados&&e.newValue!==null) heredar(e.key); });
 window.addEventListener("sb-proyectos",alLlegar);
+/* La sesión ha caducado: se suelta el micro y lo dictado se queda en el borrador para después de entrar. */
+window.addEventListener("sb-sin-sesion",()=>{ caducada=true; if(!hoja) return; apertura++; if(abierta()) ocultar(); respaldar(); });
+window.BandejaExt.alEntrar(()=>{ caducada=false; if(hoja) respaldar(); });
 /* Cerrada la sesión, lo escrito no se queda en un dispositivo que se deja. */
 window.addEventListener("sb-olvidar",()=>{ sesionCerrada=true; apuntes().forEach(k=>localStorage.removeItem(k)); });
 estrecho.addEventListener("change",()=>{ if(abierta()) ocultar(); mirarOferta(); });
