@@ -2,7 +2,9 @@
 
 - `tareas`: cada tarea abierta del tablero como `{i, s, w, e, l, x?, sp?}` (id, proyecto, quién,
   estado, título, estrella y «sin proceso»). Estados: `r` en curso, `a` espera algo (fallida, con
-  una pregunta o en curso sin nadie detrás), `n` próxima (lista para empezar) y `b` backlog.
+  una pregunta, en curso sin nadie detrás o pendiente de otra tarea, de la persona, de un límite o
+  de reintentarse), `n` próxima (la puede coger el lanzador: `automaticas._causa`) y `b` backlog
+  (todo lo demás). Con las automáticas apagadas, próximas son las que cogería al encenderlas.
 - `consumo`: los tokens ponderados (`bandeja.pesos`) que ha gastado cada proyecto esta semana en los
   runs **de esta bandeja** y en el resumen de sus reportes. Lo que gastes con Claude Code por tu
   cuenta no está aquí.
@@ -16,6 +18,7 @@ haya pasado, y avanza de 7 en 7 días. Sin ese dato nunca, de lunes 00:00 UTC a 
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import weakref
@@ -25,9 +28,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from bandeja import atascos, directo, i18n, pesos, uso
+from bandeja import tareas as tablero
 from bandeja.config import Config
-from bandeja.extensiones import GASTOS_SUELTOS, LIMITE_PROYECTO
+from bandeja.extensiones import GASTOS_SUELTOS, LIMITE_PROYECTO, Registro
 from bandeja.store import Store, VersionConflict
+
+log = logging.getLogger(__name__)
 
 COLECCION = "circulo"
 DOC = "limites"
@@ -116,13 +122,45 @@ def repartir(todas: Mapping[str, dict[str, Any]], regla: Regla) -> list[dict[str
     return out
 
 
-def calcular(store: Store, ahora: datetime) -> list[dict[str, Any]]:
+# Los grupos de `automaticas._causa` que son «espera algo»; los demás son backlog
+_ESPERAN = (
+    tablero.ESPERA_OTRA,
+    tablero.ESPERA_PERSONA,
+    tablero.FALLO_RECIENTE,
+    tablero.EN_LIMITE,
+)
+
+
+class _UnaVez(Registro):
+    """Los frenos de `registro`, preguntados una vez por proyecto: el del límite relee el gasto."""
+
+    def __init__(self, registro: Registro) -> None:
+        super().__init__()
+        self._registro = registro
+        self._dicho: dict[str, str | None] = {}
+
+    def frena_run(self, store: Store, sesion: Mapping[str, Any]) -> str | None:
+        pid = str(sesion.get("scope"))
+        if pid not in self._dicho:
+            self._dicho[pid] = self._registro.frena_run(store, sesion)
+        return self._dicho[pid]
+
+
+def calcular(
+    cfg: Config, store: Store, ahora: datetime, registro: Registro
+) -> list[dict[str, Any]]:
+    from bandeja import automaticas  # llega hasta el runner, que importa este módulo
+
+    store = store.foto()  # el tablero se lee una vez, para todo lo de abajo
     todas = {d["id"]: d["data"] for d in store.list("tasks")}
-    cerradas = {i for i, t in todas.items() if directo.estado(t) in ("done", "cancelled")}
     # Lo mismo que la lista «Trabajando ahora», para que el círculo y ella cuenten igual
     con_run = directo.tareas_con_run(store)
     en_marcha = directo.ids_en_marcha(store, ahora)
     listadas = atascos.ids_sin_proceso(store, ahora, directo.sin_proceso(store, ahora, con_run))
+    lanzador = automaticas.foto_del_tablero(store, ahora, cfg)
+    activos = {x for x in automaticas.leer(store).proyectos if x in cfg.scopes}
+    lanzador.sin_parte = automaticas._sin_parte(store, activos)
+    frenos = _UnaVez(registro)
 
     def regla(id_: str, t: dict[str, Any], estado: str, por: str, owner: str) -> tuple[str, bool]:
         if estado == "running":
@@ -131,12 +169,17 @@ def calcular(store: Store, ahora: datetime) -> list[dict[str, Any]]:
             return "r" if id_ in en_marcha else "a", id_ in listadas
         if estado in ("failed", "blocked-question"):
             return "a", False
-        crudos = t.get("blockedBy")
-        bloqueos: list[Any] = crudos if isinstance(crudos, list) else []
-        bloqueada = any(b != id_ and b in todas and b not in cerradas for b in bloqueos)
-        if t.get("later") or bloqueada or (estado == "pending" and not bloqueos):
+        task = lanzador.tablero.tasks.get(id_)
+        if task is None:  # sin proyecto: el lanzador no la mira
             return "b", False
-        return "n", False
+        try:
+            causa = automaticas._causa(lanzador, task, frenos, ahora)
+        except Exception:  # una tarea mal escrita no para a las demás
+            log.exception("%s: no se pudo mirar si está lista", id_)
+            return "b", False
+        if causa is None:
+            return "n" if task["scope"] in cfg.scopes else "b", False
+        return "a" if causa[1] in _ESPERAN else "b", False
 
     return repartir(todas, regla)
 
@@ -147,8 +190,9 @@ def con_titulos(store: Store, items: list[dict[str, Any]]) -> list[dict[str, Any
     return [{**x, "l": str(titulos.get(x["i"]) or x["i"])} for x in items]
 
 
-def tareas(store: Store, ahora: datetime) -> list[dict[str, Any]]:
-    return con_titulos(store, calcular(store, ahora))
+def tareas(cfg: Config, store: Store, ahora: datetime, registro: Registro) -> list[dict[str, Any]]:
+    store = store.foto()
+    return con_titulos(store, calcular(cfg, store, ahora, registro))
 
 
 # --- el gasto y el límite -----------------------------------------------------------------------
@@ -236,6 +280,7 @@ _GASTOS: weakref.WeakKeyDictionary[Store, _Gasto] = weakref.WeakKeyDictionary()
 
 def consumo(store: Store, ahora: datetime) -> dict[str, float]:
     """Millones de tokens ponderados de cada proyecto en la semana en curso."""
+    store = store.origen()  # lo ya leído se guarda por store, no por cada `foto()`
     desde, _ = semana(store, ahora)
     out: dict[str, float] = {}
     for _v, creado, pid, gastado in _GASTOS.setdefault(store, _Gasto()).al_dia(store):
@@ -330,11 +375,12 @@ def frena(cfg: Config, store: Store, pid: str, ahora: datetime) -> str | None:
     ).format(i18n.t(LIMITE_PROYECTO), nombre, _cifra(gastado), _cifra(limite))
 
 
-def vista(cfg: Config, store: Store, ahora: datetime) -> dict[str, Any]:
+def vista(cfg: Config, store: Store, ahora: datetime, registro: Registro) -> dict[str, Any]:
+    store = store.foto()
     desde, fin = semana(store, ahora)
     return {
         "proyectos": proyectos(cfg, store),
-        "tareas": tareas(store, ahora),
+        "tareas": tareas(cfg, store, ahora, registro),
         "enMarcha": directo.en_marcha_por_proyecto(store, ahora),
         "semana": {"inicio": _iso(desde), "fin": _iso(fin)},
         "consumo": {k: round(v, 3) for k, v in consumo(store, ahora).items()},

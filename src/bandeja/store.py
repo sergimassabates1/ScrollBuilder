@@ -191,6 +191,10 @@ class Store:
         lecturas: son de solo lectura (quien quiera cambiar algo anidado, lo copia antes)."""
         return Foto(self)
 
+    def origen(self) -> Store:
+        """El store del que sale una `foto()`; uno que no lo es, él mismo."""
+        return self
+
     def derivado(
         self, coll: str, doc_id: str, nombre: str, fn: Callable[[dict[str, Any]], Any]
     ) -> Any:
@@ -505,6 +509,7 @@ class Foto(Store):
 
     def __init__(self, store: Store) -> None:
         self.path = store.path
+        self._origen = store
         self._cache = store._cache
         self._listas: dict[tuple[str, tuple[str, ...]], _List[Doc]] = {}
         self._colecciones: dict[str, dict[str, Doc]] = {}
@@ -515,6 +520,9 @@ class Foto(Store):
 
     def foto(self) -> Foto:
         return self
+
+    def origen(self) -> Store:
+        return self._origen
 
     def _coleccion(self, coll: str) -> dict[str, Doc]:
         if coll not in self._colecciones:

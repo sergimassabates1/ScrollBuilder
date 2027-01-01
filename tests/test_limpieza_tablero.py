@@ -604,7 +604,7 @@ def test_el_gasto_de_la_pasada_no_rompe_el_circulo_ni_el_limite(
     n.store.set("runs", "r", run, None)
     circulo.fijar(cfg, n.store, "web", 1)
     assert circulo.frena(cfg, n.store, "web", AHORA)  # el límite sigue frenando
-    assert circulo.vista(cfg, n.store, AHORA)["consumo"] == {"web": 2.0}
+    assert circulo.vista(cfg, n.store, AHORA, Registro())["consumo"] == {"web": 2.0}
 
 
 @pytest.mark.parametrize("tid", ["T-2", "T-7"])  # cancelar y aparcar

@@ -3,12 +3,15 @@
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
+from typing import Any
 
 import pytest
 from starlette.testclient import TestClient
+from test_automaticas import Mundo, _mundo
 
-from bandeja import circulo, circulo_historia
+from bandeja import automaticas, bloqueos, circulo, circulo_historia, directivas
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.circulo_ext import extension
@@ -83,7 +86,12 @@ def test_el_gasto_es_el_de_la_semana_y_ponderado(cfg: Config, tmp_path: Path) ->
     assert circulo.consumo(store, AHORA) == {"web": pytest.approx(2.0)}
 
 
-def test_las_tareas_de_cualquiera_salen_en_su_estado(tmp_path: Path) -> None:
+def _celdas(cfg: Config, store: Store) -> dict[str, tuple[str, str, int | None]]:
+    items = circulo.tareas(cfg, store, AHORA, Registro())
+    return {x["i"]: (x["e"], x["w"], x.get("sp")) for x in items}
+
+
+def test_las_tareas_de_cualquiera_salen_en_su_estado(cfg: Config, tmp_path: Path) -> None:
     """Si las tareas sin equipo detrás (`owner` «yo») se descartan, una instalación nueva ve el
     círculo vacío; si una «en curso» sin proceso cuenta como en curso, miente."""
     store = Store(tmp_path / "t.db")
@@ -95,16 +103,15 @@ def test_las_tareas_de_cualquiera_salen_en_su_estado(tmp_path: Path) -> None:
         "T-5": {"status": "done"},
     }.items():
         store.set("tasks", id_, {"scope": "web", "title": id_, **t}, None)
-    vistas = {x["i"]: (x["e"], x["w"], x.get("sp")) for x in circulo.tareas(store, AHORA)}
-    assert vistas == {
-        "T-1": ("n", "yo", None),
-        "T-2": ("b", "yo", None),
+    assert _celdas(cfg, store) == {
+        "T-1": ("b", "yo", None),  # tuya: Claude no la coge
+        "T-2": ("a", "yo", None),
         "T-3": ("a", "yo", None),  # lo tuyo parado espera, pero no es «sin proceso»
         "T-4": ("r", "claude", None),
     }
 
 
-def test_la_marca_sin_proceso_es_la_de_la_lista(tmp_path: Path) -> None:
+def test_la_marca_sin_proceso_es_la_de_la_lista(cfg: Config, tmp_path: Path) -> None:
     """Si el círculo cuenta una que la lista ya no enseña, la persona busca algo que no está."""
     store = Store(tmp_path / "t.db")
     lane = {"by": "claude", "beatAt": "2026-01-01T00:00:00Z"}
@@ -114,7 +121,7 @@ def test_la_marca_sin_proceso_es_la_de_la_lista(tmp_path: Path) -> None:
         "HIJA": {"status": "frontier", "epic": "PLAN"},
     }.items():
         store.set("tasks", id_, {"scope": "web", "title": id_, "owner": "claude", **t}, None)
-    marcas = {x["i"]: x.get("sp") for x in circulo.tareas(store, AHORA)}
+    marcas = {i: v[2] for i, v in _celdas(cfg, store).items()}
     assert marcas == {"PARADA": 1, "PLAN": None, "HIJA": None}
 
 
@@ -203,6 +210,7 @@ def test_guarda_fotos_cada_2_h_y_cuenta_lo_movido(cfg: Config, tmp_path: Path) -
     store.set("tasks", "WEB-2", {**tarea, "status": "done", "timeline": fin}, None)
     store.set("directo-fotos", "f-20251201T0000", {"at": "2025-12-01T00:00:00Z", "t": []}, None)
     ext = extension(cfg)
+    calcular = partial(circulo.calcular, cfg, registro=Registro())
     assert "directo-fotos" in ext.privadas
     trabajo = ext.trabajos[0]
     nucleo = Nucleo(cfg=cfg, store=store)
@@ -210,10 +218,117 @@ def test_guarda_fotos_cada_2_h_y_cuenta_lo_movido(cfg: Config, tmp_path: Path) -
     assert asyncio.run(trabajo.fn(nucleo, AHORA)) is True
     assert asyncio.run(trabajo.fn(nucleo, AHORA + timedelta(minutes=50))) is False
     assert [f["id"] for f in circulo_historia.indice(store)] == ["f-20260107T1200"]
-    foto = circulo_historia.vista(store, "f-20260107T1200", AHORA, circulo.calcular)
+    foto = circulo_historia.vista(store, "f-20260107T1200", AHORA, calcular)
     assert [(x["i"], x["e"], x["l"]) for x in foto["t"]] == [("WEB-1", "r", "Portada")]
 
     despues = AHORA + timedelta(hours=1)
-    mov = circulo_historia.movimientos(store, None, despues, circulo.calcular)
+    mov = circulo_historia.movimientos(store, None, despues, calcular)
     assert [x["i"] for x in mov["terminadas"]] == ["WEB-2"]
     assert [x["i"] for x in mov["empezadas"]] == ["WEB-1"]
+
+
+# --- «próxima» es lo que el lanzador puede coger -------------------------------------------------
+
+
+def _una_de_cada(tmp_path: Path, *extensiones: Extension) -> Mundo:
+    m = _mundo(tmp_path, *extensiones)
+    m.uso()
+    for gid in ("g-si", "g-no"):
+        m.store.set("goals", gid, {"scope": "web", "type": "goal", "title": gid}, None)
+    m.tarea("LISTA", goal="g-si")
+    m.tarea("FUTURA", goal="g-si", start="2099-01-01")
+    m.tarea("AVISO", owner="yo", kind="recordatorio")
+    m.tarea("MIA", owner="yo")
+    m.tarea("LUEGO", goal="g-si", later=True)
+    m.tarea("BLOQUEADA", goal="g-si", blockedBy=["MIA"])
+    m.tarea("PREGUNTA", goal="g-si", question={"id": "q", "to": "yo", "text": "¿?", "options": []})
+    m.tarea("FUERA", goal="g-no")
+    m.tarea("PAUSADA", "blog")
+    m.tarea("AJENA", "otro")  # de un proyecto que el lanzador no tiene
+    foco = {"scope": "web", "cita": "x", "tipo": "foco", "objetivos": ["g-si"]}
+    directivas.crear(m.store, foco, m.ahora, "yo")
+    bloqueos.guardar(m.store, {"scopes": ["blog"]}, m.ahora, "yo", m.nucleo.cfg.scopes)
+    return m
+
+
+def _estados(m: Mundo) -> dict[str, str]:
+    assert m.nucleo.registro is not None
+    v = circulo.vista(m.nucleo.cfg, m.store, m.ahora, m.nucleo.registro)
+    return {x["i"]: x["e"] for x in v["tareas"]}
+
+
+@pytest.mark.parametrize("encendidos", [("web", "blog"), ("blog",), ()])
+def test_proximas_son_las_que_el_lanzador_puede_coger(
+    tmp_path: Path, encendidos: tuple[str, ...]
+) -> None:
+    """Si el círculo anuncia como próxima una que el lanzador no coge, parece que hay trabajo
+    listo que no arranca. Con las automáticas apagadas en un proyecto (o en todos) se enseña lo
+    mismo: las que cogería al encenderlas, como cuenta «En directo» sus `listas`."""
+    m = _una_de_cada(tmp_path)
+    m.encender(*encendidos)
+    assert m.nucleo.registro is not None
+    foto = automaticas.foto_del_tablero(m.store, m.ahora, m.nucleo.cfg)
+    listas = automaticas._disponibles(foto, set(m.nucleo.cfg.scopes), m.nucleo.registro, m.ahora)
+    estados = _estados(m)
+    assert {i for i, e in estados.items() if e == "n"} == {t["id"] for t in listas} == {"LISTA"}
+    assert estados == {
+        "LISTA": "n",
+        "BLOQUEADA": "a",
+        "PREGUNTA": "a",
+        "FUTURA": "b",
+        "AVISO": "b",
+        "MIA": "b",
+        "LUEGO": "b",
+        "FUERA": "b",
+        "PAUSADA": "b",
+        "AJENA": "b",
+    }
+    resumen = automaticas.resumen(m.nucleo, m.ahora)
+    assert sum(p["listas"] for p in resumen["proyectos"]) == 1
+
+
+def test_la_foto_guardada_cuenta_como_el_circulo_en_vivo(tmp_path: Path) -> None:
+    """Si la historia usa otra regla, al mirar atrás «próximas» cambia sin que cambie nada."""
+    m = _una_de_cada(tmp_path)
+    cfg, registro = m.nucleo.cfg, Registro()
+    calcular = partial(circulo.calcular, cfg, registro=registro)
+    assert circulo_historia.guardar_foto(m.store, m.ahora, calcular)
+    assert circulo_historia.indice(m.store)[0]["n"] == {"r": 0, "a": 2, "n": 1, "b": 7}
+
+
+def test_cada_peticion_lee_el_tablero_una_vez(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La ruta se pide cada pocos segundos: releer el tablero por cada tarea o por cada pieza la
+    deja en segundos. El límite de un proyecto se mira una vez, no una por tarea lista."""
+    frenos: list[str] = []
+    ext = Extension(nombre="tope", frena_run=lambda _s, d: frenos.append(d["scope"]))
+    m = _una_de_cada(tmp_path, ext)
+    for n in range(20):
+        m.tarea(f"OTRA-{n}", goal="g-si")
+    lecturas: list[str] = []
+    leer, varios = Store._leer, Store.get_many
+
+    def _leer(self: Store, coll: str, *a: Any) -> Any:
+        lecturas.append(coll)
+        return leer(self, coll, *a)
+
+    def _varios(self: Store, coll: str, ids: list[str]) -> Any:
+        lecturas.append(coll)
+        return varios(self, coll, ids)
+
+    monkeypatch.setattr(Store, "_leer", _leer)
+    monkeypatch.setattr(Store, "get_many", _varios)
+    assert list(_estados(m).values()).count("n") == 21
+    assert lecturas.count("tasks") == 1
+    assert sorted(frenos) == ["otro", "web"]  # una por proyecto, no por tarea
+    lecturas.clear()
+    m.cambiar("LUEGO", later=False)
+    assert _estados(m)["LUEGO"] == "n"
+    assert lecturas.count("tasks") == 1  # solo lo que ha cambiado
+    m.cambiar("LUEGO", later=True)
+    # La foto de la historia llama al cálculo con el store tal cual: también lee una vez
+    lecturas.clear()
+    assert m.nucleo.registro is not None
+    circulo.calcular(m.nucleo.cfg, m.store, m.ahora, m.nucleo.registro)
+    assert lecturas.count("tasks") <= 1

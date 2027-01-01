@@ -161,7 +161,13 @@ def test_el_circulo_y_la_lista_cuentan_lo_mismo(tmp_path: Path) -> None:
         status="running",
         lane={"by": "web-cto", "beatAt": _iso(ahora), "entregada": True},
     )
-    celdas = {t["i"]: (t["e"], t.get("sp")) for t in circulo.tareas(store, ahora)}
+    cfg = Config.model_validate(
+        {
+            "data_dir": str(tmp_path / "datos"),
+            "proyectos": {"web": {"repo": str(tmp_path / "web"), "name": "Web"}},
+        }
+    )
+    celdas = {t["i"]: (t["e"], t.get("sp")) for t in circulo.tareas(cfg, store, ahora, Registro())}
     assert celdas == {"T-1": ("r", None), "T-2": ("a", 1), "T-3": ("a", None)}
     runs = c.get("/api/directo/runs").json()
     assert [x["id"] for x in runs["sinProceso"]] == ["T-2"]

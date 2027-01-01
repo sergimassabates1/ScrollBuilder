@@ -90,6 +90,7 @@ def vista(
 ) -> dict[str, Any]:
     """El círculo de `cual`: `ahora` (calculado al momento) o el id de una foto, de la que solo
     salen las entradas `visible`."""
+    store = store.foto()
     if cual == "ahora":
         items, at, vivo = calcular(store, ahora), _iso(ahora), True
     else:
@@ -137,6 +138,7 @@ def movimientos(
     """Lo que ha cambiado en el círculo desde `desde` (sin él, 24 h; tope de 7 días): las tareas
     terminadas que `cuenta` (`p`: consta en producción) y las empezadas que siguen en curso, por
     orden de hora. Terminada no es desplegada."""
+    store = store.foto()
     d = _hora(desde) or ahora - timedelta(hours=24)
     d = min(max(d, ahora - timedelta(days=TOPE_MOVIMIENTOS)), ahora)
     en_curso = {x["i"] for x in calcular(store, ahora) if x["e"] == "r"}

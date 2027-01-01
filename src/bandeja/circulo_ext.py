@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -22,7 +23,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
 from bandeja import circulo, circulo_historia, i18n
-from bandeja.extensiones import Extension, Nucleo, Trabajo, Vista
+from bandeja.extensiones import Extension, Nucleo, Registro, Trabajo, Vista
 
 if TYPE_CHECKING:
     from bandeja.config import Config
@@ -32,13 +33,17 @@ WEB = Path(__file__).resolve().parent / "circulo_web"
 NOMBRE = "circulo"
 
 
+def _calculo(n: Nucleo) -> circulo_historia.Calculo:
+    return partial(circulo.calcular, n.cfg, registro=n.registro or Registro())
+
+
 def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     assert n.protegido and n.leer_json and n.ahora, i18n.t("Nucleo sin ayudas de rutas")
     protegido, leer_json, ahora = n.protegido, n.leer_json, n.ahora
 
     @protegido(False)
     async def ver(request: Request) -> Response:
-        return JSONResponse(await asyncio.to_thread(circulo.vista, n.cfg, n.store, ahora()))
+        return JSONResponse(await asyncio.to_thread(_vista))
 
     @protegido(True)
     async def limitar(request: Request) -> Response:
@@ -47,7 +52,10 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
             raise ValueError(i18n.t("falta `limite` (un número, o null para quitarlo)"))
         pid = request.path_params["id"]
         await asyncio.to_thread(circulo.fijar, n.cfg, n.store, pid, cuerpo["limite"])
-        return JSONResponse(await asyncio.to_thread(circulo.vista, n.cfg, n.store, ahora()))
+        return JSONResponse(await asyncio.to_thread(_vista))
+
+    def _vista() -> dict[str, Any]:
+        return circulo.vista(n.cfg, n.store, ahora(), n.registro or Registro())
 
     @protegido(False)
     async def fotos(request: Request) -> Response:
@@ -61,7 +69,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
             n.store,
             request.path_params["id"],
             ahora(),
-            circulo.calcular,
+            _calculo(n),
         )
         return JSONResponse(datos)
 
@@ -72,7 +80,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
             n.store,
             request.query_params.get("desde"),
             ahora(),
-            circulo.calcular,
+            _calculo(n),
         )
         return JSONResponse(datos)
 
@@ -97,9 +105,7 @@ def extension(cfg: Config) -> Extension:
         await asyncio.to_thread(circulo.consumo, n.store, datetime.now(UTC))
 
     async def fotografiar(n: Nucleo, ahora: datetime) -> bool:
-        return await asyncio.to_thread(
-            circulo_historia.guardar_foto, n.store, ahora, circulo.calcular
-        )
+        return await asyncio.to_thread(circulo_historia.guardar_foto, n.store, ahora, _calculo(n))
 
     async def al_dia(n: Nucleo, ahora: datetime) -> bool:
         from bandeja import directo_semana  # llega hasta el lanzador, que importa las extensiones
