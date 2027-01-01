@@ -4,14 +4,16 @@ const { chromium } = require(process.argv[2]);
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 
 (async () => {
-  const b = await chromium.launch();
+  // El Chromium completo: el recortado de serie se atasca 1 de cada 4 veces al abrir la pestaña del Ctrl+clic.
+  const b = await chromium.launch({ channel: "chromium" });
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
   const errores = [];
   ctx.on("page", (n) => n.on("pageerror", (e) => errores.push(e.message)));
   p.on("pageerror", (e) => errores.push(e.message));
-  await ctx.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
+  // Solo en esta pestaña: la del Ctrl+clic comparte localStorage, y nace en about:blank, donde leerlo da error.
+  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
