@@ -11,7 +11,7 @@ Tras editar el fichero, reinicia Scroll Builder (`systemctl --user restart bande
 
 ```toml
 port = 8790
-idioma = "es"                        # "es" (si falta) o "en"; `init` escribe "en" en instalaciones nuevas; también en Ajustes → Modelos → Idioma
+idioma = "es"                        # "es" (si falta) o "en"; en una instalación nueva, `init` pone el del sistema ("es" si está en español; si no, "en"); también en Ajustes → Modelos → Idioma
 hosts = ["127.0.0.1", "localhost"]   # añade aquí el nombre de fuera (Tailscale, túnel)
 plugin_dir = "~/mi-plugin"           # se pasa a `claude --plugin-dir`; sin él, tus plugins
 claude_settings = "~/mi-plugin/.claude/settings.json"  # opcional: ajustes de Claude Code para todos los proyectos (de sus permisos, solo las `deny`)

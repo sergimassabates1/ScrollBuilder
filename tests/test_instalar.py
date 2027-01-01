@@ -204,7 +204,7 @@ def test_init_wsl_sin_systemd_explica_como_activarlo(
     assert _init(Sistema(systemd=False), salida) == 0  # instalada: se arranca a mano
     texto = "\n".join(salida)
     assert "/etc/wsl.conf" in texto and "systemd=true" in texto
-    assert "Instalada. Arráncala con `bandeja serve`" in texto
+    assert "Instalada. Arráncala con `scrollbuilder serve`" in texto
     assert not (equipo / ".config/systemd/user/bandeja.service").exists()
     assert (equipo / ".config/bandeja/auth.json").is_file()  # lo demás sí queda hecho
 
@@ -254,7 +254,7 @@ def test_init_sin_servicio(equipo: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert _init(ejec, salida, servicio=False) == 0
     assert not (equipo / ".config/systemd").exists()
     assert not any(c[0] in {"systemctl", "loginctl"} for c in ejec.llamadas)
-    assert "bandeja serve" in "\n".join(salida)
+    assert "scrollbuilder serve" in "\n".join(salida)
 
 
 def test_init_sin_usuario_ni_contrasena(equipo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

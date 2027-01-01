@@ -640,6 +640,7 @@ setup() {
     say "    $cmd serve"
     say ""
     say "Then open this address in your browser: http://127.0.0.1:$(port)"
+    say "ES: Después abre esa dirección en el navegador."
   fi
 }
 
@@ -860,8 +861,8 @@ try_it() {
     die "the trial did not finish" "Read the message above" "La prueba no ha terminado bien."
 }
 
-# Spanish only where it already is: a config without `idioma = "en"`, or a user or board from before
-# there was a config (the same rule as `bandeja init`). A new install is English only.
+# Spanish where it already is (a config without `idioma = "en"`, or a user or board from before there
+# was a config) and on a new install on a computer set to Spanish (the same rule as `bandeja init`).
 detect_language() {
   ES=1
   [ -n "${HOME:-}" ] || return 0
@@ -869,7 +870,10 @@ detect_language() {
     ! grep -Eq '^idioma[[:space:]]*=[[:space:]]*"en"' "$(config_file)" || ES=0
   elif [ ! -f "$(dirname "$(config_file)")/auth.json" ] &&
     [ ! -f "${XDG_DATA_HOME:-$HOME/.local/share}/bandeja/tablero.db" ]; then
-    ES=0
+    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+      es | es[_.@]*) ;;
+      *) ES=0 ;;
+    esac
   fi
 }
 

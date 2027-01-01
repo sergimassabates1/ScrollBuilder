@@ -187,11 +187,17 @@ def _ya_usada(ruta: Path) -> bool:
     return (ruta.parent / "auth.json").exists() or (dir_datos() / "tablero.db").exists()
 
 
+def idioma_del_equipo() -> str:
+    """El de una instalación nueva: español si el sistema está en español y, si no, inglés."""
+    local = next((v for x in ("LC_ALL", "LC_MESSAGES", "LANG") if (v := os.environ.get(x))), "")
+    return "es" if re.match(r"es($|[_.@])", local) else "en"
+
+
 def fijar_idioma(ruta: Path, movil: Preparado | None = None) -> None:
     """Antes del primer mensaje: el idioma de la instalación, exista ya su config o no."""
     if not ruta.exists():
         elegido = movil.idioma if movil else None
-        i18n.fijar("es" if _ya_usada(ruta) else elegido or "en")
+        i18n.fijar("es" if _ya_usada(ruta) else elegido or idioma_del_equipo())
         return
     try:
         i18n.fijar(cargar_config(ruta).idioma)
@@ -324,7 +330,8 @@ def crear_config(
     if ruta.exists():
         return False
     ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    idioma = '# idioma = "es"' if _ya_usada(ruta) else f'idioma = "{idioma_elegido or "en"}"'
+    elegido = idioma_elegido or idioma_del_equipo()
+    idioma = '# idioma = "es"' if _ya_usada(ruta) else f'idioma = "{elegido}"'
     ingles = idioma == 'idioma = "en"'
     plantilla = PLANTILLA_CONFIG_EN if ingles else PLANTILLA_CONFIG
     nota = (
@@ -562,11 +569,11 @@ def systemd_de_usuario(ejec: Ejecutor = ejecutar) -> bool:
     return ejec(["systemctl", "--user", "show-environment"]).returncode == 0
 
 
-ARREGLO_A_MANO = "Arranca Scroll Builder a mano con `bandeja serve`"
+ARREGLO_A_MANO = "Arranca Scroll Builder a mano con `scrollbuilder serve`"
 ARREGLO_WSL = (
     "WSL necesita systemd: añade `[boot]` y `systemd=true` a /etc/wsl.conf (hace falta sudo, "
     "lo haces tú), ejecuta `wsl --shutdown` desde Windows y vuelve a abrir WSL. Mientras tanto "
-    "arranca a mano con `bandeja serve`"
+    "arranca a mano con `scrollbuilder serve`"
 )
 
 
@@ -1135,12 +1142,12 @@ def _init(
     if servicio or hecho:
         salida(_t("Lista. Abre {0} y entra con tu usuario.", url_local(cfg.port)))
     else:
-        orden = "bandeja serve"
+        orden = "scrollbuilder serve"
         if ruta != dir_config_defecto().resolve():
-            orden = f"bandeja --config {ruta} serve"
+            orden = f"scrollbuilder --config {ruta} serve"
         salida(_t("Instalada. Arráncala con `{0}` y abre {1}.", orden, url_local(cfg.port)))
     salida(_t("En «Chat»: pregunta algo, añade un proyecto y conecta tu móvil."))
-    salida(_t("Si algo falla: `bandeja doctor`."))
+    salida(_t("Si algo falla: `scrollbuilder doctor`."))
     salida(_t(AVISO_BETA))
     return 0
 

@@ -600,6 +600,22 @@ def test_idioma_del_instalador(equipo: Equipo, config: str | None, bilingue: boo
     assert (" / " in salida) is bilingue, salida
 
 
+@pytest.mark.parametrize(
+    ("entorno", "bilingue"),
+    [
+        ({"LANG": "es_ES.UTF-8"}, True),
+        ({"LANG": "es_ES.UTF-8", "LC_ALL": "en_US.UTF-8"}, False),
+        ({"LANG": "et_EE.UTF-8"}, False),
+    ],
+)
+def test_una_instalacion_nueva_en_un_equipo_en_espanol(
+    equipo: Equipo, entorno: dict[str, str], bilingue: bool
+) -> None:
+    r = equipo.instalar(**entorno)
+    assert r.returncode == 0, r.stderr
+    assert ("ES:" in r.stdout + r.stderr) is bilingue, r.stdout + r.stderr
+
+
 def _sin_git_ni_claude(equipo: Equipo) -> None:
     """Un Ubuntu recién puesto: `sudo`, `apt-get`, `curl` y `claude` falsos que hacen lo mínimo."""
     (equipo.bin / "git").unlink()

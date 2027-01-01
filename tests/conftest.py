@@ -105,6 +105,13 @@ def _config_no_se_hereda(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _sin_el_idioma_del_equipo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Una instalación nueva mira el idioma del sistema: que no dependa de quién pase los tests."""
+    for var in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _idioma_de_serie() -> Iterator[None]:
     """El idioma es global del proceso (lo fija `crear_app`): que no pase al test siguiente."""
     yield

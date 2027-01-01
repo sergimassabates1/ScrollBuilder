@@ -1122,7 +1122,7 @@
     caja.setAttribute("data-vivo", "");
     const suyo = ESP && ESP.activo && ESP.activo.id === id; // en su espacio, la franja habla de la herramienta, no del plugin
     caja.append(h("div", { class: "pl-barra" },
-      h("span", {}, suyo ? txt(p.nombre, 40) : p.autor ? `Plugin de ${txt(p.autor, 60)}` : "Plugin"),
+      h("span", {}, suyo ? txt(p.nombre, 40) : p.autor && !/^(An[oó]nimo|Anonymous)$/.test(p.autor) ? `Plugin de ${txt(p.autor, 60)}` : "Plugin"), // el de la plantilla no es nadie
       hueco,
       h("button", { class: "btn sm", type: "button", onclick: rehacer }, "Recargar"),
       suyo ? h("button", { class: "btn sm", type: "button", "data-act": "espaciosalir" }, "Volver a Scroll Builder")

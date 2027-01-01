@@ -11,7 +11,7 @@ After editing the file, restart Scroll Builder (`systemctl --user restart bandej
 
 ```toml
 port = 8790
-idioma = "es"                        # "es" (if missing) or "en"; `init` writes "en" on new installs; also in Settings → Models → Language
+idioma = "es"                        # "es" (if missing) or "en"; on a new install, `init` uses the system language ("es" if it is Spanish, else "en"); also in Settings → Models → Language
 hosts = ["127.0.0.1", "localhost"]   # add the outside name here (Tailscale, tunnel)
 plugin_dir = "~/mi-plugin"           # passed to `claude --plugin-dir`; without it, your plugins
 claude_settings = "~/mi-plugin/.claude/settings.json"  # optional: Claude Code settings for all projects (only their `deny` permissions)

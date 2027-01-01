@@ -11,6 +11,7 @@ import pytest
 
 from bandeja import i18n, instalar
 from bandeja.cli import main
+from bandeja.config import cargar_config
 
 # Restos de español en una línea en inglés (sin contar órdenes entre comillas invertidas).
 ESPANOL = re.compile(
@@ -136,3 +137,36 @@ def test_las_preguntas_de_la_terminal_en_ingles(
     monkeypatch.setattr(cli.getpass, "getpass", lambda p: preguntas.append(p) or next(respuestas))
     assert cli._pedir_password() == "x" * 12
     _ingles([capsys.readouterr().out, *preguntas])
+
+
+@pytest.mark.parametrize(
+    "entorno,idioma",
+    [
+        ({}, "en"),
+        ({"LANG": "en_US.UTF-8"}, "en"),
+        ({"LANG": "es_ES.UTF-8"}, "es"),
+        ({"LANG": "es_MX.UTF-8", "LC_ALL": ""}, "es"),
+        ({"LANG": "es_ES.UTF-8", "LC_MESSAGES": "en_GB.UTF-8"}, "en"),
+        ({"LANG": "en_US.UTF-8", "LC_ALL": "es_AR.UTF-8"}, "es"),
+        ({"LANG": "et_EE.UTF-8"}, "en"),
+    ],
+)
+def test_una_instalacion_nueva_habla_como_el_equipo(
+    equipo: Path, monkeypatch: pytest.MonkeyPatch, entorno: dict[str, str], idioma: str
+) -> None:
+    for var, valor in entorno.items():
+        monkeypatch.setenv(var, valor)
+    ruta = equipo / "config.toml"
+    instalar.fijar_idioma(ruta)
+    assert i18n.idioma() == idioma
+    assert instalar.crear_config(ruta)
+    assert cargar_config(ruta).idioma == idioma
+
+
+def test_lo_elegido_en_el_movil_manda_sobre_el_equipo(
+    equipo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LANG", "es_ES.UTF-8")
+    ruta = equipo / "config.toml"
+    assert instalar.crear_config(ruta, idioma_elegido="en")
+    assert cargar_config(ruta).idioma == "en"
