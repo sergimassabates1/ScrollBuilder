@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **El Feed ya no te esconde cosas que no has visto solo porque se llamen igual.** Dos conversaciones sin proyecto no se tapan, una sola no sustituye a dos, y lo que no sale por estar repetido ya no oculta lo anterior.
 - **Un servidor de prueba ya no toca los ficheros del tuyo.** Con otros datos en el mismo equipo, podía borrar registros de ejecuciones y carpetas de plugins del de verdad; ahora va aparte.
 - **Las tareas que se pueden hacer arrancan solas casi al momento.** Una tarea lista espera como mucho 5 minutos desde que alguien la toca (antes, hasta 24 horas), y lo que pides en un chat arranca aunque no tenga objetivo puesto y el proyecto esté centrado en otros.
 - «Tus cambios» (en «Más»): en qué paso va cada cambio de la cola, cuál está parado y por qué. El aviso de un parado lleva allí, y «Ajustes» enlaza a la pantalla en vez de listar los últimos.

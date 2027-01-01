@@ -362,8 +362,10 @@ def test_visuales_por_juzgar_no_lee_los_runs_ya_vencidos(store: Store, monkeypat
     assert len(leidos) == 1
 
 
-def _enseno(store: Store, sid: str, pasos: list[dict[str, Any]], at: str) -> None:
-    store.set("sessions", sid, {"scope": "proy-a", "title": "Charla", "createdAt": at}, None)
+def _enseno(
+    store: Store, sid: str, pasos: list[dict[str, Any]], at: str, scope: str = "proy-a"
+) -> None:
+    store.set("sessions", sid, {"scope": scope, "title": "Charla", "createdAt": at}, None)
     run = {"session": sid, "status": "done", "endedAt": at, "steps": pasos}
     store.set("runs", f"r-{sid}", run, None)
     s = store.get("sessions", sid)
@@ -893,3 +895,38 @@ def test_valorar_la_copia_vieja_no_quita_la_nueva_de_otra_conversacion(store: St
     _enseno(store, "s2", [_captura("b" * 32)], "2026-11-30T10:00:00Z")
     _juzgar(store, "a" * 32, "s1", "2026-11-30T10:30:00Z")  # desde su chat, tras verse la nueva
     assert _salen(store) == ["b"]
+
+
+def test_sin_proyecto_una_conversacion_no_tapa_a_otra_por_llamarse_igual(store: Store) -> None:
+    _enseno(store, "s1", [_captura("a" * 32)], "2026-11-30T09:00:00Z", scope="")
+    _enseno(store, "s2", [_captura("b" * 32)], "2026-11-30T10:00:00Z", scope="")
+    assert _salen(store) == ["a", "b"]
+    _juzgar(store, "b" * 32, "s2", "2026-11-30T10:30:00Z")
+    assert _salen(store) == ["a"]
+
+
+def test_una_sola_de_otra_conversacion_no_quita_las_dos_de_un_turno(store: Store) -> None:
+    _enseno(store, "s1", [_captura("a" * 32), _captura("b" * 32)], "2026-11-30T09:00:00Z")
+    _enseno(store, "s2", [_captura("c" * 32)], "2026-11-30T10:00:00Z")
+    assert _salen(store) == ["a", "b", "c"]  # no se sabe a cuál sustituye
+    _juzgar(store, "c" * 32, "s2", "2026-11-30T10:30:00Z")
+    assert _salen(store) == ["a", "b"]
+    _juzgar(store, "a" * 32, "s1", "2026-11-30T10:40:00Z")  # la que queda sigue siendo de dos
+    assert _salen(store) == ["b"]
+
+
+def test_dos_de_otra_conversacion_si_dejan_atras_las_dos_de_antes(store: Store) -> None:
+    _enseno(store, "s1", [_captura("a" * 32), _captura("b" * 32)], "2026-11-30T09:00:00Z")
+    _enseno(store, "s2", [_captura("c" * 32), _captura("d" * 32)], "2026-11-30T10:00:00Z")
+    assert _salen(store) == ["c", "d"]
+    _juzgar(store, "c" * 32, "s2", "2026-11-30T10:30:00Z")
+    assert _salen(store) == ["d"]
+
+
+def test_lo_que_no_sale_por_ya_visto_no_tapa_lo_de_antes_sin_ver(store: Store) -> None:
+    _juzgar(store, "f" * 32, "s0", "2026-11-30T08:00:00Z", huella="x", titulo="Otra cosa")
+    _enseno(store, "s1", [_captura("a" * 32)], "2026-11-30T09:00:00Z")
+    _enseno(store, "s2", [_captura("b" * 32)], "2026-11-30T10:00:00Z")
+    fichas = {"a" * 32: {"huella": "y"}, "b" * 32: {"huella": "x"}}
+    sale = bandeja.visuales_por_juzgar(store, None, AHORA, fichas.get)
+    assert [v["id"] for v in sale] == ["a" * 32]

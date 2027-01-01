@@ -1197,8 +1197,10 @@ def _sin_superadas(
     """Entre conversaciones: lo que otra de su proyecto enseñó después con el mismo título, origen y
     clase lo deja atrás, también si esa ya se juzgó (si no, al valorar una salía la copia vieja en
     su sitio). Cuenta cuándo se enseñó lo juzgado, no cuándo se contestó. Y lo mismo, byte a byte,
-    que algo ya juzgado sin pedir cambios no vuelve. `out`, las más nuevas primero. Las alternativas
-    de una elección no se tocan."""
+    que algo ya juzgado sin pedir cambios no vuelve, ni deja atrás a nada. Como dentro de una
+    conversación, una sola no sustituye a dos del mismo turno: no se sabe a cuál. Sin proyecto, dos
+    conversaciones no tienen que ver. `out`, las más nuevas primero. Las alternativas de una
+    elección no se tocan."""
     juzgado: dict[tuple[str, str, Any], list[tuple[str, str, str]]] = {}
     vistas: set[str] = set()
     for d in veredictos:
@@ -1211,39 +1213,69 @@ def _sin_superadas(
             clave = (de_proyecto[sid], nombre, v.get("origen"))
             juzgado.setdefault(clave, []).append((sid, d["id"], str(v.get("at"))))
     turnos: dict[str, list[Doc]] = {}  # solo de las conversaciones que haga falta mirar
-    duena: dict[tuple[str, str, Any, str], str] = {}
+
+    def turnos_de(sid: str) -> list[Doc]:
+        if sid not in turnos:
+            turnos[sid] = store.query("runs", [("session", "==", sid)])
+        return turnos[sid]
+
+    def cuantas(carta: VisualPorJuzgar) -> int:
+        """Las que enseñó su turno con su título, origen y clase, juzgadas o no."""
+        turno = next((d for d in turnos_de(carta["session"]) if d["id"] == carta["run"]), None)
+        return len(_iguales(turno, carta, carta["clase"])) if turno else 1
+
+    duena: dict[tuple[str, str, Any, str], VisualPorJuzgar] = {}
     quedan: list[VisualPorJuzgar] = []
     for carta in out:
         nombre = _nombre_de(carta["titulo"])
         if carta.get("grupo") or not nombre:
             quedan.append(carta)
             continue
+        ficha = (ficha_de(carta["id"]) if vistas and ficha_de else None) or {}
+        if ficha.get("huella") in vistas:
+            continue  # antes de ser la dueña de su título: lo que no sale no tapa
+        if not carta["scope"]:
+            quedan.append(carta)
+            continue
         clave = (carta["scope"], nombre, carta["origen"])
-        if duena.setdefault((*clave, carta["clase"]), carta["session"]) != carta["session"]:
+        otra = duena.setdefault((*clave, carta["clase"]), carta)
+        if otra["session"] != carta["session"] and cuantas(carta) <= cuantas(otra):
             continue
         superada = False
         for sid, vid, at in juzgado.get(clave, []):
             if sid == carta["session"]:
                 continue
-            if sid not in turnos:
-                turnos[sid] = store.query("runs", [("session", "==", sid)])
-            clase, hora = _ensenado_antes(turnos[sid], vid, at)
-            if clase == carta["clase"] and hora and _instante(carta["since"]) <= hora:
+            turno, clase, hora = _ensenado_antes(turnos_de(sid), vid, at)
+            if not turno or not hora or clase != carta["clase"] or _instante(carta["since"]) > hora:
+                continue
+            if cuantas(carta) <= max(1, len(_iguales(turno, carta, clase))):
                 superada = True
                 break
-        if superada:
-            continue
-        ficha = (ficha_de(carta["id"]) if vistas and ficha_de else None) or {}
-        if ficha.get("huella") in vistas:
-            continue
-        quedan.append(carta)
+        if not superada:
+            quedan.append(carta)
     return quedan
 
 
-def _ensenado_antes(turnos: list[Doc], vid: str, at: str) -> tuple[str, datetime | None]:
-    """La clase de `vid` y cuándo se enseñó por última vez, en un turno empezado antes de `at` (su
-    veredicto). Sin encontrarlo no se sabe, y entonces no deja atrás nada."""
-    clase, hora = "", None
+def _iguales(turno: Doc, carta: VisualPorJuzgar, clase: str) -> list[str]:
+    """Los ids de lo que enseñó el turno con el título y origen de `carta`, y de esa clase."""
+    nombre = _nombre_de(carta["titulo"])
+    return [
+        f["id"]
+        for f in fichas_de_run(turno["id"], turno["data"])
+        if f["clase"] == clase
+        and f.get("origen") == carta["origen"]
+        and _nombre_de(f.get("titulo")) == nombre
+        and not f.get("grupo")
+        and f.get("para") != "prueba"
+    ]
+
+
+def _ensenado_antes(
+    turnos: list[Doc], vid: str, at: str
+) -> tuple[Doc | None, str, datetime | None]:
+    """El turno que enseñó `vid` por última vez, empezado antes de `at` (su veredicto), con su clase
+    y cuándo. Sin encontrarlo no se sabe, y entonces no deja atrás nada."""
+    turno, clase, hora = None, "", None
     for d in turnos:
         ficha = next((f for f in fichas_de_run(d["id"], d["data"]) if f["id"] == vid), None)
         if ficha is None:
@@ -1255,8 +1287,8 @@ def _ensenado_antes(turnos: list[Doc], vid: str, at: str) -> tuple[str, datetime
         except ValueError:
             continue
         if hora is None or suya > hora:
-            clase, hora = str(ficha["clase"]), suya
-    return clase, hora
+            turno, clase, hora = d, str(ficha["clase"]), suya
+    return turno, clase, hora
 
 
 def imagen_suelta(store: Store, sesion: dict[str, Any], vid: str) -> bool:
