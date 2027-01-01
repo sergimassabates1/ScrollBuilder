@@ -5,7 +5,10 @@ Lo que el lanzador hace en cada pasada además de arrancar tareas:
 - un commit que espera revisión en la cola y que nadie está revisando se lleva su tarea de
   revisión (una por commit, `REV-<sha>`), que se cierra sola cuando la cola tiene respuesta;
 - una tarea que esperaba a una cancelada, o a una revisión que ya contestó, se suelta;
-- si queda sitio y lo que frena es el foco que puso la persona, se le avisa en el Feed.
+- una tarea de la IA «pendiente» sin nada que esperar escrito se suelta: no arrancaría nunca;
+- si queda sitio y lo que frena es el foco que puso la persona, se le avisa en el Feed;
+- si queda sitio y cuota y un proyecto no tiene ninguna tarea lista, una conversación repone su
+  cola (`reponer`): crea lo que ya se puede hacer de las paradas y de los objetivos activos.
 
 Ninguno se salta el foco, un veto o una pausa: solo crean o sueltan tareas, que el lanzador mira
 como cualquier otra. Además, `objetivo_al_crear` da a una tarea nueva el objetivo de su madre.
@@ -22,7 +25,8 @@ from typing import Any
 from bandeja import ciclo, cola, directivas, i18n, revision
 from bandeja.config import Config
 from bandeja.linea import anadir, entrada, iso
-from bandeja.store import Store, VersionConflict
+from bandeja.runner import fallo_de_instalacion
+from bandeja.store import Doc, Store, VersionConflict
 from bandeja.tareas import (
     bloquea_a_otras,
     es_ia,
@@ -37,6 +41,15 @@ CERRADAS = ("done", "cancelled")
 PERSISTE = timedelta(minutes=15)
 ENTRE_AVISOS = timedelta(hours=24)
 _AVISO = ("automaticas", "sitio")
+SIN_MOTIVO = timedelta(hours=1)  # una pendiente que no dice a qué espera
+
+FALTAN = timedelta(minutes=10)  # sin ninguna lista, antes de reponer
+DESCANSO = timedelta(minutes=30)  # entre dos reposiciones de un proyecto, si la última dio fruto
+SIN_FRUTO = timedelta(hours=6)  # si de la última no arrancó nada
+NUEVAS_MAX = 10  # tareas por reposición
+PARADAS_MAX = 40  # las que se le enseñan
+OBJETIVOS_MAX = 20
+_REPONER = ("automaticas", "reponer")
 
 
 def id_de_revision(sha: str) -> str:
@@ -262,17 +275,29 @@ def _ya_no_llegara(tid: str, otra: Mapping[str, Any]) -> bool:
     return otra.get("kind") == "review" and revision.entregada_en(otra) is not None
 
 
+def _sin_motivo(task: Mapping[str, Any], ahora: datetime) -> bool:
+    """Pendiente, sin decir a qué espera (ni otra tarea, ni una fecha, ni «Algún día»)."""
+    tocada = instante_o_none(task.get("updatedAt"))
+    return (
+        estado(task) == "pending"
+        and not task.get("start")
+        and task.get("later") is not True
+        and (tocada is None or ahora - tocada >= SIN_MOTIVO)
+    )
+
+
 def soltar(store: Store, activos: Collection[str], ahora: datetime) -> bool:
     docs = store.list("tasks")
     tasks = {d["id"]: d["data"] for d in docs}
     hecho = False
     for doc in docs:
         tid, task = doc["id"], doc["data"]
-        bloqueos = task.get("blockedBy")
+        bloqueos = task.get("blockedBy") or []
         if (
             task.get("scope") not in activos
             or not isinstance(bloqueos, list)
-            or not bloqueos
+            or not all(isinstance(b, str) for b in bloqueos)
+            or not (bloqueos or _sin_motivo(task, ahora))
             or estado(task) not in ("pending", "frontier")
             or not es_ia(task)
             or espera_al_usuario(task)
@@ -344,3 +369,177 @@ def avisar(store: Store, fuera_de_foco: list[str], ahora: datetime) -> None:
             datos.update(aviso=tid, at=iso(ahora))
     if datos != antes:
         store.set(*_AVISO, datos, doc["version"] if doc else None)
+
+
+# --- reponer la cola ----------------------------------------------------------------------------
+
+
+def encargo(
+    nombre: str, paradas: Mapping[str, str], objetivos: Mapping[str, str], cuantas: int
+) -> str:
+    """Lo que se le pide a la conversación que repone. `paradas`: tarea → título y motivo."""
+    partes = [
+        i18n.t(
+            "En {0} hay sitio y cuota, y ninguna tarea lista. Deja como mucho {1} que Claude pueda "
+            "empezar ya. Solo prepara la cola: no hagas el trabajo ni toques código."
+        ).format(nombre, cuantas)
+    ]
+    if paradas:
+        lista = "\n".join(f"- {t}: {x}" for t, x in list(paradas.items())[:PARADAS_MAX])
+        partes.append(
+            i18n.t(
+                "1. Empieza por las paradas. Lee cada una: si solo una parte espera (una fecha, "
+                "otra tarea, un paso de la persona) y el resto ya se puede hacer, crea una tarea "
+                "con ese resto y `from` la parada. No le quites la espera a la parada.\n{0}"
+            ).format(lista)
+        )
+    if objetivos:
+        lista = "\n".join(f"- {g}: {x}" for g, x in list(objetivos.items())[:OBJETIVOS_MAX])
+        partes.append(
+            i18n.t(
+                "2. Si aún faltan, crea las que más acerquen a los objetivos activos, con su id en "
+                "`goal`:\n{0}"
+            ).format(lista)
+        )
+    else:
+        partes.append(
+            i18n.t(
+                "2. No hay objetivos activos. No crees tareas nuevas que no salgan de una parada."
+            )
+        )
+    partes.append(
+        i18n.t(
+            "Cada tarea nueva: `status` «frontier», sin `blockedBy` ni `start`, con `owner`, "
+            "`goal`, `priority`, `oracle` y un `desc` que se entienda sin esta conversación. "
+            "Respeta su foco y sus vetos (`bandeja tablero list --coll directivas`). Antes busca "
+            "en las abiertas y en las cerradas hace poco: nada repetido, ni documentos sobre "
+            "documentos, ni nada que necesite a la persona para empezar. Si no queda nada que "
+            "valga la pena, no crees nada y di por qué. Al acabar, esta tarea se cierra sola."
+        )
+    )
+    return "\n\n".join(partes)
+
+
+def _dio_fruto(tid: str, desde: datetime | None, scope: str, sesiones: list[Doc]) -> bool:
+    """¿Arrancó en su proyecto algo más desde que se creó?"""
+    return any(
+        s["data"].get("launcher")
+        and s["data"].get("scope") == scope
+        and s["data"].get("task") not in (None, tid)
+        and (c := instante_o_none(s["data"].get("createdAt"))) is not None
+        and (desde is None or c > desde)
+        for s in sesiones
+    )
+
+
+def cerrar_reposiciones(store: Store, ahora: datetime) -> bool:
+    """Cierra las que ya han acabado: no llevan revisión ni se repiten."""
+    hecho = False
+    for doc in store.list("tasks"):
+        task = doc["data"]
+        if not task.get("repone") or estado(task) != "running":
+            continue
+        suyas = [s["id"] for s in store.query("sessions", [("task", "==", doc["id"])])]
+        runs = list(ciclo.ultimos_runs(store, suyas).values())
+        if not runs or any(r.get("status") in ciclo.VIVOS for r in runs):
+            continue
+        if all(fallo_de_instalacion(r) for r in runs):
+            continue  # no llegó a empezar: vuelve a la cola como cualquiera
+        bien = any(r.get("status") == "done" for r in runs)
+        nuevo, at = ("done" if bien else "cancelled"), iso(ahora)
+        cambios: dict[str, Any] = {
+            "status": nuevo,
+            "timeline": anadir(task.get("timeline"), entrada(at, nuevo, POR)),
+            "updatedAt": at,
+            "lastAction": {"at": at, "by": POR, "summary": i18n.t("Cola repuesta")}
+            if bien
+            else {"at": at, "by": POR, "summary": i18n.t("No se pudo reponer la cola")},
+        }
+        if bien:
+            cambios["doneAt"] = at
+            cambios["doneOn"] = ahora.astimezone().date().isoformat()
+        try:
+            store.update("tasks", doc["id"], cambios, doc["version"])
+            hecho = True
+        except VersionConflict:
+            continue
+    return hecho
+
+
+def reponer(
+    cfg: Config,
+    store: Store,
+    faltan: Mapping[str, Mapping[str, str]],
+    hueco: int,
+    ahora: datetime,
+) -> bool:
+    """`faltan`: los proyectos sin ninguna lista y, de cada uno, sus paradas con el motivo. Si
+    dura, crea la tarea que repone su cola; una por proyecto y con descanso. True si creó."""
+    doc = store.get(*_REPONER)
+    antes = dict(doc["data"]) if doc else {}
+    datos: dict[str, Any] = {
+        s: {k: v for k, v in x.items() if k != "desde" or s in faltan}
+        for s, x in antes.items()
+        if isinstance(x, dict)
+    }
+    hecho = False
+    vista: directivas.Vista | None = None
+    for scope, paradas in faltan.items():
+        suyo = datos.setdefault(scope, {})
+        suyo.setdefault("desde", iso(ahora))
+        desde, ultima = instante_o_none(suyo["desde"]), instante_o_none(suyo.get("at"))
+        if desde and ahora - desde < FALTAN:
+            continue
+        previa = store.get("tasks", str(suyo.get("tarea") or "-"))
+        if previa is not None and estado(previa["data"]) not in (*CERRADAS, "failed"):
+            continue
+        if ultima and ahora - ultima < SIN_FRUTO:
+            fruto = _dio_fruto(str(suyo.get("tarea")), ultima, scope, store.list("sessions"))
+            if not fruto or ahora - ultima < DESCANSO:
+                continue
+        if vista is None:
+            goals = {g["id"]: g["data"] for g in store.list("goals")}
+            vista = directivas.vista(directivas.leer_con_ilegibles(store, ahora)[0], goals, {})
+        foco = vista.foco(scope)
+        objetivos = {
+            g["id"]: str(g["data"].get("title") or g["id"])
+            for g in store.list("goals")
+            if g["data"].get("scope") == scope
+            and g["data"].get("type", "goal") == "goal"
+            and g["data"].get("status") in (None, "activo")
+            and (not foco or g["id"] in foco)
+            and vista.bloqueo({"id": "", "scope": scope, "goal": g["id"]}) is None
+        }
+        if not paradas and not objetivos:
+            continue  # no hay de dónde sacar
+        at = iso(ahora)
+        tid = f"REP-{scope}-{ahora:%m%d%H%M}"
+        nombre = cfg.scopes[scope].name
+        goal = min(foco or objetivos, default="")
+        tarea = {
+            "scope": scope,
+            "owner": revision.revisor(scope, {}),
+            "area": "coordinacion",
+            "status": "frontier",
+            "priority": 1,
+            "title": i18n.t("Preparar más tareas para {0}").format(nombre),
+            "desc": encargo(nombre, paradas, objetivos, max(1, min(hueco, NUEVAS_MAX))),
+            "oracle": i18n.t("Hay tareas listas nuevas, o está dicho por qué no."),
+            "repone": scope,
+            **({"goal": goal} if goal else {}),
+            "source": "ia:planificador",
+            "blockedBy": [],
+            "createdAt": at,
+            "updatedAt": at,
+            "timeline": [entrada(at, "frontier", POR)],
+            "lastAction": {"at": at, "by": POR, "summary": i18n.t("Creada sola: faltan listas")},
+        }
+        try:
+            store.set("tasks", tid, tarea, None)
+        except VersionConflict:
+            continue
+        suyo.update(tarea=tid, at=at)
+        hecho = True
+    if datos != antes:
+        store.set(*_REPONER, datos, doc["version"] if doc else None)
+    return hecho

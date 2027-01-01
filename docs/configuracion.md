@@ -145,6 +145,11 @@ recordatorios no se dan.
 - Una tarea que se puede hacer arranca sola en cuanto hay sitio: como mucho espera 5 minutos desde que
   alguien escribe en ella, para no pisarle. Con foco en un objetivo, lo que tú pidas en un chat arranca
   aunque no tenga objetivo puesto.
+- Una tarea «pendiente» que no dice a qué espera arranca también, una hora después de su último cambio.
+- Si hay sitio y cuota y un proyecto lleva 10 minutos sin ninguna tarea lista, una conversación repone
+  su cola: crea hasta 10 con lo que ya se puede hacer de las paradas y, si no basta, de tus objetivos
+  activos. Una por proyecto: otra a los 30 minutos si la última dio fruto y a las 6 horas si no. No
+  toca lo que frenaste tú (foco, vetos, pausas, «Algún día») ni quita esperas, y no lleva revisión. Con «Solo lo prioritario» no repone.
 - Tras un intento fallido, la tarea espera 10 minutos y va detrás de las demás.
 - Si falla la instalación (sin sesión, sin Claude, límite de uso o error del núcleo), no arranca nada
   durante 15, 30 y hasta 60 minutos, hasta que algo acabe bien. «En directo» dice por qué está parado.

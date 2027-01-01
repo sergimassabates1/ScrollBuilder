@@ -935,7 +935,8 @@ def test_un_veto_a_mitad_corta_la_tarea_dice_por_que_y_se_reanuda_al_quitarlo(
     assert _motivos(m) == {"T-1": motivo}
     with pytest.raises(ValueError, match="No se puede reanudar"):
         asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
-    assert not m.pasada(30)
+    m.pasada(30)
+    assert m.datos("T-1")["status"] == "frontier" and m.vivos() == []
     directivas.retirar(store, puesta, "ya", m.ahora, "yo")
     assert automaticas.ficha(store, cfg, "T-1", m.ahora)["reanudable"]
     assert asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))

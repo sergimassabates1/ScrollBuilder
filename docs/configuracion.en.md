@@ -137,6 +137,12 @@ reminders are not handed over.
 - A task that can be done starts on its own as soon as there is room: at most it waits 5 minutes after
   someone writes in it, so as not to step on them. With focus on a goal, what you ask for in a chat starts
   even if it has no goal set.
+- A “pending” task that does not say what it waits for also starts, one hour after its last change.
+- If there is room and quota and a project has had no ready task for 10 minutes, a conversation refills its
+  queue: it creates up to 10 from what can already be done of the stalled ones and, if that is not enough,
+  from your active goals. One per project: another after 30 minutes if the last one paid off, and after 6
+  hours if not. It does not touch what you held back (focus, vetoes, pauses, “Someday”), removes no waits
+  and gets no review. With “Priority only” on, it does not refill.
 - After a failed attempt, the task waits 10 minutes and goes behind the others.
 - If the installation fails (no session, no Claude, usage limit or a core error), it starts nothing
   for 15, 30 and up to 60 minutes, until something finishes well. “Live” says why it is stopped.

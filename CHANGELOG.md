@@ -7,6 +7,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 - **«Tareas a la vez» es un solo número.** En «Tu equipo» queda un punto: cuántas quieres como mucho. Desaparecen el mínimo y la media, que no cambiaban nada. Se conserva el número que querías: tu media si era menor que el máximo y, si no, el máximo; si solo habías puesto mínimo o media, el mayor.
 - **Al salir una versión nueva, las pruebas antiguas se juntan en una.** El Feed enseña una sola publicación con lo que ha cambiado, lo que ya está probado y una única prueba sobre la última versión. Tu respuesta llega a cada tarea.
+- **Si hay sitio y no quedan tareas listas, Claude prepara más solo.** Con las tareas automáticas encendidas y cuota libre, a los 10 minutos sin nada que empezar una conversación por proyecto saca de las tareas paradas lo que ya se puede hacer y, si no basta, crea las que acercan a tus objetivos activos. Respeta tu foco, tus vetos, tus pausas y el límite de la semana, y descansa si no encuentra nada. Además, una tarea «pendiente» que no dice a qué espera arranca sola. **Al actualizar:** gastará más de tu semana, hasta el límite que tengas puesto; para evitarlo, baja ese límite o pausa el proyecto.
 - **Las conversaciones ya no te piden marcarlas como vistas.** Desaparecen «Marcar todas como vistas», el grupo «Terminado» y el número verde del Chat. Arriba solo sale lo que te pregunta o está trabajando; lo demás va por día.
 - **El círculo de «En directo» ya no anuncia como «próximas» tareas que no van a arrancar.** Usa la misma regla que las tareas automáticas: las tuyas, las de fecha futura, los recordatorios, las aparcadas y las de un proyecto en pausa van a «backlog», y las que esperan a otra o a ti, a «espera algo».
 
@@ -667,7 +668,6 @@ Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo encienda
 - Si vienes del repositorio antiguo, cambia el remoto (ver `ACTUALIZAR.md`).
 - Para tener el Mazo, añade `bandeja.mazo_ext:extension` a `extensiones` en tu config (sin ella, la pestaña Mazo y sus rutas no existen). Si tenías una extensión propia con cartas, pasa su `cartas.js` a registrarse con `window.SBCARTAS_EXT` y su voz a `mazo_voz.registrar_*`; el nombre de quien usa la bandeja en la voz y en lo que se escribe a la conversación es «el usuario» salvo que lo des con `mazo_preferencias.registrar_usuario(nombre)` y `api.usuario(nombre)`.
 - Telemetría: nada que hacer; sin tu sí no sale ningún dato. Si ya habías dicho que sí, te preguntará de nuevo por el aviso nuevo.
-
 
 ## 0.3.0 · 2026-12-15 · Gmail, imágenes y telemetría opt-in dentro de la bandeja
 **Qué cambia para ti**

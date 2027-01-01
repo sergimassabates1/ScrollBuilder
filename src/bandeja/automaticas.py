@@ -1819,6 +1819,7 @@ class _Pasada:
         if solo_carpeta.activo(self.cfg) or apagado.modo(self.store) == "total":
             return
         suelto = sitio.soltar(self.store, activos, self.ahora)
+        suelto = sitio.cerrar_reposiciones(self.store, self.ahora) or suelto
         pedidas = await asyncio.to_thread(
             sitio.revisiones_de_la_cola, self.cfg, self.store, activos, self.ahora
         )
@@ -1829,17 +1830,65 @@ class _Pasada:
         # Se apunta en memoria: apagadas no se lee ni se escribe nada.
         if self.nucleo.extra.pop("sitio_cortado", False):
             sitio.avisar(self.store, [], self.ahora)
+            sitio.reponer(self.cfg, self.store, {}, 0, self.ahora)
         fuera: list[str] = []
+        faltan: dict[str, dict[str, str]] = {}
         if self._hueco() > 0 and not self._frenado(""):
             foto = await self._mirar()
             activos = self._activos()
-            if not _disponibles(foto, activos, self.registro, self.ahora):
+            listas = _disponibles(foto, activos, self.registro, self.ahora)
+            faltan = self._sin_listas(foto, activos - {str(t["scope"]) for t in listas})
+            if not listas:
                 for tid, task in sorted(foto.tablero.tasks.items()):
                     if task["scope"] in activos and es_ia(task) and estado(task) == "frontier":
-                        causa = _motivo_y_grupo(foto, task, self.ahora)
+                        try:
+                            causa = _motivo_y_grupo(foto, task, self.ahora)
+                        except Exception:  # una tarea mal escrita no para a las demás
+                            log.exception("%s: no se pudo mirar por qué no arranca", tid)
+                            continue
                         if causa and causa[1] == tareas.FUERA_FOCO:
                             fuera.append(tid)
         sitio.avisar(self.store, fuera, self.ahora)
+        if sitio.reponer(self.cfg, self.store, faltan, self._hueco(), self.ahora):
+            self.hecho = True
+
+    def _sin_listas(self, foto: _Foto, scopes: set[str]) -> dict[str, dict[str, str]]:
+        """De esos proyectos, los que pueden gastar, con sus tareas de Claude paradas y por qué.
+        Lo que frenó la persona (foco, veto, pausa, «Algún día») no se enseña: no se rodea. Lo que
+        para un rato (alguien en ello, la cola) tampoco: arranca solo. Con «solo lo prioritario»
+        no se repone: lo prioritario lo elige ella y lo demás no arrancaría."""
+        out: dict[str, dict[str, str]] = {
+            s: {}
+            for s in sorted(scopes - foto.sin_parte - foto.solo_prio)
+            if not foto.bloqueos.todo
+            and not foto.bloqueos.bloquea(s)
+            and not self._frena_proyecto(s)
+        }
+        for tid, task in sorted(foto.tablero.tasks.items()):
+            if task["scope"] not in out or not es_ia(task):
+                continue
+            try:
+                causa = self._espera_sin_freno(foto, task)
+            except Exception:  # una tarea mal escrita no para a las demás
+                log.exception("%s: no se pudo mirar por qué no arranca", tid)
+                continue
+            if causa is not None:
+                out[str(task["scope"])][tid] = f"«{task.get('title') or tid}»: {causa}"
+        return out
+
+    def _espera_sin_freno(self, foto: _Foto, task: dict[str, Any]) -> str | None:
+        """A qué espera (otra tarea, una fecha, la persona), si no la frenó ella."""
+        if (
+            estado(task) not in ("frontier", "pending")
+            # aparte de la causa: la primera que sale puede ser que además espera a otra
+            or task.get("later") is True
+            or foto.vista.bloqueo(task) is not None
+            or not (foto.relleno or foto.vista.en_foco(task))
+        ):
+            return None
+        causa = _causa(foto, task, self.registro, self.ahora)
+        esperas = (tareas.ESPERA_OTRA, tareas.ESPERA_PERSONA, tareas.MAS_TARDE)
+        return causa[0] if causa and causa[1] in esperas else None
 
     # --- 0. mirar cómo han acabado los runs ---
 
