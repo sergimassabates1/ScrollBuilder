@@ -1,7 +1,5 @@
 """Las rutas de Ajustes de las tareas automáticas: leer, guardar, 409 y con otro lanzador."""
 
-import sqlite3
-from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -10,7 +8,6 @@ import pytest
 from starlette.testclient import TestClient
 from test_automaticas import Mundo, Runner
 
-from bandeja import automaticas
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -212,7 +209,7 @@ def test_encender_desde_en_directo_solo_cambia_los_proyectos(tmp_path: Path) -> 
     c, csrf = _cliente(tmp_path)
     ajustes = {"proyectos": [], "aLaVez": 1, "limite": 50}
     c.put("/api/automaticas", json={"if_version": 0, **ajustes}, headers=csrf)
-    c.put("/api/automaticas/concurrencia", json={"max": 9, "media": 8}, headers=csrf)
+    c.put("/api/automaticas/concurrencia", json={"max": 9}, headers=csrf)
 
     def encender(**cambios: Any) -> Any:
         cuerpo = {"if_version": 1, "proyectos": ["web"], **cambios}
@@ -224,28 +221,12 @@ def test_encender_desde_en_directo_solo_cambia_los_proyectos(tmp_path: Path) -> 
     assert (d["proyectos"][0]["activo"], d["version"]) == (False, 1)
     d = encender().json()
     assert d["proyectos"][0]["activo"]
-    assert (d["concurrencia"]["max"], d["concurrencia"]["media"]) == (9, 8)
+    assert d["concurrencia"]["max"] == 9
     assert d["limite"] == 50
 
 
-def test_si_falla_la_segunda_escritura_no_se_guarda_nada(tmp_path: Path) -> None:
-    """Sin una sola transacción quedarían encendidas y con un mínimo por encima de su máximo."""
-    _cliente(tmp_path)
-    store = Store(tmp_path / "t.db")
-    store.set("config", "concurrencia", {"min": 2, "media": 3}, None)
-    with closing(sqlite3.connect(tmp_path / "t.db")) as con, con:
-        con.execute(
-            "CREATE TRIGGER rota BEFORE UPDATE ON docs WHEN NEW.id = 'concurrencia' "
-            "BEGIN SELECT RAISE(ABORT, 'disco roto'); END"
-        )
-    with pytest.raises(sqlite3.IntegrityError):
-        automaticas.encender(store, proyectos=["web"], if_version=0, conocidos={"web": None})
-    assert store.get("config", "automaticas") is None
-
-
 def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
-    """Sin tareas automáticas no sale; encendidas, guarda, no avisa si no llega al mínimo y bajar
-    cuántas a la vez no tropieza con un mínimo puesto antes."""
+    """Sin tareas automáticas no sale; encendidas, guarda un solo número."""
     c, csrf = _cliente(tmp_path)
     # También apagadas: el tope se ve y se cambia antes de empezar a gastar
     d = c.get("/api/concurrencia").json()
@@ -253,17 +234,64 @@ def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
     cuerpo: dict[str, Any] = {"if_version": 0, "proyectos": ["web"], "aLaVez": 3, "limite": 90}
     c.put("/api/automaticas", json=cuerpo, headers=csrf)
     d = c.get("/api/concurrencia").json()
-    assert (d["ajustes"]["min"], d["ajustes"]["media"], d["ajustes"]["max"]) == (0, 0, 3)
-    d = c.put("/api/concurrencia", json={"min": 2, "media": 3}, headers=csrf).json()
-    assert d["ajustes"]["min"] == 2 and "estado" not in d
-    assert c.put("/api/concurrencia", json={"media": 9}, headers=csrf).status_code == 400
-    # El motivo habla de lo que se ve en la barra, no de la media
-    r = c.put("/api/concurrencia", json={"min": 9, "media": 9}, headers=csrf)
-    assert (r.status_code, "El mínimo (9)" in r.text) == (400, True)
+    assert d["ajustes"]["max"] == 3 and not {"min", "media"} & set(d["ajustes"])
+    d = c.put("/api/concurrencia", json={"max": 12}, headers=csrf).json()
+    assert d["ajustes"]["max"] == 12
     r = c.put("/api/automaticas/concurrencia", json={"aLaVez": 1}, headers=csrf)
     assert r.status_code == 200, r.text
-    d = c.get("/api/concurrencia").json()
-    assert (d["ajustes"]["min"], d["ajustes"]["media"], d["ajustes"]["max"]) == (1, 1, 1)
+    assert c.get("/api/concurrencia").json()["ajustes"]["max"] == 1
+
+
+@pytest.mark.parametrize(
+    ("guardado", "vale"),
+    [
+        ({"min": 27, "media": 27, "max": 40}, 27),
+        ({"media": 12, "max": 8}, 8),
+        ({"media": 0, "max": 40}, 40),
+        ({"min": 5, "max": 40}, 40),
+        ({"min": 5, "media": 8}, 8),
+        ({"min": 9}, 9),
+        ({"min": 0, "media": 0}, 3),
+        ({}, 3),
+    ],
+)
+def test_lo_que_se_tenia_se_conserva(tmp_path: Path, guardado: dict[str, int], vale: int) -> None:
+    c, csrf = _cliente(tmp_path)
+    cuerpo: dict[str, Any] = {"if_version": 0, "proyectos": ["web"], "aLaVez": 3, "limite": 90}
+    c.put("/api/automaticas", json=cuerpo, headers=csrf)
+    store = Store(tmp_path / "t.db")
+    store.set("config", "concurrencia", guardado, None)
+    assert c.get("/api/concurrencia").json()["ajustes"]["max"] == vale
+    # Al cambiar otra cosa, el documento se convierte sin perder el número
+    r = c.put("/api/concurrencia", json={"techo": 0.8}, headers=csrf)
+    assert r.status_code == 200, r.text
+    assert r.json()["ajustes"]["max"] == vale
+    doc = store.get("config", "concurrencia")
+    assert doc is not None and not {"min", "media"} & set(doc["data"])
+
+
+def test_un_cliente_viejo_que_manda_el_minimo_no_rompe_nada(tmp_path: Path) -> None:
+    c, csrf = _cliente(tmp_path)
+    cuerpo: dict[str, Any] = {"if_version": 0, "proyectos": ["web"], "aLaVez": 3, "limite": 90}
+    c.put("/api/automaticas", json=cuerpo, headers=csrf)
+    store = Store(tmp_path / "t.db")
+    store.set("config", "concurrencia", {"max": 8}, None)
+    for ruta in ("/api/concurrencia", "/api/automaticas/concurrencia"):
+        for viejo in ({"min": 20}, {"min": 20, "media": None}):
+            assert c.put(ruta, json=viejo, headers=csrf).status_code == 200
+    doc = store.get("config", "concurrencia")
+    assert doc is not None and (doc["data"], doc["version"]) == ({"max": 8}, 1)
+    r = c.put("/api/concurrencia", json={"min": 20, "max": 5}, headers=csrf)
+    assert r.json()["ajustes"]["max"] == 5
+
+
+def test_quitar_el_maximo_no_resucita_el_minimo(tmp_path: Path) -> None:
+    c, csrf = _cliente(tmp_path)
+    cuerpo: dict[str, Any] = {"if_version": 0, "proyectos": ["web"], "aLaVez": 3, "limite": 90}
+    c.put("/api/automaticas", json=cuerpo, headers=csrf)
+    Store(tmp_path / "t.db").set("config", "concurrencia", {"min": 5, "media": 8}, None)
+    c.put("/api/automaticas/concurrencia", json={"aLaVez": 2}, headers=csrf)
+    assert c.get("/api/concurrencia").json()["ajustes"]["max"] == 2
 
 
 def test_con_otro_lanzador_sin_franja_propia_no_sale(tmp_path: Path) -> None:

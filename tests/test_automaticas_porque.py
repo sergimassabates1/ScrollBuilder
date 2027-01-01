@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from test_automaticas import Mundo, _mundo
 
-from bandeja import automaticas, concurrencia, directo_web, recursos
+from bandeja import automaticas, directo_web, recursos
 from bandeja.extensiones import Extension
 from bandeja.recursos import Lectura
 
@@ -119,14 +119,6 @@ def test_la_revision_parada_a_mano_lo_dice(m: Mundo) -> None:
     assert m.sesiones("review") == ["A-1"]
     m.acabar("stopped")
     assert _sin_revisar(m) == "Paraste su revisión: en unos minutos te la devuelvo."
-
-
-def test_bajar_cuantas_a_la_vez_por_la_api_baja_el_minimo_y_la_media(m: Mundo) -> None:
-    m.encender("web", a_la_vez=3)
-    automaticas.ajustar(m.store, {"min": 2, "media": 3}, m.ahora)
-    m.encender("web", a_la_vez=1)
-    assert concurrencia.objetivos(m.store) == (1, 1)
-    automaticas.ajustar(m.store, {"techo": 0.8}, m.ahora)  # y lo demás se puede seguir cambiando
 
 
 def test_con_el_tope_de_revisiones_no_promete_devolverla(m: Mundo) -> None:

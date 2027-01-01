@@ -318,8 +318,8 @@
     fallo: () => !!(toca() && !S.datos && S.error),
     proyectos: () => (S.datos && toca() ? S.datos.proyectos : []),
     pausa: () => (S.datos && toca() ? S.datos.pausa : null),
-    // Por qué no arranca nada, habiendo encendidos (con un mínimo puesto no se dice)
-    frase: () => (S.datos && toca() && S.datos.proyectos.some((p) => p.activo) && !S.datos.concurrencia.min && S.datos.paradoFrase) || "",
+    // Por qué no arranca nada, habiendo encendidos
+    frase: () => (S.datos && toca() && S.datos.proyectos.some((p) => p.activo) && S.datos.paradoFrase) || "",
     listas: (id) => { const p = proyecto(id); return p ? listas(p) : ""; },
     montar() { pintar(); if (toca() && !S.datos) cargar(); },
     refrescar() { if (toca()) cargar(); },

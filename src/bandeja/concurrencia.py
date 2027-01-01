@@ -1,12 +1,12 @@
 """Cuántas tareas a la vez y con qué topes, cambiable en caliente: `config/concurrencia`.
 
-El documento es `{min, media, max, ramMaxGb, techo, at, by}`: cuántas a la vez (`max`;
-`min` y `media` son objetivos para un lanzador que los use), el tope de RAM en
-GB y el `techo`, la fracción de la semana de la suscripción que se deja gastar (0,3 a 1,0). Lo que
-no
-esté (o esté ilegible) lo pone quien llama con su `base`. `efectivos` es lo que vale ahora;
-`guardar` valida y escribe con versión. Las tareas automáticas solo usan lo que la persona puso
-(`propios` y `objetivos`): sin documento, todo sigue como en Ajustes.
+El documento es `{max, ramMaxGb, techo, at, by}`: cuántas tareas a la vez (`max`), el tope de RAM
+en GB y el `techo`, la fracción de la semana de la suscripción que se deja gastar (0,3 a 1,0). Los
+documentos de antes traen además `min` y `media` (`RETIRADOS`): una `media` menor que `max` era el
+número que se quería y vale ella; si no hay `max`, vale el mayor de los dos. Al escribir se borran.
+Lo que no esté (o esté ilegible) lo pone quien llama con su `base`. `efectivos` es lo que vale
+ahora; `guardar` valida y escribe con versión. Las tareas automáticas solo usan lo que la persona
+puso (`propios`): sin documento, todo sigue como en Ajustes.
 """
 
 from __future__ import annotations
@@ -24,12 +24,11 @@ from bandeja.store import DELETE, Doc, Store, Write
 COLECCION = "config"
 DOC = "concurrencia"
 TOPE = 40  # ni un equipo ni una suscripción dan para más tareas a la vez que esto
-CAMPOS = ("min", "media", "max", "ramMaxGb", "techo")
-ENTEROS = ("min", "media", "max")
+CAMPOS = ("max", "ramMaxGb", "techo")
+RETIRADOS = ("min", "media")  # ya no se ponen: de un cliente viejo se ignoran
 TECHO_MIN = 0.3  # por debajo de un 30 % de la semana no hay trabajo que valga la pena
 TECHO_MAX = 1.0
 EPS = 1e-9
-NOMBRES = {"min": "El mínimo", "media": "La media", "max": "El máximo"}
 DE_SERIE = 3  # hasta aquí no cambia nada en el equipo: ni frenos de recursos ni más runs a la vez
 MARGEN_CHATS = 2  # sitio para hablar mientras las tareas automáticas ocupan lo suyo
 
@@ -39,8 +38,6 @@ class Ajustes:
     """Lo que vale ahora. `ram_max_gb` None es «lo que quede libre tras la reserva». `fuente` dice,
     campo a campo, si viene del `store` o de la base (`json`)."""
 
-    min: int
-    media: int
     max: int
     ram_max_gb: float | None
     fuente: dict[str, str] = field(default_factory=dict)
@@ -48,8 +45,6 @@ class Ajustes:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "min": self.min,
-            "media": self.media,
             "max": self.max,
             "ramMaxGb": self.ram_max_gb,
             "techo": self.techo,
@@ -62,6 +57,21 @@ def _entero(v: Any) -> int | None:
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     return v if isinstance(v, int) and 0 <= v <= TOPE else None
+
+
+def _max_puesto(datos: dict[str, Any]) -> int | None:
+    """El `max` del documento. En uno de antes, la `media` si es menor (es la que se quería) y, sin
+    `max`, el mayor `min`/`media` (un 0 era «sin poner»)."""
+    n = _entero(datos.get("max"))
+    if n is not None:
+        media = _entero(datos.get("media"))
+        return media if media and media < n else n
+    return max((v for c in RETIRADOS if (v := _entero(datos.get(c)))), default=None)
+
+
+def vigentes(cambios: dict[str, Any]) -> dict[str, Any]:
+    """`cambios` sin los campos retirados."""
+    return {c: v for c, v in cambios.items() if c not in RETIRADOS}
 
 
 def _gb(v: Any) -> float | None:
@@ -98,19 +108,10 @@ def propios(store: Store) -> Propios:
     doc = store.get(COLECCION, DOC)
     datos = doc["data"] if doc else {}
     return Propios(
-        _entero(datos.get("max")),
+        _max_puesto(datos),
         _gb(datos.get("ramMaxGb")),
         _techo(datos.get("techo")),
     )
-
-
-def objetivos(store: Store) -> tuple[int, int]:
-    """(mínimo, media) de tareas a la vez que puso la persona; 0, sin poner. La media nunca queda
-    por debajo del mínimo."""
-    doc = store.get(COLECCION, DOC)
-    datos = doc["data"] if doc else {}
-    minimo = _entero(datos.get("min")) or 0
-    return minimo, max(_entero(datos.get("media")) or 0, minimo)
 
 
 def tope_de_runs(store: Store) -> int:
@@ -123,15 +124,13 @@ def _mezcla(datos: dict[str, Any], base: Ajustes) -> tuple[dict[str, Any], dict[
     """Cada campo: el del documento si es legible y, si no, el de la base; y de dónde salió."""
     fuente = dict(base.fuente)
     valores: dict[str, Any] = {
-        "min": base.min,
-        "media": base.media,
         "max": base.max,
         "ramMaxGb": base.ram_max_gb,
         "techo": base.techo,
     }
     for campo in CAMPOS:
-        if campo in ENTEROS:
-            leido: Any = _entero(datos.get(campo))
+        if campo == "max":
+            leido: Any = _max_puesto(datos)
         elif campo == "techo":
             leido = _techo(datos.get(campo))
         else:
@@ -144,28 +143,19 @@ def _mezcla(datos: dict[str, Any], base: Ajustes) -> tuple[dict[str, Any], dict[
 
 def efectivos(store: Store, base: Ajustes) -> Ajustes:
     """Los del store mandan sobre los de la base, campo a campo. Un campo ilegible cae al de la
-    base; si la mezcla no cuadra (mínimo por encima de la media, media por encima del máximo) se
-    sube la media y el máximo antes que bajar lo que la persona puso."""
+    base."""
     doc = store.get(COLECCION, DOC)
     valores, fuente = _mezcla(doc["data"] if doc else {}, base)
-    media = max(valores["media"], valores["min"])
-    return Ajustes(
-        valores["min"],
-        media,
-        max(valores["max"], media),
-        valores["ramMaxGb"],
-        fuente,
-        valores["techo"],
-    )
+    return Ajustes(valores["max"], valores["ramMaxGb"], fuente, valores["techo"])
 
 
 def _num(x: float) -> str:
     return f"{x:.1f}".replace(".", ",")
 
 
-def _error_entero(campo: str, v: Any) -> ValueError:
+def _error_entero(v: Any) -> ValueError:
     plantilla = i18n.t("{0} tiene que ser un número entero entre 0 y {1}: {2}")
-    return ValueError(plantilla.format(i18n.t(NOMBRES[campo]), TOPE, repr(v)))
+    return ValueError(plantilla.format(i18n.t("El máximo"), TOPE, repr(v)))
 
 
 def validar(
@@ -178,6 +168,7 @@ def validar(
     normalizados y el documento previo. Lanza `ValueError` con el motivo si no cuadra."""
     if not cambios:
         raise ValueError(i18n.t("No hay nada que cambiar"))
+    cambios = vigentes(cambios)
     desconocidos = sorted(set(cambios) - set(CAMPOS))
     if desconocidos:
         raise ValueError(i18n.t("Campo desconocido: {0}").format(", ".join(desconocidos)))
@@ -185,10 +176,10 @@ def validar(
     for campo, v in cambios.items():
         if v is None:
             continue
-        if campo in ENTEROS:
+        if campo == "max":
             n = _entero(v)
             if n is None:
-                raise _error_entero(campo, v)
+                raise _error_entero(v)
             nuevos[campo] = n
         elif campo == "techo":
             t = _techo(v)
@@ -206,23 +197,6 @@ def validar(
                 raise ValueError(plantilla.format(i18n.t("RAM"), repr(v)))
             nuevos[campo] = g
     previo = store.get(COLECCION, DOC)
-    # Lo que valdría tras escribir: lo guardado y los cambios, encima de la base.
-    datos = dict(previo["data"]) if previo else {}
-    for campo, v in cambios.items():
-        if v is None:
-            datos.pop(campo, None)
-        else:
-            datos[campo] = nuevos[campo]
-    v, _ = _mezcla(datos, base)
-    if v["min"] > v["max"]:
-        plantilla = i18n.t("El mínimo ({0}) no puede pasar del máximo ({1})")
-        raise ValueError(plantilla.format(v["min"], v["max"]))
-    if v["min"] > v["media"]:
-        plantilla = i18n.t("El mínimo ({0}) no puede pasar de la media ({1})")
-        raise ValueError(plantilla.format(v["min"], v["media"]))
-    if v["media"] > v["max"]:
-        plantilla = i18n.t("La media ({0}) no puede pasar del máximo ({1})")
-        raise ValueError(plantilla.format(v["media"], v["max"]))
     if lectura is not None and (
         "ramMaxGb" in nuevos
         and lectura.mem_total_gb is not None
@@ -257,11 +231,17 @@ def escritura(
     a lo que ya vale y devuelve la escritura de `config/concurrencia` con su `if_version`. Lanza
     `ValueError` con el motivo si no cuadra; al aplicarla, `VersionConflict` si otro escribió."""
     nuevos, previo = validar(store, base, cambios, lectura)
+    cambios = vigentes(cambios)
     datos: dict[str, Any] = {c: nuevos[c] for c, v in cambios.items() if v is not None}
     datos["at"] = iso(ahora)
     datos["by"] = by
     op = "set" if previo is None else "update"
     if previo is not None:
         datos |= {c: {DELETE: True} for c, v in cambios.items() if v is None}
+        # Un documento de antes se convierte: el número que valía se queda y lo retirado sale.
+        viejos = [c for c in RETIRADOS if c in previo["data"]]
+        if viejos and "max" not in cambios and (n := _max_puesto(previo["data"])) is not None:
+            datos["max"] = n
+        datos |= {c: {DELETE: True} for c in viejos}
     version = previo["version"] if previo else None
     return {"op": op, "collection": COLECCION, "doc_id": DOC, "data": datos, "if_version": version}

@@ -245,10 +245,10 @@ class Mandos:
 class Concurrencia:
     """La franja de tareas a la vez (`bandeja.directo_concurrencia`) sobre un lanzador propio."""
 
-    # `{ajustes: {min, media, max, ramMaxGb, techo}, ahora: {enMarcha, …}, estado, uso}`; `{}`, no
+    # `{ajustes: {max, ramMaxGb, techo}, ahora: {enMarcha, …}, estado, uso}`; `{}`, no
     # sale
     ver: Callable[[Nucleo, datetime], dict[str, Any]]
-    # `{min, media, max, ramMaxGb, techo}`, los que cambian; ValueError si no valen
+    # `{max, ramMaxGb, techo}`, los que cambian; ValueError si no valen
     guardar: Callable[[Nucleo, dict[str, Any], datetime], object]
 
 

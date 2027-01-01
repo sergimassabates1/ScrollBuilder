@@ -58,7 +58,7 @@ def test_el_hilo_se_arrastra_y_guarda(tmp_path: Path, ancho: int) -> None:
         limites[pid] = valor
 
     franja = {
-        "ajustes": {"min": 0, "media": 18, "max": 18, "ramMaxGb": 55, "techo": 0.9},
+        "ajustes": {"max": 18, "ramMaxGb": 55, "techo": 0.9},
         "ahora": {
             "enMarcha": 7,
             "ramUsadaGb": 31,

@@ -116,23 +116,24 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.focoTras = await foco();
   out.envios = envios.slice();
 
-  // Las barras de «Tu equipo» (el máximo y el mínimo) se guardan aparte, con su teclado y su arrastre
+  // Las barras de «Tu equipo» se guardan aparte, con su teclado y su arrastre
   await p.locator(".dxc").waitFor();
   if (!(await p.locator("#dxc-filas").isVisible())) await p.locator(".dxc .hilo-mas").click();
-  const maxi = p.locator('[data-asa="max"]'), mini = p.locator('[data-asa="min"]');
+  const maxi = p.locator('[data-asa="max"]');
+  out.asas = await p.locator('[data-c="tareas"] [role="slider"]').count();
   const poner = (cuerpo) => p.evaluate((c) => BandejaExt.api("/api/automaticas/concurrencia", { metodo: "PUT", cuerpo: c }), cuerpo);
-  // Lo guardado de verdad, leído del servidor: [máximo, mínimo, techo]
+  // Lo guardado de verdad, leído del servidor: [máximo, techo]
   const puesto = async (vale) => {
     let hay;
     for (let i = 0; i < 80; i += 1) {
-      hay = await p.evaluate(async () => { const c = (await BandejaExt.api("/api/automaticas")).concurrencia; return [c.max, c.min, c.techo]; });
+      hay = await p.evaluate(async () => { const c = (await BandejaExt.api("/api/automaticas")).concurrencia; return [c.max, c.techo]; });
       if (JSON.stringify(hay) === JSON.stringify(vale)) return;
       await p.waitForTimeout(100);
     }
     throw new Error(`se esperaba ${JSON.stringify(vale)} y hay ${JSON.stringify(hay)}`);
   };
   const quieta = () => p.waitForFunction(() => !document.querySelector(".dxc").classList.contains("pendiente"));
-  // Coge el punto por su centro, esté o no el otro encima, y lo lleva `n` tareas en una línea de `escala`
+  // Coge el punto por su centro y lo lleva `n` tareas en una línea de `escala`
   const arrastrar = async (asa, n, escala) => {
     const l = await p.locator('[data-c="tareas"] .hilo-l').boundingBox(), c = await asa.boundingBox();
     const x = c.x + c.width / 2, y = c.y + c.height / 2;
@@ -144,11 +145,11 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.maxAntes = await maxi.getAttribute("aria-valuenow");
   await foto("4-encendidas");
   await arrastrar(maxi, 10, 20);
-  await puesto([18, 4, null]);
+  await puesto([18, null]);
   await quieta();
   out.barra = await p.locator('[data-c="tareas"] .dxc-n').textContent();
   // La línea crece al guardar; con el punto otra vez en la mano, no: el mismo sitio daría el doble
-  await poner({ min: 0, media: 0, max: 3 });
+  await poner({ max: 3 });
   await p.evaluate(() => SBN_CONC.recargar());
   await p.waitForFunction(() => document.querySelector('[data-asa="max"]').getAttribute("aria-valuemax") === "10");
   let entregar;
@@ -168,44 +169,21 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.waitForTimeout(100);
   await p.mouse.move(x9 + 2, y10);
   await p.mouse.up();
-  await puesto([9, 0, null]);
+  await puesto([9, null]);
   await quieta();
   await quitar(p, "**/api/concurrencia");
-  // Con el máximo pegado, se coge el mínimo; y con los dos juntos decide hacia dónde se tira
-  await poner({ min: 2, media: 2, max: 3 });
-  await p.evaluate(() => SBN_CONC.recargar());
-  await p.waitForFunction(() => document.querySelector('[data-asa="max"]').getAttribute("aria-valuenow") === "3");
-  await arrastrar(mini, 1, 10);
-  await puesto([3, 3, null]);
-  await quieta();
-  await arrastrar(mini, -1, 10);
-  await puesto([3, 2, null]);
-  await quieta();
-  // En la línea larga, 16 y 17 quedan a menos de un punto y el máximo tapa al mínimo: tirar hacia abajo baja el mínimo
-  await poner({ min: 16, media: 16, max: 17 });
-  await p.evaluate(() => SBN_CONC.recargar());
-  await p.waitForFunction(() => document.querySelector('[data-asa="min"]').getAttribute("aria-valuenow") === "16" && document.querySelector('[data-asa="max"]').getAttribute("aria-valuenow") === "17");
-  await mini.scrollIntoViewIfNeeded();
-  out.encima = await mini.evaluate((el) => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).dataset.asa; });
-  await arrastrar(mini, -1, Number(await maxi.getAttribute("aria-valuemax")));
-  await puesto([17, 15, null]);
-  await quieta();
-  // Otra pantalla baja el máximo: mover aquí el mínimo no lo vuelve a subir
-  await p.route("**/api/concurrencia", (r) => (r.request().method() === "GET" ? r.abort() : r.continue()));
-  await poner({ min: 1, media: 1, max: 2 });
-  await mini.focus();
-  await p.keyboard.press("Home");
-  await puesto([2, 0, null]);
-  await quitar(p, "**/api/concurrencia");
+  await maxi.focus();
+  await p.keyboard.press("ArrowLeft");
+  await puesto([8, null]);
   await quieta();
   await p.locator('[data-asa="techo"]').focus();
   await p.keyboard.press("End");
-  await puesto([2, 0, 100]);
+  await puesto([8, 100]);
   await maxi.focus();
-  await maxi.press("Home"); // el máximo no baja de 1
-  await puesto([1, 0, 100]);
+  await maxi.press("Home"); // no baja de 1
+  await puesto([1, 100]);
   await maxi.press("End"); // la línea corta crece al soltar en el final; la vista puede repintarse y quitar el foco
-  await puesto([10, 0, 100]);
+  await puesto([10, 100]);
   await quieta();
   out.crece = await maxi.getAttribute("aria-valuemax");
   await foto("5-barras");

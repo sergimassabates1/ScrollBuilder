@@ -41,8 +41,6 @@ def test_se_encienden_y_se_apagan_desde_en_directo(
             extra=[str(ancho)],
         )
     assert res["errores"] == [] and res["desborda"] is False
-    if ancho == 390:  # sin solape, el caso de 16 y 17 no probaría nada
-        assert res["encima"] == "max"
     # Sin nada encendido: los interruptores están y la frase dice qué tocar, en «En directo»
     assert res["apagadas"].startswith("Enciende un proyecto")
     assert res["interruptoresApagados"] is True
@@ -76,6 +74,6 @@ def test_se_encienden_y_se_apagan_desde_en_directo(
     # A los 25 s como mucho sale el aviso del corte por tiempo (el del paso anterior ya está cerrado)
     assert res["colgado"].startswith("El PC tardó")
     assert automaticas.leer(store).proyectos == ()
-    # Las barras de «Tu equipo» (máximo y mínimo) se guardan aparte
-    assert (res["maxAntes"], res["barra"]) == ("8", "mín 4 · máx 18")
+    # La barra de «Tu equipo» se guarda aparte, con un solo punto
+    assert (res["asas"], res["maxAntes"], res["barra"]) == (1, "8", "máx 18")
     assert concurrencia.propios(store).max == 10 and res["crece"] == "20"

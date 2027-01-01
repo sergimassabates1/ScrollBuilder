@@ -225,7 +225,7 @@ def guardar(
         if_version=if_version,
         conocidos=conocidos,
     )
-    store.batch([escritura, *_rebaja(store, a_la_vez)])
+    store.batch([escritura])
 
 
 def _escritura(
@@ -259,25 +259,6 @@ def _escritura(
         "data": datos,
         "if_version": version,
     }
-
-
-def _rebaja(store: Store, a_la_vez: int) -> list[Write]:
-    """Al bajar cuántas a la vez, el mínimo y la media bajan con ello; con un máximo propio en la
-    franja, manda ese y no se tocan. Devuelve la escritura que haga falta, si alguna."""
-    doc = store.get(concurrencia.COLECCION, concurrencia.DOC)
-    minimo, media = concurrencia.objetivos(store)
-    if doc is None or concurrencia.propios(store).max is not None or media <= a_la_vez:
-        return []
-    cambios = {"min": min(minimo, a_la_vez), "media": a_la_vez}
-    return [
-        {
-            "op": "update",
-            "collection": concurrencia.COLECCION,
-            "doc_id": concurrencia.DOC,
-            "data": cambios,
-            "if_version": doc["version"],
-        }
-    ]
 
 
 # --- los frenos ----------------------------------------------------------------------------------
@@ -1617,8 +1598,7 @@ async def apagar(nucleo: Nucleo, modo: Any, ahora: datetime) -> dict[str, Any]:
 
 
 def ajustar(store: Store, cambios: Mapping[str, Any], ahora: datetime) -> None:
-    """Cuántas a la vez y sus topes: `min`, `media`, `max`, `ramMaxGb` y `techo` (None
-    lo quita).
+    """Cuántas a la vez y sus topes: `max`, `ramMaxGb` y `techo` (None lo quita).
     `aLaVez` y `limite` son las opciones de serie de Ajustes: ponerlas quita el `max` o el `techo`
     propios. `ValueError` si algo no vale."""
     escritura, serie = _ajuste(store, cambios, ahora)
@@ -1648,16 +1628,12 @@ def _ajuste(
                 raise ValueError(i18n.t("Campo desconocido: {0}").format(campo))
             serie[campo] = pedidos.pop(campo)
             pedidos[propio] = None
+    if pedidos and not (pedidos := concurrencia.vigentes(pedidos)):
+        return None, serie  # un cliente viejo que solo manda el mínimo o la media
     if desconocidos := sorted(set(pedidos) - set(concurrencia.CAMPOS)):
         raise ValueError(i18n.t("Campo desconocido: {0}").format(", ".join(desconocidos)))
     a = leer(store)
-    # Al bajar cuántas a la vez, el mínimo y la media bajan con ello: no impiden el cambio.
-    if "max" in pedidos and not {"min", "media"} & set(pedidos):
-        tope = pedidos["max"] if pedidos["max"] is not None else serie.get("aLaVez", a.a_la_vez)
-        minimo, media = concurrencia.objetivos(store)
-        if isinstance(tope, int) and media > tope:
-            pedidos["min"], pedidos["media"] = min(minimo, tope), tope
-    base = concurrencia.Ajustes(0, 0, a.a_la_vez, None, techo=a.limite / 100)
+    base = concurrencia.Ajustes(a.a_la_vez, None, techo=a.limite / 100)
     hay = store.get(concurrencia.COLECCION, concurrencia.DOC) is not None
     if not hay and all(v is None for v in pedidos.values()):  # sin nada puesto no se crea
         return None, serie
@@ -2724,12 +2700,9 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
 def _concurrencia(store: Store) -> dict[str, Any]:
     """Lo propio de `config/concurrencia` y lo que tiene el equipo, para Ajustes."""
     propio = concurrencia.propios(store)
-    minimo, media = concurrencia.objetivos(store)
     lectura = recursos.leer()
     return {
         "max": propio.max,
-        "min": minimo,
-        "media": media,
         "ramMaxGb": propio.ram_max_gb,
         "techo": None if propio.techo is None else round(propio.techo * 100),
         "tope": concurrencia.TOPE,
