@@ -15,6 +15,13 @@ With the queue on, **Live** draws below the circle what is running, the line and
 - **On a red run** it repeats only the failed pytest tests to find the culprit, sets it aside with its reason
   and runs the whole suite once at the end. If `main` already fails, it stops and says so. Each notice of
   something set aside appears as a reminder in your Feed; you can turn them off in that same block («Avisos»).
+- **With automatic tasks on, Claude fixes what does not get in**, without notifying you: if its task is
+  still open, it takes it up again with the reason; otherwise a fix task is created (also when `main` already
+  fails, and that fix goes first). The fix task inherits the
+  original's goal; with `main` broken it takes one in focus. It shows in your Feed if after three fixes it
+  still does not get in, if the task is yours or you set it aside or paused it, or if your focus, pauses
+  or vetoes do not let the fix start. Also if nobody is going to work on it: failed, waiting for you,
+  for another task or for a date, out of attempts or stopped by you.
 - **Scroll Builder is installed before saving to `main`** if automatic updates are on; if it does not start,
   `main` does not change. Without them it saves to `main` and says so. With a call, a dictation or a terminal
   open it neither restarts nor waits: it checks that the new version starts against a copy of your data, saves

@@ -155,6 +155,15 @@ def test_sin_revisar_y_sin_nadie_va_a_revision_y_el_revisor_lo_sabe(m: Mundo) ->
     assert SHA in m.runner.lanzados[-1][1]
 
 
+def test_entregada_y_parada_por_la_cola_el_revisor_sabe_que_no_entro(m: Mundo) -> None:
+    _lanzada(m)
+    _cola(m, cola.PARADO, motivo="falla la prueba del botón")
+    m.entregar("T-1")
+    _ronda(m, 2)
+    assert m.sesiones("review") == ["T-1"]
+    assert "falla la prueba del botón" in m.runner.lanzados[-1][1]
+
+
 def test_con_la_cola_apagada_sigue_como_siempre(m: Mundo) -> None:
     _lanzada(m)
     _cola(m, cola.ESPERANDO)

@@ -1499,6 +1499,58 @@ def quien_retoma(
     return retoma
 
 
+def la_dejan(store: Store, cfg: Config, task: Mapping[str, Any], ahora: datetime) -> bool:
+    """¿Las órdenes de la persona dejan arrancar esta tarea, guardada o por crear? Mira solo lo que
+    no se pasa solo con esperar: «Solo la carpeta del proyecto», el apagado, proyecto encendido,
+    pausas, vetos, objetivos parados, foco, reparto y «solo lo prioritario». Para saber si puede
+    dejarse en manos de Claude sin avisar."""
+    if solo_carpeta.activo(cfg):
+        return False
+    activos = {x for x in leer(store).proyectos if x in cfg.scopes}
+    scope = str(task.get("scope"))
+    if scope not in activos:
+        return False
+    foto = _foto(store, ahora)
+    return not (
+        foto.bloqueos.bloquea(scope)
+        or scope in _sin_parte(store, activos)
+        or foto.vista.bloqueo(task) is not None
+        or (not foto.relleno and not foto.vista.en_foco(task))
+        or (
+            scope in foto.solo_prio
+            and not tareas.es_prioritaria(task)
+            and task.get("id") not in foto.desbloqueadoras
+        )
+    )
+
+
+def la_cogera(store: Store, task: Mapping[str, Any], ahora: datetime) -> bool:
+    """¿Queda quien trabaje en esta tarea sin que la persona haga nada? Solo mira lo que no se
+    pasa solo: un estado que el lanzador no coge, una espera (a la persona, a otra tarea o a una
+    fecha), el tope de intentos o que la parase. Las órdenes, en `la_dejan`."""
+    st, tid = estado(task), str(task.get("id") or "")
+    if st not in ("frontier", "running", "pending") or (
+        st == "pending" and not task.get("blockedBy")
+    ):
+        return False
+    foto = _foto(store, ahora)
+    trabajos = foto.trabajos(tid)
+    start = str(task.get("start") or "")[:10]
+    return not (
+        tid in foto.tablero.esperando
+        or any(
+            estado(foto.tablero.tasks.get(b, {})) != "done"
+            and tareas.bloquea_a_otras(foto.tablero.tasks.get(b))
+            for b in task.get("blockedBy") or []
+        )
+        or start > ahora.astimezone().date().isoformat()
+        or foto.cuenta_trabajo(tid).al_tope()
+        or (trabajos and foto.parada(tid, trabajos[-1]))
+        or ciclo.la_paro(foto.persona(tid) or {})
+        or (st == "frontier" and foto.parada_al_final(task))
+    )
+
+
 def modelo_en_ficha(store: Store, tid: str, ahora: datetime) -> dict[str, Any]:
     """`{modelo: {elegido, serie}}` de una tarea de Claude; `{}` si no lo es. `serie` es el de
     Ajustes."""
@@ -2356,8 +2408,17 @@ class _Pasada:
 
 
 def _reglas_de_revision(turno: cola.Turno | None) -> revision.Reglas:
-    """Con el commit de la tarea en la cola sin revisar, quien revisa la entrega lo revisa."""
-    if turno is None or turno.revisado or turno.motivo:
+    """Con el commit de la tarea en la cola sin revisar, quien revisa la entrega lo revisa; si
+    la cola no lo publicó, se lo dice."""
+    if turno and turno.motivo:
+        fallo = i18n.t(
+            "La cola de publicación no publicó su commit {0}: {1}. Devuelve la tarea para que "
+            "se corrija y se vuelva a pedir."
+        ).format(turno.sha, turno.motivo)
+        return revision.Reglas(
+            modelo_fijo=True, prompt=lambda tid: f"{revision.prompt_de(tid)}\n\n{fallo}"
+        )
+    if turno is None or turno.revisado:
         return revision.Reglas(modelo_fijo=True)
     aviso = i18n.t(
         "Su commit {0} espera revisión en la cola de publicación: revísalo y dilo con "

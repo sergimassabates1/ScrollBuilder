@@ -15,6 +15,13 @@ Con la cola encendida, **En directo** dibuja bajo el círculo lo que está en ma
 - **Con un rojo** repite solo las pruebas de pytest que fallaron para hallar al culpable, lo aparta con su
   motivo y pasa la batería entera una vez al final. Si `main` ya falla, para y lo dice. Cada aviso de algo
   apartado sale como recordatorio en tu Feed; se pueden apagar en ese mismo bloque («Avisos»).
+- **Con las tareas automáticas encendidas, lo que no entra lo arregla Claude**, sin avisarte: si su tarea
+  sigue abierta, la retoma con el motivo; si no, se crea una tarea «Arreglar y publicar» (también cuando
+  `main` ya falla, y su arreglo pasa delante). La tarea de arreglo hereda el
+  objetivo de la original; con `main` roto toma uno del foco. Sale en tu Feed si tras tres arreglos sigue
+  sin entrar, si la tarea es tuya o la has apartado o pausado, o si tu foco, tus pausas o tus vetos no
+  dejan arrancar el arreglo. También si nadie la va a trabajar: fallada, a la espera de ti, de otra
+  tarea o de una fecha, sin intentos o parada por ti.
 - **Scroll Builder se instala antes de guardar en `main`** si tiene encendida la actualización sola; si no
   arranca, `main` no cambia. Sin ella, guarda en `main` y lo dice. Con una llamada, un dictado o una
   terminal abiertos no reinicia ni se queda esperando: comprueba que arranca contra una copia de tus datos,

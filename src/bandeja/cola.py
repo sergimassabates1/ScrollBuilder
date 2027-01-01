@@ -31,14 +31,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import actualizacion, ci, i18n
+from bandeja import actualizacion, ci, directivas, i18n
 from bandeja.config import Config
 from bandeja.git_proyectos import efectivo
+from bandeja.linea import entrada
 from bandeja.store import Store
+from bandeja.tareas import KIND_RECORDATORIO, es_ia, espera_al_usuario
 
 log = logging.getLogger("bandeja.cola")
 
 MAX_TANDA = 3
+MAX_ARREGLOS = 3  # arreglos de un mismo cambio antes de avisar a la persona
 PLAZO_PRUEBAS_S = 3600
 # Lo previsto, para avisar de lo que tarda. Publicar: tres pasadas de las pruebas, y no menos de
 # `PREVISTO_S`. Aprobado sin que nadie lo recoja: la pasada va cada minuto.
@@ -284,6 +287,9 @@ class Cola:
                 c.execute("ALTER TABLE cambios ADD COLUMN llano TEXT DEFAULT ''")
             with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
                 c.execute("ALTER TABLE proyectos ADD COLUMN avisos INTEGER DEFAULT 1")
+            # `avisado`: el «ya falla» que la persona ya tiene en el Feed
+            with contextlib.suppress(sqlite3.OperationalError):  # ya la tiene
+                c.execute("ALTER TABLE proyectos ADD COLUMN avisado TEXT DEFAULT ''")
 
     # --- la base ---------------------------------------------------------------------------------
 
@@ -344,6 +350,8 @@ class Cola:
         self._hacer("INSERT OR IGNORE INTO proyectos(pid) VALUES(?)", pid)
         for k, v in cambios.items():
             self._hacer(f"UPDATE proyectos SET {k}=? WHERE pid=?", v, pid)
+        if cambios.get("aviso") == "":  # pasó: la próxima vez que falle se vuelve a decir
+            self._hacer("UPDATE proyectos SET avisado='' WHERE pid=?", pid)
         if cambios.get("encendida") is False:
             # Apagada a media tanda, el actualizador no se queda esperando.
             for t in self._todos("SELECT sha FROM tandas WHERE pid=?", pid):
@@ -737,6 +745,141 @@ class Cola:
         except Exception:  # el aviso nunca para la cola
             log.exception("aviso de la cola")
 
+    # --- lo que no entra lo arregla Claude -------------------------------------------------------
+
+    def _automaticas(self, pid: str) -> bool:
+        # Aquí y no arriba: las automáticas importan la cola
+        from bandeja import automaticas
+
+        return pid in automaticas.leer(self.store).proyectos
+
+    def _la_dejan(self, task: dict[str, Any]) -> bool:
+        """¿Foco, pausas y vetos la dejan arrancar? Si no, nadie la arreglaría: se avisa."""
+        from bandeja import automaticas
+
+        return automaticas.la_dejan(self.store, self.cfg, task, datetime.now(UTC))
+
+    def _la_retoma(self, tid: str, task: dict[str, Any]) -> bool:
+        """¿La vuelven a coger las automáticas? No lo de la persona ni lo que ella apartó."""
+        from bandeja import automaticas, pausas
+
+        lane, etiquetas = task.get("lane"), task.get("labels")
+        return not (
+            not es_ia(task)
+            or (isinstance(lane, dict) and lane.get("by") == "yo")
+            or task.get("later") is True
+            or task.get("kind") in ("epic", "plan-epic", KIND_RECORDATORIO)
+            or (isinstance(etiquetas, list) and "servicio" in etiquetas)
+            or espera_al_usuario(task)
+            or self.store.get(pausas.COLECCION, tid)
+        ) and (
+            automaticas.la_cogera(self.store, {**task, "id": tid}, datetime.now(UTC))
+            and self._la_dejan({**task, "id": tid})
+        )
+
+    def _arregla_solo(self, c: sqlite3.Row) -> bool:
+        """Con las tareas automáticas encendidas, lo apartado lo repara Claude y la persona no
+        recibe aviso. Con su tarea abierta no se crea otra: ya la relanzan con el motivo. False si
+        no hay quien lo haga o tras `MAX_ARREGLOS` arreglos."""
+        pid = c["pid"]
+        try:
+            if not self._automaticas(pid):
+                return False
+            tid = self._tarea_de(c)
+            doc = self.store.get("tasks", tid) if tid else None
+            task = doc["data"] if doc and doc["data"].get("scope") == pid else {}
+            if task.get("status") == "cancelled":
+                return False
+            if task and task.get("status") != "done":
+                if not self._la_retoma(tid, task):
+                    return False
+                filas = self._todos("SELECT * FROM cambios WHERE pid=? AND estado=?", pid, PARADO)
+                rojos = sum(self._tarea_de(f) == tid for f in filas)
+                return rojos + ("arregla" in task) <= MAX_ARREGLOS
+            if task and not self._la_dejan({**task, "id": tid}):
+                return False
+            titulo = _t("Arreglar y publicar: {0}", titulo_llano(c["titulo"]))
+            clave = str(task.get("arregla") or tid or c["titulo"])
+            detalle = f"{c['motivo']}\n{c['sha']}"
+            return self._tarea_de_arreglo(
+                pid, titulo, clave, detalle, madre=(tid, task) if task else None
+            )
+        except Exception:  # si no se puede, sale el aviso de siempre
+            log.exception("arreglo de la cola")
+            return False
+
+    def _tarea_de_arreglo(
+        self,
+        pid: str,
+        titulo: str,
+        clave: str,
+        detalle: str,
+        desde: str = "",
+        madre: tuple[str, dict[str, Any]] | None = None,
+    ) -> bool:
+        """Crea la tarea que arregla `clave`, salvo que ya haya una abierta. Hereda de `madre` su
+        objetivo; sin madre, toma uno del foco. False si ya se crearon `MAX_ARREGLOS` después de
+        `desde`, o si las órdenes de la persona no la dejan arrancar."""
+        previas = [
+            d
+            for d in self.store.list("tasks")
+            if d["data"].get("arregla") == clave and d["data"].get("scope") == pid
+        ]
+        cerrada = (*_CERRADA, "failed")
+        if abiertas := [d for d in previas if d["data"].get("status") not in cerrada]:
+            return any(self._la_retoma(d["id"], d["data"]) for d in abiertas)
+        recientes = [d["data"] for d in previas if str(d["data"].get("createdAt")) > desde]
+        # Uno cancelado no se vuelve a crear: puede haberlo cancelado la persona
+        if len(recientes) >= MAX_ARREGLOS or any(t.get("status") == "cancelled" for t in recientes):
+            return False
+        at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        owner = self.cfg.owner_de(pid)
+        doc: dict[str, Any] = {
+            "scope": pid,
+            "owner": owner,
+            "kind": "task",
+            "status": "frontier",
+            "priority": 1,
+            "title": titulo[:120],
+            "desc": _t(
+                "No ha entrado en la rama principal: {0}\n\nRevísalo, corrígelo, pasa todas las "
+                "pruebas y vuelve a pedirlo a la cola de publicación. No avises a la persona de "
+                "este fallo.",
+                detalle,
+            ),
+            "arregla": clave,
+            "blockedBy": [],
+            "createdAt": at,
+            "updatedAt": at,
+            "timeline": [entrada(at, "frontier", owner)],
+        }
+        if madre:
+            doc["from"] = madre[0]
+            objetivos = [madre[1].get("goal")]
+        else:
+            ordenes = directivas.vista(directivas.leer(self.store), {}, {})
+            objetivos = [None, *sorted(ordenes.foco(pid))]
+        for goal in objetivos:
+            meta = self.store.get("goals", goal) if goal else None
+            con = doc
+            if meta and meta["data"].get("status") in (None, "activo", "propuesto"):
+                con = {**doc, "goal": goal}
+            if self._la_retoma("", con):
+                break
+        else:
+            return False
+        # Aquí y no arriba: el encargo importa las automáticas, que importan la cola
+        from bandeja.llamada.encargo import siguiente_id
+
+        self.store.set("tasks", siguiente_id(self.store, "ARREGLO"), con, None)
+        return True
+
+    def _arregla_la_rama(self, c: sqlite3.Row, rama: str) -> bool:
+        """¿Es el arreglo de lo publicado, que ya falla?"""
+        tid = self._tarea_de(c)
+        doc = self.store.get("tasks", tid) if tid else None
+        return bool(doc and doc["data"].get("arregla") == f"rama:{rama}")
+
     def _pon(self, ids: Sequence[int], estado: str, motivo: str = "", llano: str = "") -> None:
         """`motivo` es el técnico (lo lee quien lo arregla); `llano`, el de la carta del Feed."""
         for i in ids:
@@ -750,7 +893,7 @@ class Cola:
             c = self._uno("SELECT * FROM cambios WHERE id=?", i)
             assert c is not None
             log.info("%s %s: %s %s", c["pid"], c["sha"][:9], estado, motivo)
-            if estado == PARADO and self.ajustes(c["pid"])["avisos"]:
+            if estado == PARADO and not self._arregla_solo(c) and self.ajustes(c["pid"])["avisos"]:
                 titulo = _t("No se ha publicado: {0}", titulo_llano(c["titulo"]))
                 self._avisar(c["pid"], titulo, llano or motivo)
 
@@ -1061,16 +1204,22 @@ class Cola:
     def _formar(self, pid: str) -> bool:
         a = self.ajustes(pid)
         ids: list[int] = []
-        for m in self._todos(
+        filas = self._todos(
             "SELECT * FROM cambios WHERE pid=? AND estado=? ORDER BY solo, id", pid, ESPERANDO
-        ):
+        )
+        arreglos: set[int] = set()
+        if a["aviso"]:  # con lo publicado roto, su arreglo pasa delante y solo: si no, no entra
+            rama = self._rama(pid, self._repo(pid))
+            arreglos = {m["id"] for m in filas if self._arregla_la_rama(m, rama)}
+            filas.sort(key=lambda m: m["id"] not in arreglos)
+        for m in filas:
             if not self._aprobado(a, m):
                 continue
             if self._sobre_un_devuelto(pid, m):
                 motivo = _t("lleva debajo un cambio devuelto: que otra conversación lo revise")
                 self._hacer("UPDATE cambios SET motivo=? WHERE id=?", motivo, m["id"])
                 continue
-            solo = m["solo"] or self._toca_lo_propio(pid, m["sha"])
+            solo = m["solo"] or m["id"] in arreglos or self._toca_lo_propio(pid, m["sha"])
             if solo and ids:
                 continue
             ids.append(m["id"])
@@ -1193,18 +1342,41 @@ class Cola:
         """Si lo publicado ya falla no se culpa a nadie: se para y se dice, una vez."""
         aviso = _t("{0} ya falla: {1}", rama, ", ".join(fallos[:3]) or _t("la comprobación"))
         for i in ids:
+            c = self._uno("SELECT * FROM cambios WHERE id=?", i)
+            assert c is not None
+            if c["estado"] == PUBLICANDO and self._arregla_la_rama(c, rama):
+                self._pon([i], PARADO, aviso)  # su arreglo no ha bastado: otra vuelta
+                continue
             self._hacer(
                 "UPDATE cambios SET estado=?, motivo=? WHERE id=? AND estado=?",
                 *(ESPERANDO, aviso, i, PUBLICANDO),  # lo devuelto entretanto sigue devuelto
             )
         self._cerrar_tanda(t["id"])
-        if self.ajustes(pid)["aviso"] != aviso:
+        # En cada pasada: su arreglo pudo cerrarse sin arreglar nada. A la persona, una sola vez
+        avisado = self._uno("SELECT avisado FROM proyectos WHERE pid=?", pid)
+        ya = avisado is not None and avisado["avisado"] == aviso
+        if not self._rama_en_arreglo(pid, rama, aviso) and not ya:
+            self.poner(pid, aviso=aviso)
+            self._hacer("UPDATE proyectos SET avisado=? WHERE pid=?", aviso, pid)
             self._avisar(
                 pid,
                 _t("La publicación está parada"),
                 _t("Lo que ya hay publicado no pasa las comprobaciones. No se sube nada más."),
             )
         self.poner(pid, aviso=aviso)
+
+    def _rama_en_arreglo(self, pid: str, rama: str, aviso: str) -> bool:
+        try:
+            if not self._automaticas(pid):
+                return False
+            # La cuenta de arreglos empieza de nuevo cada vez que algo entra
+            f = self._uno("SELECT MAX(dentro_at) AS at FROM cambios WHERE pid=?", pid)
+            titulo = _t("Arreglar y publicar: {0}", aviso)
+            desde = str(f["at"] or "") if f else ""
+            return self._tarea_de_arreglo(pid, titulo, f"rama:{rama}", aviso, desde)
+        except Exception:
+            log.exception("arreglo de la cola")
+            return False
 
     def _f_instalar(
         self,

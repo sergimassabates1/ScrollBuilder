@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from bandeja import cola, cola_mcp, cola_servicio
+from bandeja import automaticas, bloqueos, cola, cola_mcp, cola_servicio, solo_carpeta
 from bandeja.config import Config
 from bandeja.store import Store
 
@@ -94,6 +94,254 @@ def config(tmp: Path, *pids: str) -> Config:
 
 
 ROTO = {"test_roto.sh": "false\n"}
+
+
+def test_con_automaticas_lo_apartado_lo_arregla_claude_sin_avisar(mundo: Mundo) -> None:
+    mundo.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    mundo.entra("roto", ROTO)
+
+    def pasar() -> list[dict[str, Any]]:
+        mundo.cola.reintentar("demo")
+        mundo.cola.pasada("demo")
+        return mundo.store.list("tasks")
+
+    for n in range(1, cola.MAX_ARREGLOS + 1):
+        abierta = [d for d in pasar() if d["data"]["status"] == "frontier"]
+        assert [d["data"]["title"] for d in abierta] == ["Arreglar y publicar: cambio roto"]
+        assert abierta[0]["data"]["owner"] != "yo"
+        assert len(pasar()) == n  # mientras siga abierta no se crea otra
+        hecha = {**abierta[0]["data"], "status": "done"}
+        mundo.store.set("tasks", abierta[0]["id"], hecha, abierta[0]["version"])
+    titulos = [d["data"]["title"] for d in pasar()]  # agotados los arreglos, se avisa
+    assert titulos.count("No se ha publicado: cambio roto") == 1
+
+
+def tarea(mundo: Mundo, tid: str, **datos: Any) -> None:
+    doc = {"scope": "demo", "owner": "tech", "status": "running", "title": tid, **datos}
+    mundo.store.set("tasks", tid, doc, None)
+
+
+def otra_vez(mundo: Mundo) -> list[str]:
+    mundo.cola.reintentar("demo")
+    mundo.cola.pasada("demo")
+    return sorted(d["data"]["title"] for d in mundo.store.list("tasks"))
+
+
+def test_con_su_tarea_abierta_ni_avisa_ni_crea_otra_hasta_agotar_arreglos(mundo: Mundo) -> None:
+    mundo.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    tarea(mundo, "T-1")
+    for n in range(cola.MAX_ARREGLOS + 1):  # cada vuelta, un commit nuevo de la misma tarea
+        carpeta = mundo.agente(f"roto{n}", {**ROTO, f"{n}.txt": "x"})
+        hecho = mundo.cola.pedir("demo", carpeta, "autor", "roto", "T-1")
+        mundo.cola.revisar("demo", hecho["sha"], "otra", True)
+        mundo.cola.pasada("demo")
+        titulos = sorted(d["data"]["title"] for d in mundo.store.list("tasks"))
+        agotados = n == cola.MAX_ARREGLOS
+        assert titulos == (["No se ha publicado: roto", "T-1"] if agotados else ["T-1"])
+
+
+def con_foco(mundo: Mundo) -> None:
+    mundo.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    for meta in ("dentro", "fuera"):
+        datos = {"scope": "demo", "title": meta, "status": "activo"}
+        mundo.store.set("goals", meta, datos, None)
+    foco = {"scope": "demo", "tipo": "foco", "estado": "vigente", "objetivos": ["dentro"]}
+    mundo.store.set("directivas", "dir-demo-1", foco, None)
+
+
+def cae_el_de(mundo: Mundo, tid: str) -> None:
+    hecho = mundo.cola.pedir("demo", mundo.agente("roto", ROTO), "autor", "roto", tid)
+    mundo.cola.revisar("demo", hecho["sha"], "otra", True)
+    mundo.cola.pasada("demo")
+
+
+def test_con_foco_el_arreglo_hereda_madre_y_objetivo(mundo: Mundo) -> None:
+    con_foco(mundo)
+    tarea(mundo, "T-1", status="done", goal="dentro")
+    cae_el_de(mundo, "T-1")
+    (arreglo,) = [d for d in mundo.store.list("tasks") if d["id"] != "T-1"]
+    assert arreglo["id"] == "ARREGLO-1"
+    assert (arreglo["data"]["from"], arreglo["data"]["goal"]) == ("T-1", "dentro")
+    assert automaticas.la_dejan(mundo.store, mundo.cola.cfg, arreglo["data"], datetime.now(UTC))
+
+
+@pytest.mark.parametrize("estado", ["done", "running"])
+def test_con_foco_lo_de_fuera_del_foco_avisa(mundo: Mundo, estado: str) -> None:
+    con_foco(mundo)
+    tarea(mundo, "T-1", status=estado, goal="fuera")
+    cae_el_de(mundo, "T-1")
+    titulos = sorted(d["data"]["title"] for d in mundo.store.list("tasks"))
+    assert titulos == ["No se ha publicado: roto", "T-1"]
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        ("config", "bloqueos", {"scopes": ["demo"]}),
+        ("goals", "dentro", {"scope": "demo", "title": "dentro", "status": "abandonado"}),
+    ],
+    ids=["proyecto_en_pausa", "objetivo_abandonado"],
+)
+def test_pausa_o_abandono_de_la_persona_no_se_saltan(
+    mundo: Mundo, orden: tuple[str, str, dict[str, Any]]
+) -> None:
+    con_foco(mundo)
+    tarea(mundo, "T-1", status="done", goal="dentro")
+    previo = mundo.store.get(*orden[:2])
+    mundo.store.set(*orden, previo["version"] if previo else None)
+    cae_el_de(mundo, "T-1")
+    titulos = sorted(d["data"]["title"] for d in mundo.store.list("tasks"))
+    assert titulos == ["No se ha publicado: roto", "T-1"]
+
+
+def test_con_main_roto_y_foco_el_arreglo_toma_un_objetivo_del_foco(mundo: Mundo) -> None:
+    con_foco(mundo)
+    mundo.entra("a", {"a.txt": "a"})
+    commit(mundo.repo, ROTO, "main roto")
+    if mundo.origen:
+        git(mundo.repo, "push", "-q", "origin", "main")
+    mundo.cola.pasada("demo")
+    (arreglo,) = mundo.store.list("tasks")
+    assert arreglo["data"]["goal"] == "dentro" and "from" not in arreglo["data"]
+
+
+def cambia(mundo: Mundo, **datos: Any) -> None:
+    (doc,) = mundo.store.list("tasks")
+    mundo.store.set("tasks", doc["id"], {**doc["data"], **datos}, doc["version"])
+
+
+def titulos(mundo: Mundo) -> list[str]:
+    return [d["data"]["title"] for d in mundo.store.list("tasks")]
+
+
+def rompe_main(mundo: Mundo) -> None:
+    mundo.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    mundo.entra("a", {"a.txt": "a"})
+    commit(mundo.repo, ROTO, "main roto")
+    if mundo.origen:
+        git(mundo.repo, "push", "-q", "origin", "main")
+    mundo.cola.pasada("demo")
+
+
+@pytest.mark.parametrize("fin", ["done", "failed"])
+def test_con_main_roto_un_arreglo_que_se_cierra_sin_arreglar_no_calla(
+    mundo: Mundo, fin: str
+) -> None:
+    rompe_main(mundo)
+    for n in range(cola.MAX_ARREGLOS):  # cada uno que se cierra, otro; tras el último, el aviso
+        abierta = mundo.store.list("tasks")[-1]
+        assert abierta["id"] == f"ARREGLO-{n + 1}"
+        mundo.store.set(
+            "tasks", abierta["id"], {**abierta["data"], "status": fin}, abierta["version"]
+        )
+        mundo.cola.pasada("demo")
+        mundo.cola.pasada("demo")
+    assert len(titulos(mundo)) == cola.MAX_ARREGLOS + 1
+    assert titulos(mundo).count("La publicación está parada") == 1
+
+
+@pytest.mark.parametrize(
+    "suya",
+    [{"later": True}, {"owner": "yo"}, {"status": "cancelled"}],
+    ids=["later", "de_la_persona", "cancelado"],
+)
+def test_con_main_roto_y_el_arreglo_apartado_se_avisa_una_vez(
+    mundo: Mundo, suya: dict[str, Any]
+) -> None:
+    rompe_main(mundo)
+    cambia(mundo, **suya)
+    for _ in range(3):
+        mundo.cola.pasada("demo")
+    assert len(titulos(mundo)) == 2
+    assert titulos(mundo).count("La publicación está parada") == 1
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [
+        {"status": "failed"},
+        {"status": "blocked-question"},
+        {"status": "pending"},
+        {"status": "frontier", "blockedBy": ["T-2"]},
+        {"status": "frontier", "start": "2999-01-01"},
+    ],
+    ids=["failed", "pregunta", "pendiente_sin_bloqueo", "espera_otra", "empieza_tarde"],
+)
+def test_con_su_tarea_que_nadie_va_a_coger_se_avisa(mundo: Mundo, datos: dict[str, Any]) -> None:
+    mundo.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    tarea(mundo, "T-1", **datos)
+    cae_el_de(mundo, "T-1")
+    assert "No se ha publicado: roto" in titulos(mundo)
+
+
+@pytest.mark.parametrize("caso", ["apagado", "solo_carpeta"])
+def test_con_claude_apagado_o_encerrado_en_la_carpeta_se_avisa(
+    mundo: Mundo, caso: str, tmp_path: Path
+) -> None:
+    mundo.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    tarea(mundo, "T-1", status="frontier")
+    if caso == "solo_carpeta":
+        mundo.cola.cfg.auth_path = tmp_path / "config" / "auth.json"
+        solo_carpeta.poner(mundo.cola.cfg, True)
+    else:
+        bloqueos.guardar(mundo.store, {"todo": True}, datetime.now(UTC), "yo", {"demo"})
+    cae_el_de(mundo, "T-1")
+    assert "No se ha publicado: roto" in titulos(mundo)
+
+
+@pytest.mark.parametrize("caso", ["al_tope", "la_paro"])
+def test_sin_mas_intentos_o_parada_por_la_persona_se_avisa(mundo: Mundo, caso: str) -> None:
+    mundo.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    tarea(mundo, "T-1", status="frontier")
+    veces = automaticas.MAX_INTENTOS if caso == "al_tope" else 1
+    run = {"status": "done", "steps": [{"type": "tool"}]}
+    if caso == "la_paro":
+        run = {"status": "stopped"}
+    for n in range(veces):
+        sesion = {"scope": "demo", "task": "T-1", "launcher": "automaticas"}
+        mundo.store.set("sessions", f"s{n}", sesion, None)
+        mundo.store.set("runs", f"r{n}", {**run, "session": f"s{n}"}, None)
+    cae_el_de(mundo, "T-1")
+    assert "No se ha publicado: roto" in titulos(mundo)
+
+
+@pytest.mark.parametrize("suya", [{"owner": "yo"}, {"later": True}, {"status": "cancelled"}])
+def test_lo_de_la_persona_o_apartado_se_avisa_como_siempre(
+    mundo: Mundo, suya: dict[str, Any]
+) -> None:
+    mundo.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    tarea(mundo, "T-1", **suya)
+    hecho = mundo.cola.pedir("demo", mundo.agente("roto", ROTO), "autor", "roto", "T-1")
+    mundo.cola.revisar("demo", hecho["sha"], "otra", True)
+    mundo.cola.pasada("demo")
+    titulos = sorted(d["data"]["title"] for d in mundo.store.list("tasks"))
+    assert titulos == ["No se ha publicado: roto", "T-1"]
+
+
+def test_con_main_roto_su_arreglo_pasa_delante_y_entra(mundo: Mundo) -> None:
+    mundo.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    for n in "abc":  # una tanda entera delante: sin pasar delante, el arreglo no entraría nunca
+        mundo.entra(n, {f"{n}.txt": n})
+    commit(mundo.repo, ROTO, "main roto")
+    if mundo.origen:
+        git(mundo.repo, "push", "-q", "origin", "main")
+    mundo.cola.pasada("demo")
+    (arreglo,) = mundo.store.list("tasks")
+    assert arreglo["data"]["arregla"] == "rama:main"
+
+    def pide(nombre: str, ficheros: dict[str, str]) -> None:
+        carpeta = mundo.agente(nombre, ficheros)
+        hecho = mundo.cola.pedir("demo", carpeta, "autor", nombre, arreglo["id"])
+        mundo.cola.revisar("demo", hecho["sha"], "otra", True)
+        mundo.cola.pasada("demo")
+
+    pide("flojo", {"flojo.txt": "x"})  # no basta: se aparta, sin aviso ni otra tarea
+    assert mundo.estados()["flojo"] == cola.PARADO
+    assert [d["id"] for d in mundo.store.list("tasks")] == [arreglo["id"]]
+    pide("bueno", {"test_roto.sh": "true\n"})
+    assert mundo.estados()["bueno"] == cola.DENTRO
+    log = mundo.main()  # el más nuevo primero: el arreglo entró antes que lo que esperaba
+    assert log.index("bueno") > log.index("cambio a")
 
 
 def test_junta_cuatro_aparta_el_roto_y_entran_los_otros_tres(mundo: Mundo) -> None:
