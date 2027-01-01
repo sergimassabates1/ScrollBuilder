@@ -15,7 +15,6 @@ import shutil
 import subprocess
 import sys
 from collections.abc import AsyncIterator, Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -491,7 +490,7 @@ def servir(
         rellenadas = runner.rellenar_actividad()  # Una vez, las de antes
         if rellenadas:
             log.info(_t("último mensaje rellenado en %d conversaciones"), rellenadas)
-        migradas = sesiones.migrar(store, datetime.now(UTC))  # Una vez, las de antes
+        migradas = sesiones.migrar(store)  # Una vez, las de antes
         if migradas:
             log.info(_t("automáticas y vistas migradas en %d conversaciones"), migradas)
         for e in registro.extensiones:

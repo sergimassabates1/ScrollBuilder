@@ -20,15 +20,15 @@ from typing import Any
 AQUI = Path(__file__).resolve().parent
 USUARIO, CLAVE = "demo", "demo-bandeja-ejemplo"
 QR_EJEMPLO = "https://bandeja.example/movil#ejemplo"
-# (proyecto, título, lo que se pidió, minutos desde el último mensaje, sin leer)
+# (proyecto, título, lo que se pidió, minutos desde el último mensaje)
 HISTORIA = [
-    ("tienda", "Portada", "Prepara la portada nueva de la tienda", 4, False),
-    ("blog", "Artículo", "Escribe el artículo de enero", 26, False),
-    ("tienda", "Pruebas", "Haz pasar las pruebas del carrito", 12, True),
-    ("", "Boletín", "Dame ideas para el boletín", 48, True),
-    ("blog", "Enlaces rotos", "Revisa los enlaces rotos", 60 * 25, False),
-    ("app", "Iconos nuevos", "Cambia los iconos de la app", 60 * 27, False),
-    ("tienda", "Fotos ligeras", "Comprime las fotos de producto", 60 * 49, False),
+    ("tienda", "Portada", "Prepara la portada nueva de la tienda", 4),
+    ("blog", "Artículo", "Escribe el artículo de enero", 26),
+    ("tienda", "Pruebas", "Haz pasar las pruebas del carrito", 12),
+    ("", "Boletín", "Dame ideas para el boletín", 48),
+    ("blog", "Enlaces rotos", "Revisa los enlaces rotos", 60 * 25),
+    ("app", "Iconos nuevos", "Cambia los iconos de la app", 60 * 27),
+    ("tienda", "Fotos ligeras", "Comprime las fotos de producto", 60 * 49),
 ]
 
 
@@ -82,7 +82,7 @@ async def sembrar(cfg: Any) -> None:
     runner = Runner(store, cfg, registro=registro_de(cfg, ()))
     ahora = datetime.now(UTC)
     os.environ["DEMO_RITMO"] = "0"
-    for scope, titulo, pide, minutos, sin_leer in HISTORIA:
+    for scope, titulo, pide, minutos in HISTORIA:
         sid = runner.new_session(scope, titulo, None, scope or USUARIO)
         rid = await runner.start(sid, pide)
         await runner.wait(rid)
@@ -98,7 +98,6 @@ async def sembrar(cfg: Any) -> None:
             else:
                 cambios |= {"title": titulo, "lastMessageAt": at, "usuarioAt": at}
                 cambios["lastRun"] = {**d["lastRun"], "endedAt": at}
-                cambios["seenAt"] = None if sin_leer else _iso(ahora)
                 if d.get("preguntaPendiente"):
                     cambios["preguntaPendiente"] = {**d["preguntaPendiente"], "at": at}
             store.update(coll, did, cambios, doc["version"])

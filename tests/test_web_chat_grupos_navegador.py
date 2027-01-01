@@ -1,4 +1,4 @@
-"""El chat agrupa las conversaciones por lo que piden: «Te necesita», «Trabajando» y «Terminado».
+"""El chat agrupa las conversaciones por lo que piden: «Te necesita» y «Trabajando». Lo terminado va por día.
 
 Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
@@ -29,12 +29,12 @@ def test_chat_agrupa_por_lo_que_pide_cada_conversacion(tmp_path: Path) -> None:
     paso = {"id": "t", "pregunta": [{"question": "¿A o B?", "header": "A", "options": []}]}
     store.set("runs", "r-q", {"session": "q", "status": "done", "steps": [paso]}, None)
     _sesion(store, "w", "Subir la portada", 1, "running")
-    _sesion(store, "c", "Espera su turno", 2, "done", seenAt=ahora)
+    _sesion(store, "c", "Espera su turno", 2, "done")
     _sesion(store, "t", "Informe de ventas", 3, "done")
     _sesion(store, "q", "Revisar los permisos", 90, "done", pinnedAt=ahora, **pend)
-    _sesion(store, "f", "Ideas fijadas", 95, "done", pinnedAt=ahora, seenAt=ahora)
-    _sesion(store, "g", "Fijada sin leer", 96, "done", pinnedAt=ahora)
-    _sesion(store, "v", "Ya leída", 5, "done", seenAt=ahora)
+    _sesion(store, "f", "Ideas fijadas", 95, "done", pinnedAt=ahora)
+    _sesion(store, "g", "Otra fijada", 96, "done", pinnedAt=ahora)
+    _sesion(store, "v", "La de antes", 5, "done")
     _sesion(store, "o", "Oculta que pregunta", 4, "done", hiddenAt=ahora, **pend)
     runner = RunnerFalso(store)
     runner.esperando_plaza = {"c"}  # type: ignore[attr-defined]
@@ -42,13 +42,13 @@ def test_chat_agrupa_por_lo_que_pide_cada_conversacion(tmp_path: Path) -> None:
         res: dict[str, Any] = guion(
             "chat_grupos_navegador.js", url, carpeta_capturas(tmp_path), timeout=60
         )
-    assert res["antes"][:4] == [
+    assert res["antes"][:3] == [
         ["Te necesita", "Revisar los permisos"],
         ["Trabajando", "Subir la portada", "Espera su turno"],
-        ["Terminado", "Informe de ventas"],
-        ["Fijadas", "Ideas fijadas", "Fijada sin leer"],
+        ["Fijadas", "Ideas fijadas", "Otra fijada"],
     ]
-    assert "Ya leída" in [t for g in res["antes"][4:] for t in g]
-    assert res["etiquetas"] == ["Te pregunta", "Terminó", "Terminó"]
-    assert "Terminado" not in [g[0] for g in res["despues"]]  # al abrirla deja de avisar
+    assert {"Informe de ventas", "La de antes"} <= {t for g in res["antes"][3:] for t in g}
+    assert res["etiquetas"] == ["Te pregunta"]
+    assert res["despues"] == res["antes"]  # abrir una terminada no cambia nada
+    assert res["marcar"] == 0 and res["insignia"] == 0
     assert res["errores"] == []

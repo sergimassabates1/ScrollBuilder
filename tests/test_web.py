@@ -447,20 +447,19 @@ def test_textos_clave() -> None:
         "Posponer a mañana",
         "Algún día",
         "Hablar de esta tarea",
-        "Terminó",
         "Falló",
         "Abrir",
     ):
         assert texto in js, texto
 
 
-def test_chat_avisa_de_las_conversaciones_terminadas() -> None:
-    # La lista del chat y el menú avisan de lo que terminó sin verse (`lastRun` de la sesión).
+def test_chat_no_pide_marcar_conversaciones_como_vistas() -> None:
+    # Una conversación terminada no deja nada pendiente: ni botón, ni contador, ni ruta.
     app = (WEB / "app.js").read_text(encoding="utf-8")
     tablero = (WEB / "tablero.js").read_text(encoding="utf-8")
-    assert "lastRun" in app
-    assert "terminadas" in app.split("window.SBN = {", 1)[1]
-    assert "SBN.terminadas()" in tablero
+    for resto in ("como vistas", "sesiones/vistas", "seenAt", "sinVer("):
+        assert resto not in app, resto
+    assert "terminadas()" not in tablero
 
 
 def test_bandeja_no_pregunta_minutos() -> None:

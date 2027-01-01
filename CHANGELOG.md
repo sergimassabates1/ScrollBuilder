@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Las conversaciones ya no te piden marcarlas como vistas.** Desaparecen «Marcar todas como vistas», el grupo «Terminado» y el número verde del Chat. Arriba solo sale lo que te pregunta o está trabajando; lo demás va por día.
+
 ## 0.13.2 · 2027-01-01
 
 - **Dictar en el Feed ya no estorba en el chat.** Si abres una conversación mientras dictas, el panel se pone encima del cuadro y puedes adjuntar, dictar y enviar. Si caduca la sesión, el micrófono se suelta y lo dictado te espera al volver a entrar.

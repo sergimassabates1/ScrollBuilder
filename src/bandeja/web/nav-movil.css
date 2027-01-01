@@ -76,7 +76,6 @@
 .bb-ic svg *{vector-effect:non-scaling-stroke;stroke-width:1.5px}
 /* Insignias: el contador de pendientes es solo el del Mazo; Chat y En directo llevan los suyos de siempre. */
 .bb-cnt{position:absolute;top:-5px;left:calc(50% + 4px);display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:var(--radio-control);background:var(--urgent);color:#fff;font:600 var(--letra-1)/16px var(--font);font-variant-numeric:tabular-nums}
-.bb-cnt.bb-fin{background:var(--ok)}
 .bb-cnt.vivo::before{content:"";width:5px;height:5px;margin-right:4px;border-radius:50%;background:#fff;animation:vivo-pulso 2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.bb-cnt.vivo::before{animation:none}}
 .bb-ic .cnt-punto{position:absolute;top:-1px;left:calc(50% + 6px);margin:0}

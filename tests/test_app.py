@@ -1751,33 +1751,6 @@ def test_escribir_en_una_automatica_la_hace_del_usuario(entorno: Any) -> None:
     assert d["auto"] is True and d["usuarioAt"]
 
 
-def test_vistas_en_el_nucleo_solo_avanzan(entorno: Any) -> None:
-    # Lo visto va en la sesión (`seenAt`), igual en el PC y en el móvil.
-    store, *_ = entorno
-    store.set("sessions", "v1", {"scope": "web", "title": "x"}, None)
-    c = _cliente(entorno)
-    csrf = _login(c)
-    h = {"x-csrf": csrf}
-    r = c.post(
-        "/api/sesiones/vistas",
-        json={"vistas": {"v1": "2026-11-23T10:00:00Z", "no-existe": "2026-11-23T10:00:00Z"}},
-        headers=h,
-    )
-    assert r.status_code == 200 and r.json() == {"cambiadas": 1}
-    assert store.get("sessions", "v1")["data"]["seenAt"] == "2026-11-23T10:00:00Z"
-    # Un dispositivo con lo visto de antes no deshace lo que vio otro después.
-    r = c.post(
-        "/api/sesiones/vistas", json={"vistas": {"v1": "2026-11-23T09:00:00.000Z"}}, headers=h
-    )
-    assert r.json() == {"cambiadas": 0}
-    assert store.get("sessions", "v1")["data"]["seenAt"] == "2026-11-23T10:00:00Z"
-    for malo in ({}, {"vistas": {}}, {"vistas": {"v1": "ayer"}}, {"vistas": ["v1"]}):
-        assert c.post("/api/sesiones/vistas", json=malo, headers=h).status_code == 400
-    assert c.post(
-        "/api/sesiones/vistas", json={"vistas": {"v1": "2026-11-23T11:00:00Z"}}
-    ).status_code in (401, 403)
-
-
 class TituladorFalso:
     def __init__(self) -> None:
         self.pedidos: list[tuple[str, str, str]] = []

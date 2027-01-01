@@ -7,7 +7,7 @@
   const S = {
     csrf: null, dentro: false, boot: null, scopes: [], modelos: [], pesos: {}, bandeja: null, filtro: "",
     alDia: new Set(), borradores: {}, adjTarjetas: {}, npqs: {}, enviadas: {}, juzgadas: {}, enfocar: null, sucioB: true, alSoltar: new Set(), dictando: 0, dictandoSuelto: 0,
-    chat: { sesiones: [], sesion: null, nueva: null, fuente: null, fuenteDe: null, borradores: {}, adjuntos: {}, turnos: new Map(), vivo: null, parar: null, scroll: 0, restauraHasta: 0, pegadoHasta: 0, ultimoAlto: 0, alFondo: true, enMenu: 0, verOcultas: false, verAuto: false, mostradas: 30, busqueda: { q: "", resultados: null, cargando: false }, respuestas: new Map(), tarjetas: new Map() },
+    chat: { sesiones: [], sesion: null, nueva: null, fuente: null, fuenteDe: null, borradores: {}, adjuntos: {}, turnos: new Map(), vivo: null, parar: null, scroll: 0, restauraHasta: 0, pegadoHasta: 0, ultimoAlto: 0, alFondo: true, verOcultas: false, verAuto: false, mostradas: 30, busqueda: { q: "", resultados: null, cargando: false }, respuestas: new Map(), tarjetas: new Map() },
   };
   try { S.filtro = localStorage.getItem("sb.scope") || ""; } catch (_) { /* sin almacenamiento */ }
   // La Bandeja alternativa de una extensión (`BandejaExt.bandeja`) es la vista principal; la lista de siempre queda a un toque.
@@ -2106,70 +2106,15 @@
     const trabajaba = hayEnMarcha();
     S.chat.sesiones = await api("/api/sesiones");
     S.chat.cargadas = true;
-    subirVistosDeAntes();
     pintarBarra();
     pintarLimites(); // el envío programado puede haber cambiado (otro dispositivo, ya enviado)
     if (S.bandeja && hayEnMarcha() !== trabajaba) avisarVistas();
-    if (S.listo && terminadas() !== S.chat.enMenu) repintarTablero(); // el contador del menú
   }
   const sesion = (id) => S.chat.sesiones.find((s) => s.id === id) || null;
 
-  // --- avisos: conversaciones que terminaron sin que el usuario las viera ---------------------
-  // Lo visto va en el núcleo (`seenAt` de la sesión, el `endedAt` del último run visto):
-  // el PC y el móvil ven lo mismo sin leer. Todo con la hora del núcleo, no la del dispositivo.
-  // `vistosYa` guarda lo marcado aquí mientras el núcleo lo apunta (y si falla, esta visita).
-  const vistosYa = {};
-  const vistoDe = (s) => Math.max(Date.parse(s.data.seenAt || "") || 0, vistosYa[s.id] || 0);
-  const finDe = (s) => { const u = s && s.data.lastRun; return u && (u.status === "done" || u.status === "failed") ? Date.parse(u.endedAt) || 0 : 0; };
   // La arrancó el sistema (tareas programadas, revisiones) y el usuario no ha escrito en ella:
-  // no avisa y, salvo que pida verlas, no sale en la lista.
+  // salvo que pida verlas, no sale en la lista.
   const esAuto = (s) => !!(s.data.auto && !s.data.usuarioAt);
-  // La que está abierta en el chat, a la vista, no avisa: ya la está viendo.
-  const mirando = (id) => S.chat.sesion === id && nodoC.isConnected;
-  const sinVer = (s) => !esAuto(s) && finDe(s) > vistoDe(s) && !mirando(s.id);
-  // Una oculta no suma en el contador del menú: el usuario la quitó de delante.
-  const terminadas = () => S.chat.sesiones.filter((s) => !s.data.hiddenAt && sinVer(s)).length;
-  function marcarVista(id) {
-    const s = sesion(id), fin = finDe(s);
-    if (!fin || fin <= vistoDe(s)) return;
-    vistosYa[id] = fin;
-    api("/api/sesiones/vistas", { metodo: "POST", cuerpo: { vistas: { [id]: s.data.lastRun.endedAt } } }).catch(() => null);
-  }
-  // «Marcar todas como vistas»: las que terminaron sin que el usuario las viera (también las ocultas) y que no tiene que revisar.
-  function marcarTodasVistas() {
-    const vistas = {};
-    for (const s of S.chat.sesiones) if (sinVer(s)) { vistas[s.id] = s.data.lastRun.endedAt; vistosYa[s.id] = finDe(s); }
-    const ids = Object.keys(vistas);
-    if (!ids.length) return;
-    pintarListaSesiones();
-    repintarTablero(); // el contador del menú
-    const tandas = [];
-    for (let i = 0; i < ids.length; i += 500) tandas.push(Object.fromEntries(ids.slice(i, i + 500).map((k) => [k, vistas[k]])));
-    Promise.all(tandas.map((v) => api("/api/sesiones/vistas", { metodo: "POST", cuerpo: { vistas: v } })))
-      .catch(() => avisoBreve("No se pudo guardar que las viste; seguirán así solo en esta visita."));
-  }
-  // Una vez por dispositivo: lo que este dispositivo tenía visto antes sube al núcleo
-  // (solo avanza: lo de otro dispositivo no se pisa) y el almacenamiento local se borra.
-  let vistosSubidos = false;
-  function subirVistosDeAntes() {
-    if (vistosSubidos) return;
-    vistosSubidos = true;
-    let antes = null;
-    try { antes = JSON.parse(localStorage.getItem("sb.chat.vistos") || "null"); } catch (_) { return; }
-    if (!antes || typeof antes !== "object") return;
-    const vistas = {};
-    for (const s of S.chat.sesiones) {
-      const ms = +antes[s.id] || 0;
-      if (ms > (Date.parse(s.data.seenAt || "") || 0)) { vistas[s.id] = new Date(ms).toISOString(); vistosYa[s.id] = ms; }
-    }
-    const borrar = () => { try { localStorage.removeItem("sb.chat.vistos"); } catch (_) { /* nada */ } };
-    const ids = Object.keys(vistas);
-    if (!ids.length) { borrar(); return; }
-    const tandas = [];
-    for (let i = 0; i < ids.length; i += 500) tandas.push(Object.fromEntries(ids.slice(i, i + 500).map((k) => [k, vistas[k]])));
-    Promise.all(tandas.map((v) => api("/api/sesiones/vistas", { metodo: "POST", cuerpo: { vistas: v } })))
-      .then(borrar, () => { vistosSubidos = false; }); // si falla, se reintenta en la próxima carga
-  }
 
   // `enSitio`: el hilo no ha salido de la página, así que su scroll sigue donde estaba.
   function pintarChat(enSitio) {
@@ -2198,12 +2143,6 @@
   function pintarListaSesiones() {
     nodoC.classList.toggle("con-hilo", !!(S.chat.sesion || S.chat.nueva));
     revisarTarjeta();
-    // Al volver al chat con la conversación abierta, deja de avisar. Si el menú la contaba, se
-    // repinta después (aquí puede estar a medias de pintarse).
-    if (S.chat.sesion && mirando(S.chat.sesion)) {
-      marcarVista(S.chat.sesion);
-      if (terminadas() !== S.chat.enMenu) setTimeout(repintarTablero, 0);
-    }
     // La guía se vuelve a pintar entera (p. ej. al acabar la búsqueda de carpetas): el foco que
     // estuviera en uno de sus botones pasa al mismo botón nuevo, no a `body`. Se coloca antes de mirar el
     // buscador: en el panel ancho sigue a la vista, y tiene que responder, mientras la lista enseña resultados.
@@ -2224,12 +2163,12 @@
     const nAuto = S.chat.sesiones.filter((s) => esAuto(s) && !s.data.pinnedAt && s.id !== S.chat.sesion).length;
     const ss = S.chat.verAuto ? S.chat.sesiones : S.chat.sesiones.filter((s) => !esAuto(s) || s.data.pinnedAt || s.id === S.chat.sesion);
     const ocultas = ss.filter((s) => s.data.hiddenAt).sort(porActividad);
-    // Arriba, lo que pide atención. Una fijada solo sube si pregunta o trabaja; terminada, sigue en Fijadas.
-    const enGrupo = new Map([["necesita", []], [/*id*/"trabajando", []], ["terminado", []]]);
+    // Arriba, lo que pide atención. Una fijada también sube.
+    const enGrupo = new Map([["necesita", []], [/*id*/"trabajando", []]]);
     const agrupadas = new Set();
     for (const s of ss.filter((x) => !x.data.hiddenAt).sort(porActividad)) {
       const g = grupoDe(s);
-      if (g && (g !== "terminado" || enGrupo.get(g).length < PAGINA)) { enGrupo.get(g).push(s); agrupadas.add(s.id); } // con muchas sin leer, las demás van por día
+      if (g) { enGrupo.get(g).push(s); agrupadas.add(s.id); }
     }
     // Las fijadas, la más reciente primero.
     const fijadas = ss.filter((s) => s.data.pinnedAt && !s.data.hiddenAt && !agrupadas.has(s.id))
@@ -2241,20 +2180,15 @@
     // La que está abierta se ve aunque esté oculta: si no, no habría dónde tocar para mostrarla.
     const verOcultas = S.chat.verOcultas || ocultas.some((s) => s.id === S.chat.sesion);
     const mas = quedan ? h("button", { class: "c-mas", type: "button", onclick: verMas }, `Cargando más… (quedan ${quedan})`) : null;
-    const nSinVer = terminadas();
     poner(listaSes,
       guiaPedida && !enPanel ? guia : null,
-      nSinVer ? h("button", {
-        class: "c-marcar-vistas", type: "button", title: "Quita el aviso de las conversaciones que terminaron sin que las vieras",
-        onclick: marcarTodasVistas,
-      }, `Marcar todas como vistas (${nSinVer})`) : null,
       nAuto ? h("button", {
         class: `c-filtro-auto${S.chat.verAuto ? " on" : ""}`, type: "button", "aria-pressed": String(S.chat.verAuto),
         title: "Las que arranca el sistema solo (tareas programadas y revisiones)",
         onclick: () => { S.chat.verAuto = !S.chat.verAuto; try { localStorage.setItem("sb.chat.verAuto", S.chat.verAuto ? "1" : "0"); } catch (_) { /* nada */ } pintarListaSesiones(); },
       }, S.chat.verAuto ? `Ocultar las automáticas (${nAuto})` : `Ver también las automáticas (${nAuto})`) : null,
       ss.length || (guia && !enPanel && !S.chat.sesiones.length) ? null : h("div", { class: "empty" }, S.chat.sesiones.length ? "Nada tuyo por aquí: solo hay automáticas." : "Aún no hay conversaciones. Empieza una con «Nueva»."),
-      [["necesita", "Te necesita"], [/*id*/"trabajando", "Trabajando"], ["terminado", "Terminado"]].flatMap(([g, titulo]) => {
+      [["necesita", "Te necesita"], [/*id*/"trabajando", "Trabajando"]].flatMap(([g, titulo]) => {
         const l = enGrupo.get(g);
         return l.length ? [h("div", { class: "c-grp", "data-grupo": g }, titulo, h("span", { class: "n" }, String(l.length))), ...l.map((s) => filaSesion(s, { conDia: true }))] : [];
       }),
@@ -2694,12 +2628,12 @@
     if (escribir || window.matchMedia("(pointer: fine)").matches) campo.focus();
   }
 
-  // Qué pide cada conversación, por orden: una respuesta, paciencia o que la leas. `null`: nada.
+  // Qué pide cada conversación, por orden: una respuesta o paciencia. `null`: nada.
   // `estado` lo calcula el núcleo en /api/sesiones: pregunta viva y mensaje en cola por el tope.
   const esperaPlaza = (s) => !!(s.estado || {}).enCola;
   const enCurso = (s) => esperaPlaza(s) || (s.data.lastRun || {}).status === "running";
   const tePregunta = (s) => !!(s.estado || {}).pregunta && !enCurso(s);
-  const grupoDe = (s) => (tePregunta(s) ? "necesita" : enCurso(s) ? /*id*/"trabajando" : sinVer(s) && !s.data.pinnedAt ? "terminado" : null);
+  const grupoDe = (s) => (tePregunta(s) ? "necesita" : enCurso(s) ? /*id*/"trabajando" : null);
 
   const PAGINA = 30;
   const actividadDe = (s) => String(s.data.lastMessageAt || s.data.createdAt || "");
@@ -2785,14 +2719,14 @@
 
   function filaSesion(s, { conDia = false, snippet = "" } = {}) {
     const d = s.data, fijada = !!d.pinnedAt, oculta = !!d.hiddenAt;
-    const nueva = sinVer(s), fallo = d.lastRun && d.lastRun.status === "failed";
+    const fallo = d.lastRun && d.lastRun.status === "failed";
     const curso = d.lastRun && d.lastRun.status === "running";
     const nAg = curso ? subagentesActivos(s) : 0;
     return h("div", { class: `c-ses-fila${s.id === S.chat.sesion ? " on" : ""}${fijada ? " fijada" : ""}${oculta ? " oculta" : ""}` },
-      h("button", { class: `c-ses${nueva ? " nueva" : ""}`, type: "button", onclick: () => abrirSesion(s.id) },
+      h("button", { class: "c-ses", type: "button", onclick: () => abrirSesion(s.id) },
         h("span", { class: "c-ses-t" }, h("span", { class: "c-ses-tt" }, d.title || "Conversación"),
           tePregunta(s) ? h("span", { class: "c-ses-fin pregunta" }, "Te pregunta")
-            : nueva ? h("span", { class: `c-ses-fin${fallo ? " mal" : ""}` }, fallo ? "Falló" : "Terminó") : null,
+            : fallo && !esAuto(s) ? h("span", { class: "c-ses-fin mal" }, "Falló") : null,
           esAuto(s) ? h("span", { class: "c-auto-tag", title: "La arrancó el sistema, no tú" }, "Auto") : null,
           esperaPlaza(s) ? h("span", { class: "c-ses-cola" }, "En cola") : null,
           curso && !nAg ? h("span", { class: "pulse", title: "Trabajando…", "aria-label": "Trabajando" }) : null,
@@ -2947,7 +2881,6 @@
   const modeloDeEmpresa = (scope) => (scope ? (S.scopes.find((s) => s.id === scope) || {}).modelo : S.modeloSinProyecto) || "";
 
   function ponerSesion(id) {
-    marcarVista(id);
     S.chat.nueva = null;
     if (S.chat.sesion !== id) { S.chat.sesion = id; cerrarFuente(); ultimoActivos = -1; }
     recordarSesion(id);
@@ -6568,7 +6501,6 @@
     // Tras un mando que arranca o para tareas: el número del menú, a la vez que la lista.
     recargarBandeja: () => cargarBandeja().then((cambio) => (cambio ? repintarTablero() : null)).catch(() => null),
     esperando: esperandoDe, abrirSesion, // La pastilla «Esperando tu respuesta» del tablero
-    terminadas: () => (S.chat.enMenu = terminadas()), // lo que pinta el menú, para saber si repintarlo
     montarUso, conversacion, irAConversacion, alPulsarChat, hojaChat, cerrarHoja,
     // El nivel abierto dentro de una vista de extensión (`nivel()` / `ponerNivel(p)`): su entrada del historial.
     nivel: (id) => EXT.registro.get(id)?.nivel?.() || null,

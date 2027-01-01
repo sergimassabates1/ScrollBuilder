@@ -24,12 +24,13 @@ const [base, carpeta] = process.argv.slice(3);
   });
   const out = { antes: await leer(), etiquetas: await p.locator(".c-ses-fin").allTextContents() };
   await p.screenshot({ path: `${carpeta}/chat-grupos.png` });
-  await p.locator(".c-ses", { hasText: "Informe" }).click(); // leerla la saca de «Terminado»
+  await p.locator(".c-ses", { hasText: "Informe" }).click();
   await p.waitForSelector(".c-componer textarea");
   await p.locator('.nav-i[data-view="chat"]:visible, [data-view="chat"]:visible, .c-volver:visible, button[aria-label*="Volver"]:visible').first().click();
   await p.waitForSelector(".c-ses:visible");
-  await p.waitForFunction(() => !document.querySelector('[data-grupo="terminado"]'), null, { timeout: 5000 }).catch(() => null);
   out.despues = await leer();
+  out.marcar = await p.getByText(/como vistas?/i).count();
+  out.insignia = await p.locator('[data-view="chat"] .bb-cnt, [data-view="chat"] .cnt').count();
   out.errores = errores;
   await b.close();
   console.log(JSON.stringify(out));

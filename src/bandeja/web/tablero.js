@@ -421,10 +421,10 @@ function render(alTeclear){
   const sc=$("#content"); const keep=sc?sc.scrollTop:0, keepL=sc?sc.scrollLeft:0;
   const T=today(), M=iso(addD(pd(T),1));
   const lim=num(cfg().urgentLimit)||3;
-  const nb=SBN.pendientes(), nch=SBN.terminadas(); /* nch: conversaciones que terminaron sin verse */
+  const nb=SBN.pendientes();
   const em=SBN.enMarcha?SBN.enMarcha():{n:null,objetivo:0}, nvivo=em.n!==null?em.n:tasksArr().filter(t=>stOf(t)==="running").length; /* En marcha ahora; sin dato del núcleo, las running que se ven*/
   const vivoTxt=`Tareas en marcha ahora${em.objetivo?` (objetivo ${em.objetivo})`:""}`;
-  const insigniaLat=k=>k==="bandeja"?(nb?`<span class="cnt warn">${nb}</span>`:""):k==="chat"?(nch?`<span class="cnt fin" title="Conversaciones que terminaron sin que las vieras">${nch}</span>`:""):k==="directo"?`<span class="cnt vivo${nvivo?" on":""}" title="${esc(vivoTxt)}" aria-label="${esc(vivoTxt)}: ${nvivo}">${nvivo}</span>`:insigniaNav(k,"cnt warn");
+  const insigniaLat=k=>k==="bandeja"?(nb?`<span class="cnt warn">${nb}</span>`:""):k==="directo"?`<span class="cnt vivo${nvivo?" on":""}" title="${esc(vivoTxt)}" aria-label="${esc(vivoTxt)}: ${nvivo}">${nvivo}</span>`:insigniaNav(k,"cnt warn");
   if(view==="empresa"&&got.scopes&&!D.scopes[curScope]) view="bandeja";
   view=vistaReal(view); if(flota&&esMovil()){flota=false;quitarFondo();} /* la ventana se estrechó o se ensanchó */
   const isEmp=view==="empresa";
@@ -442,7 +442,7 @@ function render(alTeclear){
       ${flota?cabPanel(title):`<div class="top">${sitiosVistas().barra.some(b=>b[0]===view)?"":`<button class="sb-volver" data-act="atras" type="button" aria-label="Volver">‹</button>`}${isEmp?`<span class="dot" style="background:${col(scope(curScope).color)}"></span>`:""}<h1>${esc(title)}</h1><span class="date">${fmtLong(T)}</span><span class="spacer"></span><span id="uso-host"></span>${syncHtml()}<button class="top-aj${view==="ajustes"?" on":""}" data-view="ajustes" type="button" title="Ajustes" aria-label="Ajustes"${view==="ajustes"?' aria-current="page"':""}>${navIcon("ajustes")}</button></div>`}
       ${view==="todas"?filtersHtml():""}${isEmp?empHeader():""}
       <div class="${tlw?"tl-wrap":"scroll"}${montado?" montado-"+esc(view):""}" id="content">${body}</div>
-      ${barraMovil(nb,nch,nvivo,vivoTxt)}
+      ${barraMovil(nb,nvivo,vivoTxt)}
     </main>
   </div>`;
   const foco=view==="directo"?document.activeElement:null; /* los controles de sus secciones sobreviven al repintado, pero salen un instante de la página */
@@ -480,14 +480,13 @@ function repintarAlrededor(root,html){
   cambia(main,otro,x=>x.id==="content");
 }
 /* Barra inferior del móvil (nav-movil.js): Mazo, Chat, En directo y Más. Un solo contador de pendientes: el del Mazo. */
-function barraMovil(nb,nch,nvivo,vivoTxt){
+function barraMovil(nb,nvivo,vivoTxt){
   const rep=sitiosVistas();
-  const insignia=k=>k==="chat"?(nch?`<span class="bb-cnt bb-fin" title="Conversaciones que terminaron sin que las vieras">${nch}</span>`:""):k==="directo"?(nvivo?`<span class="bb-cnt vivo" title="${esc(vivoTxt)}" aria-label="${esc(vivoTxt)}: ${nvivo}">${nvivo}</span>`:""):k==="bandeja"?(nb?`<span class="bb-cnt">${nb}</span>`:""):insigniaNav(k,"bb-cnt");
+  const insignia=k=>k==="directo"?(nvivo?`<span class="bb-cnt vivo" title="${esc(vivoTxt)}" aria-label="${esc(vivoTxt)}: ${nvivo}">${nvivo}</span>`:""):k==="bandeja"?(nb?`<span class="bb-cnt">${nb}</span>`:""):insigniaNav(k,"bb-cnt");
   const destinos=rep.barra.map(([k,n])=>({id:k,nombre:n,icono:navIcon(k),insignia:insignia(k),on:view===k}));
   const av=avisosMas(rep,[]), suma=av.suma; /* «Más» avisa si alguna vista de dentro tiene aviso */
-  const sinVer=nch&&!rep.barra.some(b=>b[0]==="chat"); /* con Chat en «Más», su aviso va en «Más» */
-  const puntos=av.puntos+(sinVer?1:0), tit=sinVer&&!suma&&!av.puntos?esc("Avisos en: Chat"):av.tit;
-  const masInsignia=suma>0?`<span class="bb-cnt" title="${tit}" role="img" aria-label="${tit}">${suma+puntos}</span>`:puntos?`<span class="cnt-punto${av.soloParado&&!sinVer?" parado":""}" title="${tit}" role="img" aria-label="${tit}"></span>`:"";
+  const puntos=av.puntos, tit=av.tit;
+  const masInsignia=suma>0?`<span class="bb-cnt" title="${tit}" role="img" aria-label="${tit}">${suma+puntos}</span>`:puntos?`<span class="cnt-punto${av.soloParado?" parado":""}" title="${tit}" role="img" aria-label="${tit}"></span>`:"";
   return SBNAV.barraHtml({esc,destinos,mic:hayMic()&&esMovil(),masOn:rep.enMas.has(view)||view==="empresa",masAbierta,masInsignia,volver:!!ESP.activo})+(hayMic()&&!esMovil()?SBNAV.MIC_SUELTO:"");
 }
 function datoInsignia(k){return EXT_IDS.has(k)&&SBN.insigniaVista?SBN.insigniaVista(k):null;}

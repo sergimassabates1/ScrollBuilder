@@ -1,4 +1,4 @@
-"""Automáticas, mensajes del usuario y lo visto, en el núcleo."""
+"""Automáticas, mensajes del usuario, en el núcleo."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,24 +33,6 @@ def test_marcar_auto_y_del_usuario(store: Store) -> None:
     sesiones.del_usuario(store, "no-existe", AHORA)
 
 
-def test_marcar_vistas_solo_avanza(store: Store) -> None:
-    store.set("sessions", "s", {"seenAt": "2026-11-23T10:00:00Z"}, None)
-    assert sesiones.marcar_vistas(store, {"s": "2026-11-23T09:00:00Z"}, AHORA) == 0
-    assert (
-        sesiones.marcar_vistas(
-            store, {"s": "2026-11-23T11:00:00.500Z", "x": "2026-11-23T11:00:00Z"}, AHORA
-        )
-        == 1
-    )
-    assert store.get("sessions", "s")["data"]["seenAt"] == "2026-11-23T11:00:00.500Z"
-    with pytest.raises(ValueError):
-        sesiones.marcar_vistas(store, {"s": "mañana"}, AHORA)
-    with pytest.raises(ValueError):
-        sesiones.marcar_vistas(store, {"s": "2026-11-23T13:00:00Z", "t": 123}, AHORA)
-    # lote inválido: no se escribe nada
-    assert store.get("sessions", "s")["data"]["seenAt"] == "2026-11-23T11:00:00.500Z"
-
-
 def test_migrar_las_de_antes(store: Store) -> None:
     viejo = {"status": "done", "endedAt": "2026-11-10T10:00:00Z"}
     reciente = {"status": "done", "endedAt": "2026-11-23T10:00:00Z"}
@@ -62,7 +44,7 @@ def test_migrar_las_de_antes(store: Store) -> None:
     store.set(
         "sessions",
         "mia",
-        {"title": "Hola", "lastRun": viejo, "seenAt": "2026-11-11T00:00:00Z"},
+        {"title": "Hola", "lastRun": viejo},
         None,
     )
     store.set("sessions", "ya", {"title": "Nueva", "auto": False}, None)
@@ -72,32 +54,10 @@ def test_migrar_las_de_antes(store: Store) -> None:
     _run(store, "r4", "orq", "2026-11-23T08:00:00Z", "Resumen de la semana")
     _run(store, "r5", "mia", "2026-11-10T09:00:00Z", "Hola")
 
-    assert sesiones.migrar(store, AHORA) == 6
+    assert sesiones.migrar(store) == 6
     d = {doc["id"]: doc["data"] for doc in store.list("sessions")}
     assert d["triaje"]["auto"] is True and "usuarioAt" not in d["triaje"]
-    assert "seenAt" not in d["triaje"]  # reciente: lo deciden los dispositivos al subir lo suyo
     assert d["tocada"]["auto"] is True and d["tocada"]["usuarioAt"] == "2026-11-10T09:30:00Z"
-    assert d["tocada"]["seenAt"] == "2026-11-10T10:00:00Z"  # hace más de un día: visto
     assert d["lanzada"]["auto"] is True and d["revision"]["auto"] is True
     assert d["orq"]["auto"] is False and d["mia"]["auto"] is False
-    assert d["mia"]["seenAt"] == "2026-11-11T00:00:00Z"  # no se pisa lo que ya había
-    assert sesiones.migrar(store, AHORA) == 0  # una sola vez
-
-
-def test_marcar_vistas_no_pasa_del_final(store: Store) -> None:
-    # Una fecha futura no deja la conversación sin avisar para siempre.
-    store.set(
-        "sessions",
-        "c",
-        {"lastRun": {"status": "done", "endedAt": "2026-11-23T10:00:00.123Z"}},
-        None,
-    )
-    store.set("sessions", "d", {}, None)
-    assert (
-        sesiones.marcar_vistas(
-            store, {"c": "9999-12-31T00:00:00Z", "d": "9999-12-31T00:00:00Z"}, AHORA
-        )
-        == 2
-    )
-    assert store.get("sessions", "c")["data"]["seenAt"] == "2026-11-23T10:00:00.123Z"
-    assert store.get("sessions", "d")["data"]["seenAt"] == "2026-11-23T12:00:00Z"
+    assert sesiones.migrar(store) == 0  # una sola vez

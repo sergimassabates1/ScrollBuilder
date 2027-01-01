@@ -57,7 +57,6 @@ a{color:var(--accent)}
 .side:not(.abierta) .nav-h{color:transparent;background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}
 .side:not(.abierta) .nav-i .cnt{position:absolute;top:0;right:0;margin:0;min-width:16px;height:16px;padding:0 4px;border-radius:var(--radio-control);font-size:var(--letra-1);line-height:16px;text-align:center;color:var(--on-fuerte);background:var(--urgent)}
 .side:not(.abierta) .nav-i .cnt-punto{position:absolute;top:3px;right:5px;margin:0}
-.side:not(.abierta) .nav-i .cnt.fin{background:var(--ok)}
 .side:not(.abierta) .nav-i .cnt.vivo{background:#e5484d}
 @media (prefers-reduced-motion:reduce){
 .side{transition:none}
@@ -72,7 +71,6 @@ a{color:var(--accent)}
 .nav-i:hover,.nav-i.on{background:var(--hover);color:var(--text)}
 .nav-i .cnt{margin-left:auto;font-size:var(--letra-1);color:var(--faint);font-variant-numeric:tabular-nums}
 .nav-i .cnt.warn{color:var(--urgent);font-weight:600}
-.nav-i .cnt.fin{color:var(--ok);font-weight:600}
 /* Un punto en lugar de un número: la insignia de una vista de extensión (`insignia()` -> {punto: true}). */
 .cnt-punto{display:inline-block;width:8px;height:8px;background:#ffe600;border:1px solid var(--text);margin-left:6px;vertical-align:middle;flex:none}
 /* Tareas en marcha ahora (rojo, con un punto que dice «en vivo»)*/
@@ -600,7 +598,6 @@ body:has(>.aviso-fijo)>.bv{position:relative;inset:auto} /* la bienvenida, debaj
 .pend-txt{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .pend-bt{display:flex;gap:6px;flex:none}
 .mtabs button .mcnt{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:var(--radio-control);padding:0 5px;margin-left:6px;background:var(--urgent);color:#fff;font-size:var(--letra-1);font-weight:600;font-variant-numeric:tabular-nums}
-.mtabs button .mcnt.fin{background:var(--ok)}
 .mtabs button .mcnt.vivo{display:inline-flex;align-items:center;justify-content:center}
 .mtabs button .mcnt.vivo::before{content:"";width:5px;height:5px;margin-right:4px;border-radius:50%;background:#fff;animation:vivo-pulso 2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.mtabs button .mcnt.vivo::before{animation:none}}
@@ -756,7 +753,6 @@ body:has(>.aviso-fijo)>.bv{position:relative;inset:auto} /* la bienvenida, debaj
 .c-ses-t{font-weight:500;font-size:var(--letra-2);display:flex;align-items:center;gap:6px;max-width:100%}
 .c-ses-tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 /* Terminó sin que el usuario la viera: título en negrita y una pastilla (verde, o naranja si falló). */
-.c-ses.nueva .c-ses-tt{font-weight:600}
 .c-ses-fin{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:var(--letra-1);font-weight:600;color:var(--ok-texto)}
 .c-ses-fin::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok-punto);flex:none}
 .c-ses-fin.mal{color:var(--urgent)}
@@ -919,8 +915,6 @@ body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(-1 * var(--alto-versio
 .c-filtro-auto{display:block;width:100%;padding:8px 14px;font-size:var(--letra-1);color:var(--muted);text-align:left;border-bottom:1px solid var(--line)}
 .c-filtro-auto:hover{color:var(--text);background:var(--hover)}
 .c-filtro-auto.on{color:var(--accent)}
-.c-marcar-vistas{display:block;width:100%;padding:8px 14px;font-size:var(--letra-1);font-weight:600;color:var(--ok);text-align:left;border-bottom:1px solid var(--line)}
-.c-marcar-vistas:hover{background:var(--hover)}
 .c-auto-tag{flex:none;font-size:var(--letra-1);color:var(--faint);border:1px solid var(--line);border-radius:var(--radio-pildora);padding:0 6px;margin-left:6px}
 .c-grp-ocultas:hover{color:var(--text)}
 .c-grp-flecha{display:inline-block;transition:transform .15s}

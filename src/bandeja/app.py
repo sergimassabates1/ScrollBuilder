@@ -1558,18 +1558,6 @@ def crear_app(
             cambios["hiddenAt"] = borrar
         return JSONResponse(_cambiar_sesion(sid, cambios))
 
-    @protegido(escribe=True)
-    async def vistas(request: Request) -> Response:
-        """Lo que el usuario vio: `{"vistas": {id: endedAt}}`. En el núcleo y no en cada
-        dispositivo, para que el PC y el móvil vean lo mismo sin leer."""
-        body = await _json(request)
-        v = body.get("vistas")
-        if not isinstance(v, dict) or not v or len(v) > 1000:
-            raise ValueError(
-                i18n.t("vistas debe ser un objeto {id: endedAt} con 1 a 1000 entradas")
-            )
-        return JSONResponse({"cambiadas": sesiones_.marcar_vistas(store, v, _ahora())})
-
     def _respuestas(body: dict[str, Any], maximo: int = RESPUESTAS_MAX) -> list[dict[str, Any]]:
         """Lo que el usuario eligió en la tarjeta, validado y recortado: la tarjeta lo usa
         para marcar lo elegido al recargar, y el modelo recibe el mismo dato en `texto`."""
@@ -2341,7 +2329,6 @@ def crear_app(
         Route("/api/sesiones", sesiones),
         Route("/api/sesiones/buscar", buscar_sesiones),
         Route("/api/sesiones", nueva_sesion, methods=["POST"]),
-        Route("/api/sesiones/vistas", vistas, methods=["POST"]),
         Route("/api/sesiones/{id}", cambiar_sesion, methods=["PATCH"]),
         Route("/api/sesiones/{id}/mensajes", mensaje, methods=["POST"]),
         Route("/api/sesiones/{id}/mensajes", historial),

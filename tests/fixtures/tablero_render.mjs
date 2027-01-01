@@ -17,7 +17,7 @@ const SBN = {
   arrancar: (b) => { boot = b; },
   cada: (nombre, ms, fn) => { relojes.push({ nombre, ms, fn }); }, // el reloj único de app.js (reloj.js): aquí solo se anota
   montar(vista, donde) { montajes.push({ vista, conDonde: donde === nodos["#montaje"] }); },
-  cambios() {}, escribiendo: () => false, alSoltar() {}, pendientes: () => 0, terminadas: () => 0,
+  cambios() {}, escribiendo: () => false, alSoltar() {}, pendientes: () => 0,
   enfocarTarjeta() {}, hablarDeTarea() {}, dentro: () => true, montarUso() {},
   vistasExt: () => datos.vistas || [],
   esperando: (id) => (datos.esperando && datos.esperando[id]) || null, // {session, desde, dias}
