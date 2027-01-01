@@ -39,6 +39,9 @@ NIVELES: tuple[tuple[str, str, str, float, float, float, str], ...] = (
 )
 # Quien no tiene un modelo en el nivel usa el de este otro, con el esfuerzo del nivel.
 PRESTADO = {"minimo": "basico", "rapido": "medio"}
+# En estos niveles, quien tiene ese modelo lo usa con ese esfuerzo, diga lo que diga su nota (que se
+# mide pensando mucho más).
+FIJOS = {"medio": ("opus", "low")}
 # De quién es cada modelo, por cómo empieza su nombre: el logo que lleva en la web.
 MARCAS = {
     "opus": "claude", "sonnet": "claude", "haiku": "claude", "fable": "claude", "claude": "claude",
@@ -124,6 +127,10 @@ def _elegido(
     fichas: Sequence[Mapping[str, Any]], nivel: tuple[Any, ...]
 ) -> tuple[Mapping[str, Any], str] | None:
     """El modelo de una suscripción en un nivel y con qué esfuerzo ("" es el de siempre)."""
+    ref, esfuerzo = FIJOS.get(nivel[0], ("", ""))
+    for m in fichas:
+        if m["ref"] == ref and esfuerzo in (m.get("esfuerzos") or []):
+            return m, esfuerzo
     if caben := _caben(fichas, nivel):
         return caben[0], _esfuerzo(caben[0], nivel[6])
     if nivel[0] in PRESTADO:  # p. ej. Rápido sin intermedio: el de Medio, pensando poco
@@ -188,11 +195,15 @@ def calcular(
         for g in grupos:
             if g["acceso"] != "suscripcion":
                 continue
-            elegido = _elegido(g["modelos"], nivel)
+            ventanas = (fichas.get(str(g["id"])) or {}).get("ventanas") or []
+            suyos = g["modelos"]
+            fijo = FIJOS.get(nivel[0], ("",))[0]
+            if fijo and cuota(ventanas, fijo, ahora)["agotada"]:  # su tope no aparta a los demás
+                suyos = [m for m in suyos if m["ref"] != fijo]
+            elegido = _elegido(suyos, nivel)
             if elegido is None:
                 continue
             m, esfuerzo = elegido
-            ventanas = (fichas.get(str(g["id"])) or {}).get("ventanas") or []
             opciones.append(
                 {
                     "ref": m["ref"],

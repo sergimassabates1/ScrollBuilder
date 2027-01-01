@@ -149,9 +149,9 @@ def test_un_run_del_proyecto_usa_su_modelo_y_el_otro_el_global(
     run_mio = asyncio.run(_correr(runner, mio, "hola"))
     run_otro = asyncio.run(_correr(runner, otro, "hola"))
     assert (run_mio["tipo"], run_mio["modelo"]) == ("conversacion", "haiku")
-    assert (run_otro["tipo"], run_otro["modelo"]) == ("conversacion", "sonnet")
+    assert (run_otro["tipo"], run_otro["modelo"]) == ("conversacion", "opus")
     a_mio, a_otro = _argv(log, 0), _argv(log, 1)
-    assert _opcion(a_mio, "--model") == "haiku" and _opcion(a_otro, "--model") == "sonnet"
+    assert _opcion(a_mio, "--model") == "haiku" and _opcion(a_otro, "--model") == "opus"
     # los subagentes y la regla de la sesión principal también salen con el del proyecto
     assert "(codigo): `fable`" in _opcion(a_mio, "--append-system-prompt")
     assert "(codigo): `sonnet`" in _opcion(a_otro, "--append-system-prompt")
@@ -162,7 +162,7 @@ def test_un_run_del_proyecto_usa_su_modelo_y_el_otro_el_global(
     # quitar la sobrescritura vuelve al global en el siguiente run de la misma sesión
     modelos.guardar_proyecto(store, "web", {"conversacion": None, "codigo": None}, 1)
     asyncio.run(_correr(runner, mio, "otra"))
-    assert _opcion(_argv(log), "--model") == "sonnet"
+    assert _opcion(_argv(log), "--model") == "opus"
 
 
 def test_un_proyecto_que_solo_cambia_la_conversacion_no_genera_plugin_propio(

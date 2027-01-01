@@ -59,6 +59,9 @@ def test_con_voz_salir_sin_enviar_deja_el_borrador(tmp_path: Path, estado: str) 
     for salida, f in r["filas"].items():
         assert (f["vivas"], f["vivasDespues"], f["navega"]) == (0, 0, True), salida
         assert f"{estado}-{salida}" in f["borrador"], salida
+        if estado == "grabando" and salida in ("vista", "fondo"):
+            assert f["sigue"] == 1, salida  # cambiar de pantalla no corta el dictado
+            assert salida != "vista" or f["cambia"] == 1  # y la vista cambia de verdad
         if estado != "abriendo":
             assert "corto" in f["borrador"], salida
             if salida != "fondo":

@@ -253,7 +253,7 @@ def test_yo_devuelve_csrf(entorno: Any) -> None:
         "usuario": "ana",
         "csrf": csrf,
         "modelos": ["opus", "sonnet", "haiku", "fable"],
-        "modeloSinProyecto": "sonnet",
+        "modeloSinProyecto": "opus",
         "pesos": pesos.para_web(),
         "web": c.get("/api/yo").json()["web"],
         "cambios": [],
@@ -398,7 +398,7 @@ def test_scopes(entorno: Any) -> None:
         "name": "Mi web",
         "color": "#2a78d6",
         "pendientes": 1,
-        "modelo": "sonnet",
+        "modelo": "opus",
     }
 
 
@@ -1291,7 +1291,7 @@ def test_modelos_del_chat_y_el_de_cada_empresa(entorno: Any) -> None:
     _login(c)
     assert c.get("/api/yo").json()["modelos"] == ["opus", "sonnet", "haiku", "fable"]
     (web,) = c.get("/api/scopes").json()
-    assert web["modelo"] == "sonnet"  # el tipo «conversación» de Ajustes
+    assert web["modelo"] == "opus"  # el tipo «conversación» de Ajustes
 
 
 def test_el_titulo_de_una_conversacion_local_no_se_pide_a_claude(entorno: Any) -> None:

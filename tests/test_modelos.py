@@ -49,7 +49,7 @@ def test_los_siete_tipos_con_la_propuesta_inicial() -> None:
         "investigacion_ligera": "haiku",
         "codigo_ligero": "sonnet",
         "supervision": "opus",
-        "conversacion": "sonnet",
+        "conversacion": "opus",
     }
     assert set(modelos.MODELOS) == {"haiku", "sonnet", "opus", "fable"}
 
@@ -439,7 +439,7 @@ def test_un_cambio_en_ajustes_vale_en_la_siguiente_ejecucion_de_la_misma_sesion(
     asyncio.run(_correr(runner, sid, "uno"))
     modelos.guardar(store, {"conversacion": "haiku"}, if_version=0)
     asyncio.run(_correr(runner, sid, "dos"))
-    assert [_opcion(_argv(argv_log, i), "--model") for i in (0, 1)] == ["sonnet", "haiku"]
+    assert [_opcion(_argv(argv_log, i), "--model") for i in (0, 1)] == ["opus", "haiku"]
 
 
 def test_el_modelo_elegido_a_mano_en_el_chat_no_lo_pisa_ajustes(
@@ -540,7 +540,7 @@ def test_api_guarda_y_lo_aplica(c: TestClient, store: Store) -> None:
 
 def test_api_scopes_dice_el_modelo_de_la_conversacion(c: TestClient, store: Store) -> None:
     csrf = _login(c)
-    assert c.get("/api/scopes").json()[0]["modelo"] == "sonnet"
+    assert c.get("/api/scopes").json()[0]["modelo"] == "opus"
     c.put(
         "/api/modelos",
         json={"if_version": 0, "cambios": {"conversacion": "fable"}},
@@ -649,7 +649,7 @@ def test_un_modelo_de_opencode_sin_opencode_o_en_una_sesion_de_claude_no_llega_a
     monkeypatch.setenv("BANDEJA_OPENCODE_BIN", str(tmp_path / "no-existe"))
     sid = runner.new_session("web", "Charla", None, "web-cos", model="opencode-go/kimi-k3")
     run = asyncio.run(_correr(runner, sid, "hola"))
-    assert run.get("motor") is None and _opcion(_argv(argv_log), "--model") == "sonnet"
+    assert run.get("motor") is None and _opcion(_argv(argv_log), "--model") == "opus"
     ses = store.get("sessions", sid)  # lo que eligió el usuario no se pisa
     assert ses is not None and ses["data"]["model"] == "opencode-go/kimi-k3"
     assert ses["data"].get("motor") is None
@@ -670,7 +670,7 @@ def test_una_sesion_empezada_con_claude_no_salta_a_opencode_al_elegir_un_modelo_
     run = asyncio.run(_correr(runner, sid, "dos"))
     assert run.get("motor") is None  # su historial es de Claude: OpenCode no lo leería
     argv = _argv(argv_log)
-    assert "--resume" in argv and _opcion(argv, "--model") == "sonnet"
+    assert "--resume" in argv and _opcion(argv, "--model") == "opus"
 
 
 def test_sin_opencode_instalado_o_sin_modelos_libres_el_run_va_por_claude(
@@ -833,3 +833,8 @@ def test_el_chat_nuevo_anuncia_la_secundaria_si_claude_esta_agotado(
     assert c.get("/api/scopes").json()[0]["modelo"] == "sonnet"
     _uso(store, 1.0)
     assert c.get("/api/scopes").json()[0]["modelo"] == "opencode/big-pickle"
+
+
+def test_una_conversacion_nueva_piensa_poco_con_opus(store: Store) -> None:
+    assert modelos.modelo_de_tipo(store, "conversacion") == "opus"
+    assert modelos.ESFUERZO_CONVERSACION == {"opus": "low"}

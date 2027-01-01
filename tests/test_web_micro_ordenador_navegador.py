@@ -43,6 +43,7 @@ def test_microfono_y_activos_arriba_en_el_ordenador(tmp_path: Path, simple: bool
     assert res["botones"] == {"feed": 1, "proyectos": 0}
     assert res["tapa"] == {"1280": False, "800": False}
     assert res["hoja"] == {"dentro": True, "graba": True, "tapa": False, "encima": True}
+    assert res["fuera"] == {"hoja": True, "vivas": 1}
     assert res["alSalir"] == {"hoja": False, "vivas": 0}
     assert res["aviso"] is True
     assert res["dictado"] and res["cerrada"]

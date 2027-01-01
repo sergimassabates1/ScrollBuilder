@@ -6,7 +6,7 @@
 (function () {
   const S = {
     csrf: null, dentro: false, boot: null, scopes: [], modelos: [], pesos: {}, bandeja: null, filtro: "",
-    alDia: new Set(), borradores: {}, adjTarjetas: {}, npqs: {}, enviadas: {}, juzgadas: {}, enfocar: null, sucioB: true, alSoltar: new Set(), dictando: 0,
+    alDia: new Set(), borradores: {}, adjTarjetas: {}, npqs: {}, enviadas: {}, juzgadas: {}, enfocar: null, sucioB: true, alSoltar: new Set(), dictando: 0, dictandoSuelto: 0,
     chat: { sesiones: [], sesion: null, nueva: null, fuente: null, fuenteDe: null, borradores: {}, adjuntos: {}, turnos: new Map(), vivo: null, parar: null, scroll: 0, restauraHasta: 0, pegadoHasta: 0, ultimoAlto: 0, alFondo: true, enMenu: 0, verOcultas: false, verAuto: false, mostradas: 30, busqueda: { q: "", resultados: null, cargando: false }, respuestas: new Map(), tarjetas: new Map() },
   };
   try { S.filtro = localStorage.getItem("sb.scope") || ""; } catch (_) { /* sin almacenamiento */ }
@@ -820,7 +820,7 @@
   // ¿Hay un borrador con el foco en la bandeja o el chat, o un dictado en marcha? Entonces el
   // tablero no repinta (el dictado escribe en su cuadro al acabar: repintar lo dejaría huérfano).
   function escribiendo() {
-    if (S.dictando > 0) return true;
+    if (S.dictando > S.dictandoSuelto) return true; // el del panel del micro vive fuera de lo que se repinta: no frena
     if (S.pulsada) return true; // un botón a medio pulsar: repintar entre bajar y soltar se come el toque
     if (document.querySelector(".dcard.pulsando")) return true; // una tarjeta saca su onda: repintarla la cortaría
     if (S.componiendo) return true; // un acento o un teclado asiático a medias: rehacer el campo lo estropea
@@ -4096,11 +4096,13 @@
   const esfuerzosGuardados = () => { try { return JSON.parse(localStorage.getItem("sb.esfuerzo")) || {}; } catch (_) { return {}; } };
   function guardarEsfuerzo(ref, nivel) {
     const e = esfuerzosGuardados();
-    if (nivel) e[ref] = nivel; else delete e[ref];
+    e[ref] = nivel || ""; // "" es «Auto» elegido: no vuelve al de serie
     try { localStorage.setItem("sb.esfuerzo", JSON.stringify(e)); } catch (_) { /* sin almacenamiento */ }
   }
   // Solo si ese modelo lo admite hoy: un nivel que ya no existe haría fallar el mensaje.
   const esfuerzoInicial = (ref) => { const e = esfuerzosGuardados()[ref], f = fichaDe(ref); return e && f && (f.esfuerzos || []).includes(e) ? e : ""; };
+  // Sin nada elegido, una conversación nueva con Opus va en bajo (`modelos.ESFUERZO_CONVERSACION`).
+  const DE_SERIE = { opus: "low" };
   // El último nivel elegido en la curva: una conversación nueva empieza por la suscripción que toque hoy.
   const nivelGuardado = () => { try { return localStorage.getItem("sb.nivel5") || ""; } catch (_) { return ""; } };
   function guardarNivel(id) { try { if (id) localStorage.setItem("sb.nivel5", id); else localStorage.removeItem("sb.nivel5"); } catch (_) { /* sin almacenamiento */ } }
@@ -4108,7 +4110,7 @@
   const opcionDeNivel = (n) => (window.SBNiveles && !n.tarea && !n.ext && window.SBNiveles.mejor(niveles, nivelGuardado(), (g) => n.scope || !g.startsWith("opencode"))) || null;
   const deNivel = (n) => (opcionDeNivel(n) || {}).ref || "";
   // Con un nivel, el esfuerzo es el suyo ("" es Auto); sin él, el último que se eligió para ese modelo.
-  const esfuerzoNueva = (n, ref) => { const o = opcionDeNivel(n); return n.model === ref && typeof n.esfuerzo === "string" ? n.esfuerzo : o && o.ref === ref ? o.esfuerzo : esfuerzoInicial(ref); };
+  const esfuerzoNueva = (n, ref) => { const o = opcionDeNivel(n); return n.model === ref && typeof n.esfuerzo === "string" ? n.esfuerzo : o && o.ref === ref ? o.esfuerzo : esfuerzoInicial(ref) || (!n.tarea && !n.ext && esfuerzosGuardados()[ref] === undefined && DE_SERIE[ref]) || ""; };
   // Lo que dice quién va a contestar cambia si al llegar las cuotas toca otra suscripción.
   function repintarNueva() {
     const n = S.chat.nueva, vacio = turnosC.querySelector(".empty");
@@ -4121,7 +4123,7 @@
   const cuotasAlDia = (n) => (n.model || n.tarea || n.ext || !nivelGuardado() || (niveles.length && Date.now() - catalogoEn < CUOTAS_MS)
     ? Promise.resolve() : cargarCatalogo().catch(() => null));
   const modeloDeNueva = (n) => n.model || deNivel(n) || (S.codexPorDefecto ? "codex/default" : modeloDeEmpresa(n.scope));
-  const esfuerzoDeNueva = (n) => { const m = modeloDeNueva(n), e = esfuerzoNueva(n, m); return e ? { effort: { [m]: e } } : {}; };
+  const esfuerzoDeNueva = (n) => { const m = modeloDeNueva(n), e = esfuerzoNueva(n, m); return e || DE_SERIE[m] ? { effort: { [m]: e || null } } : {}; };
 
   // El que de verdad contesta: si la conversación va por una lista de Ajustes, su primero.
   const modeloEfectivo = (d) => (["codex", "opencode"].includes(d.motor) && d.modelAuto && (d.cadena || [])[0])
@@ -5301,6 +5303,7 @@
       x.pcmVisto = Date.now();
       rec.start(TROZO_MS);
       S.dictando++;
+      if (suelto) S.dictandoSuelto++;
       reloj.textContent = "0:00";
       ponerEstado("grabando");
       sonarNotas("empieza");
@@ -5358,7 +5361,7 @@
       if (x.enFondo || x.cerrada) return;
       x.enFondo = true;
       enFondo.add(x);
-      if (suelto) S.dictando = Math.max(0, S.dictando - 1);
+      if (suelto) { S.dictando = Math.max(0, S.dictando - 1); S.dictandoSuelto = Math.max(0, S.dictandoSuelto - 1); }
       fondoVoz.set(x.id, {
         dur: Math.max(1, Math.round(transcurrido(x, x.pararEn || Date.now()) / 1000)),
         espera: () => (bajando(x) ? `se escribirá solo al acabar de descargar la voz (${x.bajando} %)` : "se transcribirá al volver la conexión"),
@@ -5389,7 +5392,7 @@
       fondoVoz.delete(x.id);
       if (g === x) g = null;
       if (!tarde) ponerEstado("reposo");
-      if (!(x.enFondo && suelto)) S.dictando = Math.max(0, S.dictando - 1); // el suelto ya se descontó
+      if (!(x.enFondo && suelto)) { S.dictando = Math.max(0, S.dictando - 1); if (suelto) S.dictandoSuelto = Math.max(0, S.dictandoSuelto - 1); } // el suelto ya se descontó
       soltarPendientes();
       if (o && o.alAcabar) o.alAcabar({ fallo: !!x.fallo, descartado: !!x.descartar });
       x.acabado();

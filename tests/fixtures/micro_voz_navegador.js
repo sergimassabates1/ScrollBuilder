@@ -54,7 +54,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     const salidas = {
       cerrar: async () => { await p.click(".mic-hoja .mic-x"); await p.click('.bbar [data-view="directo"]'); },
       escape: async () => { await p.keyboard.press("Escape"); await p.click('.bbar [data-view="directo"]'); },
-      directo: () => p.click('.bbar [data-view="directo"]'),
+      /* Grabando, cambiar de vista no corta: se cierra después. */
+      directo: async () => { await p.click('.bbar [data-view="directo"]'); await p.keyboard.press("Escape"); },
     };
     out.salidas = {};
     for (const [nombre, salir] of Object.entries(salidas)) {

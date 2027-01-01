@@ -342,6 +342,15 @@ const MOVIL = { width, height };
       await dormir(600);
       if (await p.locator(".mas-hoja").count()) await p.click(".mas-x");
       fila.vivas = await vivas();
+      /* Grabando, cambiar de vista o de pestaña deja el micro grabando: se anota y se cierra. */
+      if (estado === "grabando" && (nombre === "vista" || nombre === "fondo")) {
+        if (nombre === "fondo") await visibilidad("visible");
+        fila.sigue = fila.vivas;
+        if (nombre === "vista") fila.cambia = await p.locator('.bbar [data-view="directo"].on').count();
+        await escape();
+        await dormir(600);
+        fila.vivas = await vivas();
+      }
       if (estado === "reabrir") {
         // Mientras el envío sigue por detrás se pide otra cosa a otro proyecto: no se mezclan.
         await p.click(".bb-mic");

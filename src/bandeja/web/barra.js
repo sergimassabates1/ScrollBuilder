@@ -288,6 +288,8 @@ function crear(){
   pintarMandos();
 }
 const abierta=()=>raiz.classList.contains("mic-abierto");
+/* Grabando, cambiar de vista o de pestaña no corta el dictado: la hoja sigue a la vista y el navegador marca el micro. */
+const grabando=()=>!!voz&&voz.caja.dataset.voz==="grabando";
 const boton=()=>[...document.querySelectorAll("[data-micro]")].find(b=>b.getClientRects().length)||null;
 /* En el ordenador, el panel se abre en el sitio del bloque «Hablar con Claude», que le guarda el hueco (`--mic-h`): «Tus
    proyectos» baja y nada queda tapado. Sin la columna (ventana estrecha, sin proyectos), en la esquina. */
@@ -650,13 +652,13 @@ document.addEventListener("click",e=>{
   const en=q=>e.target.closest&&e.target.closest(q);
   /* El botón de la barra solo abre: se envía desde el panel (abierto, el botón no se ve). */
   if(en("[data-micro]")){ if(!abierta()) abrir(); return; }
-  if(abierta()&&en("[data-view],[data-act]")&&!hoja.contains(e.target)) ocultar(); /* otra vista u otra hoja */
+  if(abierta()&&en(grabando()?"[data-act]":"[data-view],[data-act]")&&!hoja.contains(e.target)) ocultar(); /* otra vista u otra hoja */
 },true);
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&abierta()){ e.preventDefault(); e.stopPropagation(); cerrar(); } },true);
 window.addEventListener("popstate",()=>{ if(abierta()) ocultar(); });
 window.addEventListener("pagehide",()=>{ if(hoja){ respaldar(); voz.cortar(); } });
 /* Lo que estaba por abrir el micro se anula: al volver a la app no se pone a grabar sola. */
-document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityState==="hidden"){apertura++;voz.cortar();} });
+document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityState==="hidden"){apertura++; if(!grabando()) voz.cortar();} });
 window.addEventListener("sb-cola",pintarAparte);
 /* Lo que otra pestaña empieza a apuntar con esta ya abierta: se queda a la espera por si se cierra. */
 window.addEventListener("storage",e=>{ if(candados&&e.newValue!==null) heredar(e.key); });
@@ -667,6 +669,6 @@ estrecho.addEventListener("change",()=>{ if(abierta()) ocultar(); mirarOferta();
 window.addEventListener("resize",colocar);
 /* El hueco del botón sube el contenido sin cambiar el tamaño de nada: se apunta en <html>, que es lo que mira la tira de
    «Pendiente de enviar» para recolocarse sobre el cuadro. */
-new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); if(hay&&!rescatado){rescatado=true;apuntes().forEach(heredar);} if(!hay&&abierta()) ocultar(); /* el Feed del ordenador se ha ido */ raiz.classList.toggle("hay-mic",hay);rotular(); alLlegar(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})
+new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"), sigue=abierta()&&grabando(); if(hay&&!habia) mirarVoz(); if(hay&&!rescatado){rescatado=true;apuntes().forEach(heredar);} if(!hay&&abierta()&&!sigue) ocultar(); /* el Feed del ordenador se ha ido */ raiz.classList.toggle("hay-mic",hay||sigue);rotular(); alLlegar(); if((hay||sigue)!==habia){SBN.pintarPend();pintarAparte();}})
   .observe(document.getElementById("root"),{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 })();

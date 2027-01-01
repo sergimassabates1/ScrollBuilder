@@ -69,7 +69,7 @@ def test_cada_nivel_lleva_el_modelo_equivalente_de_cada_suscripcion() -> None:
         ("opencode-go/deepseek-v4.1-flash", "low"),
     }
     # Astra 6.2 tiene la nota de Sol, pero gasta cuatro veces más: no es equivalente.
-    medio = {"sonnet", "codex/gpt-6.2-sol", "opencode-go/kimi-k3.2-flash"}
+    medio = {"opus", "codex/gpt-6.2-sol", "opencode-go/kimi-k3.2-flash"}
     assert set(_refs(n["medio"])) == medio
     assert set(_refs(n["alto"])) == {"opus", "codex/gpt-6.3-astra"}  # Go no llega
     assert {o["esfuerzo"] for o in n["maximo"]["opciones"]} == {"xhigh"}
@@ -126,3 +126,13 @@ def test_cada_nota_dice_con_que_esfuerzo_se_midio_y_la_heredada_no_dice_ninguno(
     con = {r: modelos_web._ficha(r, r)["medidoCon"] for r in ("opus", "sonnet", "haiku")}
     assert con == {"opus": "high", "sonnet": "", "haiku": ""}
     assert modelos_web._ficha("opencode-go/kimi-k3.2-flash", "Kimi")["medidoCon"] == "max"
+
+
+def test_medio_de_claude_es_opus_en_bajo_aunque_su_nota_pase_del_tope() -> None:
+    esfuerzos = ["low", "medium", "high"]
+    fichas = [
+        {"ref": "sonnet", "calidad": 1750, "gasto": 1.0, "esfuerzos": esfuerzos},
+        {"ref": "opus", "calidad": 1850, "gasto": 2.0, "esfuerzos": esfuerzos},
+    ]
+    medio = next(n for n in niveles.NIVELES if n[0] == "medio")
+    assert niveles._elegido(fichas, medio) == (fichas[1], "low")

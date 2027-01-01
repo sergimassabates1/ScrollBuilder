@@ -40,7 +40,7 @@ const [base, carpeta] = process.argv.slice(3);
   await p.setViewportSize({ width: 1280, height: 800 });
   await p.waitForSelector(".pr-linea");
 
-  // Se abre grabando; irse a otra vista cierra la hoja y suelta el micro.
+  // Se abre grabando; irse a otra vista no corta el dictado. Esc lo cierra y suelta el micro.
   await p.click(".pr-mic");
   const graba = await p.waitForSelector(".mic-onda:visible").then(() => true, () => false);
   await p.waitForTimeout(700);
@@ -54,6 +54,9 @@ const [base, carpeta] = process.argv.slice(3);
   await p.evaluate(() => window.BandejaExt.irA("proyectos"));
   await p.waitForSelector(".pr-bloque");
   await p.waitForTimeout(400);
+  out.fuera = { hoja: await p.locator(".mic-hoja").isVisible(), vivas: await vivas() };
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(600);
   out.alSalir = { hoja: await p.locator(".mic-hoja").isVisible(), vivas: await vivas() };
   out.botones.proyectos = await visibles();
   out.lista = await nombres(".pr-bloque, .pr .pr-corte");

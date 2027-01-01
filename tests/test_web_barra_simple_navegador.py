@@ -155,7 +155,9 @@ def micro(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 
 
 def test_nunca_queda_un_microfono_abierto_sin_verse(micro: dict[str, Any]) -> None:
-    """Si al cerrar, tocar dos veces, cambiar de vista, girar o dejar la app se sigue grabando."""
+    """Si queda un micro vivo sin verse. Ya grabando, cambiar de vista o dejar la app no corta el
+    dictado: sigue con la hoja a la vista, y al cerrarla se suelta."""
+    assert micro["siguen"] == {"vista": [1, True], "fondo": [1, True]}
     assert {k: v for k, v in micro["casos"].items() if v} == {}
     assert len(micro["casos"]) == 18
     assert set(micro["pedidas"].values()) == {1}  # en los 18 se llegó a abrir un micro

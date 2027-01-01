@@ -82,7 +82,7 @@ TIPOS: dict[str, dict[str, str]] = {
     "conversacion": {
         "nombre": "Conversación",
         "ayuda": "Charlar con el asistente: la que menos inteligencia pide.",
-        "defecto": "sonnet",
+        "defecto": "opus",
     },
 }
 
@@ -94,6 +94,10 @@ MODELOS: dict[str, dict[str, Any]] = {
     "opus": {"nombre": "Opus", "peso": PESOS["opus"]},
     "fable": {"nombre": "Fable", "peso": PESOS["fable"]},
 }
+
+# Cuánto piensa cada modelo en una conversación nueva si la persona no elige otra cosa. Opus en bajo
+# da más que Sonnet gastando poco.
+ESFUERZO_CONVERSACION: dict[str, str] = {"opus": "low"}
 
 POR_DEFECTO: dict[str, str] = {t: str(v["defecto"]) for t, v in TIPOS.items()}
 

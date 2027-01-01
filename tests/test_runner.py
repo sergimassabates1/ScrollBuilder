@@ -251,7 +251,7 @@ def test_run_guarda_tokens_y_segundos(
     assert llamada["cwd"] == str(cfg.scope("web").repo)
     assert llamada["env"]["BANDEJA_DATA_DIR"] == str(tmp_path)
     assert llamada["env"]["BANDEJA_SESSION"] == sid  # quien reclama desde dentro sabe de quién es
-    assert llamada["argv"][llamada["argv"].index("--model") + 1] == "sonnet"  # «conversación»
+    assert llamada["argv"][llamada["argv"].index("--model") + 1] == "opus"  # «conversación»
 
 
 def test_el_run_sabe_donde_esta_la_config_con_las_extensiones(

@@ -1683,6 +1683,11 @@ class Runner:
                 "model": model or self._modelo_de_tipo(tipo, scope, owner),
                 "tipo": tipo,
                 "modelAuto": model is None,
+                **(
+                    {"esfuerzo": dict(modelos.ESFUERZO_CONVERSACION)}
+                    if tipo == "conversacion"
+                    else {}
+                ),
                 "agent": agente_para(self.cfg, owner, area) if scope else None,
                 **({"area": area} if area else {}),
                 "createdAt": ahora_iso(),

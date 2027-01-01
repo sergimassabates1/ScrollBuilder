@@ -6,7 +6,7 @@ const [base] = [process.argv[3]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
-  const out = { errores: [], casos: {}, pedidas: {} };
+  const out = { errores: [], casos: {}, pedidas: {}, siguen: {} };
   let p;
   /* Cada llamada, un móvil limpio (nada guardado de antes). */
   const entrar = async () => {
@@ -59,6 +59,12 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
       if (retraso) await dormir(60); else { await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]', { state: "attached" }); }
       await salir();
       await dormir(retraso + 700);
+      /* Ya grabando, cambiar de vista o dejar la app no corta: se anota lo que sigue vivo y a la vista, y se cierra. */
+      if (!retraso && (nombre === "vista" || nombre === "fondo")) {
+        out.siguen[nombre] = [await vivas(), await p.locator(".mic-hoja").isVisible()];
+        await p.keyboard.press("Escape");
+        await dormir(700);
+      }
       out.casos[`${nombre}-${retraso}`] = await vivas();
       out.pedidas[`${nombre}-${retraso}`] = (await p.evaluate(() => window.__pistas.length)) - antes; // 0: el caso no probó nada
       if (await p.locator(".mas-hoja").count()) await p.click(".mas-x");

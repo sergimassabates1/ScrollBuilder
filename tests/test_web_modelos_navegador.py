@@ -86,18 +86,18 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
         assert o["paradas"] == ["Básico", "Mínimo", "Rápido", "Medio", "Alto", "Máximo"]
         assert o["curva"] == {
             "on": "medio",
-            "tarjetas": ["opencode-go/kimi-k3.2-flash", "codex/gpt-6.2-sol", "sonnet"],
+            "tarjetas": ["opencode-go/kimi-k3.2-flash", "codex/gpt-6.2-sol", "opus"],
             "puesta": "opencode-go/kimi-k3.2-flash",  # Claude va por el 78 %
             "cabe": True,
             "dentro": True,
         }
-        # Kimi se midió en «max» y Sonnet 5.6 no tiene nota propia: aquí no hay ningún número.
+        # Kimi se midió en «max» y Opus en bajo no es como se midió: aquí no hay ningún número.
         texto = o["textoMedio"]
-        assert "Kimi K3.2 · Bajo" in texto and "Sonnet · Medio" in texto
+        assert "Kimi K3.2 · Bajo" in texto and "Opus · Bajo" in texto
         assert not {"1780", "1771", "1756", "Índice"} & set(texto.replace(":", " ").split()), texto
-        filas = ["Kimi K3.2 · Bajo", "GPT-6.2 Sol", "Sonnet · Medio", "MiniMax M4"]
+        filas = ["Kimi K3.2 · Bajo", "GPT-6.2 Sol", "Opus · Bajo", "Sonnet", "MiniMax M4"]
         assert o["globo"]["filas"] == filas
-        assert o["globo"]["logos"] == 4 and o["globo"]["dentro"] and o["sinGlobo"]
+        assert o["globo"]["logos"] == 5 and o["globo"]["dentro"] and o["sinGlobo"]
         assert o["maximo"].endswith("· Muy alto")
         assert "Opus · Muy alto" in o["textoMaximo"]  # 1853 se midió en «high»
         assert "1853" not in o["textoMaximo"] and "Índice" not in o["textoMaximo"]
