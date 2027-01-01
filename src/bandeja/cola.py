@@ -112,6 +112,19 @@ def turnos(cfg: Config, store: Store) -> dict[str, Turno]:
         return {}
 
 
+@dataclass(frozen=True)
+class SinRevisar:
+    """Un commit que espera a que otra conversación lo revise."""
+
+    pid: str
+    sha: str
+    titulo: str
+    tarea: str  # "" si no se sabe de cuál es
+    at: str
+    entrada: str  # el repositorio de la cola, donde está el commit
+    autor: str  # la conversación que lo pidió
+
+
 class ErrorCola(Exception):
     """Lo que no se puede hacer, dicho para que se entienda."""
 
@@ -530,6 +543,34 @@ class Cola:
                 revisado = f["estado"] == PUBLICANDO or self._aprobado(self.ajustes(f["pid"]), f)
                 out[tid] = Turno(sha, at, revisado=revisado)
         return out
+
+    def sin_revisar(self) -> list[SinRevisar]:
+        """Lo que espera revisión en las colas encendidas, sin lo que otro posterior sustituye."""
+        out = []
+        for pid in self.encendidos():
+            ajustes = self.ajustes(pid)
+            filas = self._todos("SELECT * FROM cambios WHERE pid=? ORDER BY id", pid)
+            for i, f in enumerate(filas):
+                if f["estado"] != ESPERANDO or self._aprobado(ajustes, f):
+                    continue
+                tid, sha, entrada = self._tarea_de(f), str(f["sha"]), self._entrada(pid)
+                if any(
+                    (tid and self._tarea_de(o) == tid)
+                    or git_ok(entrada, "merge-base", "--is-ancestor", sha, str(o["sha"]))
+                    for o in filas[i + 1 :]
+                ):
+                    continue
+                titulo, at = str(f["titulo"]), str(f["at"])
+                out.append(SinRevisar(pid, sha, titulo, tid, at, str(entrada), str(f["autor"])))
+        return out
+
+    def contestado(self, pid: str, sha: str) -> bool:
+        """Ya se aprobó, se devolvió o pasó de esperar: no le falta la revisión."""
+        try:
+            f = self._cambio(pid, sha)
+        except ErrorCola:
+            return False
+        return bool(f["revisor"] or f["estado"] != ESPERANDO)
 
     def _puesta_contiene(self, pid: str, sha: str) -> bool:
         """La app instalada ya lleva ese commit. Se mira cada vez: puede haber vuelto atrás."""

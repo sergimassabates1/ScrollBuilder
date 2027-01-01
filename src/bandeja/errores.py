@@ -226,6 +226,7 @@ MODULOS = (
     "sesiones",
     "siguientes",
     "siguientes_web",
+    "sitio",
     "skills",
     "solo_carpeta",
     "solo_carpeta_web",

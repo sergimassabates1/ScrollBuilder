@@ -27,7 +27,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from bandeja import actualizacion, atascos, ciclo, cola, git_tareas, i18n, pausas
+from bandeja import actualizacion, atascos, ciclo, cola, git_tareas, i18n, pausas, sitio
 from bandeja.config import Config
 from bandeja.esperas import esperando_del_store
 from bandeja.github_estado import ejecutar
@@ -237,7 +237,7 @@ def _recien_puestos(
     return shas
 
 
-def _aplazada(store: Store, task: Mapping[str, Any], ahora: datetime) -> bool:
+def aplazada(store: Store, task: Mapping[str, Any], ahora: datetime) -> bool:
     """Una devuelta que espera a otra tarea o una fecha: su revisión aún no podría cerrarla."""
     if estado(task) != "frontier":
         return False
@@ -375,6 +375,8 @@ def pasada(cfg: Config, store: Store, ahora: datetime) -> list[str]:
             lane = task.get("lane")
             ya = isinstance(lane, dict) and bool(lane.get("entregada"))
             suyo = turno is not None and por_entregar(task, turno)
+            if suyo and turno and not turno.revisado and sitio.revision_abierta(store, turno.sha):
+                suyo = False  # ya tiene quién la revise
             # Con su commit aún esperando en la cola, lo de `git` todavía no es todo
             espera = turno is not None and not turno.motivo and not turno.publicado
             cambios: dict[str, Any] = {}
@@ -386,7 +388,7 @@ def pasada(cfg: Config, store: Store, ahora: datetime) -> list[str]:
                 (suyo or (not espera and _toca(task)))
                 and tid not in en_pausa
                 and tid not in esperando
-                and not _aplazada(store, task, ahora)
+                and not aplazada(store, task, ahora)
                 and _quieta(store, pres, tid, task, ahora)
                 and (suyo or all(_en_produccion(cfg, task, p, version) for p in fusiones(task)))
             ):

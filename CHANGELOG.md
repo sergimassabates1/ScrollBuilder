@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- Si hay sitio libre, ya no se queda nada parado sin motivo: lo que espera revisión en la cola la recibe sola, las tareas que ya no esperan a nadie se sueltan y «En directo» dice por qué no arranca más. Solo te avisa si depende de tu foco.
 - **El Feed ya no te esconde cosas que no has visto solo porque se llamen igual.** Dos conversaciones sin proyecto no se tapan, una sola no sustituye a dos, y lo que no sale por estar repetido ya no oculta lo anterior.
 - **Si un cambio no pasa las pruebas, lo arregla Claude.** Con las tareas automáticas encendidas, la cola de publicación ya no te avisa: Claude retoma su tarea, o crea una para corregirlo y volver a publicarlo. Te avisa si tras tres arreglos sigue sin entrar.
 - **Dictado ligero para equipos con poca memoria (de prueba, apagado de serie).** Con TinyASR el dictado usa unos 0,1 GB en vez de 1,5, a cambio de más errores; no sirve si mezclas español e inglés.

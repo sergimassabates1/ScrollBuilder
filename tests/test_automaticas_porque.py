@@ -103,7 +103,7 @@ def test_en_directo_cuenta_las_listas_igual_que_el_motivo(m: Mundo) -> None:
     assert "listas" not in directo_web._por_que(m.nucleo, m.ahora)  # nada encendido
     m.encender("web")
     assert directo_web._por_que(m.nucleo, m.ahora) == {
-        "motivo": "No hay tareas listas: 1 aparcada.",
+        "motivo": "Sitio libre para 1. No hay tareas listas: 1 aparcada.",
         "listas": {"web": 0},
     }
     m.encender("web", "blog")

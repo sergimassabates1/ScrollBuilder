@@ -372,7 +372,7 @@ def crear_tarea(store: Store, cfg: Config, datos: dict[str, str], *, leido: bool
     """Escribe la tarea (de `validar_tarea`) y dice qué ha quedado. Con `leido`, se la queda el
     usuario: así no empieza sola una que pudo dictar un texto de fuera. Una abierta con el mismo
     título en el mismo proyecto no se repite."""
-    from bandeja import piezas
+    from bandeja import piezas, sitio
     from bandeja.llamada import encargo
 
     scope = datos["proyecto"]
@@ -406,6 +406,8 @@ def crear_tarea(store: Store, cfg: Config, datos: dict[str, str], *, leido: bool
     prefijo = encargo.prefijo_de(store, scope)
     for _ in range(5):
         tid = encargo.siguiente_id(store, prefijo)
+        alta = [{"op": "set", "collection": "tasks", "doc_id": tid, "data": tarea}]
+        avisos = sitio.objetivo_al_crear(store, alta)
         try:
             store.set("tasks", tid, tarea, None)
             break
@@ -419,7 +421,7 @@ def crear_tarea(store: Store, cfg: Config, datos: dict[str, str], *, leido: bool
             "Queda a nombre del usuario, sin empezar sola, porque en este chat se han leído webs, "
             "archivos o tarjetas: díselo en una línea; puede dársela a Claude desde la tarea."
         )
-    return hecho
+    return " ".join([hecho, *avisos])
 
 
 # --- sin web tras leer el tablero ----------------------------------------------------------------

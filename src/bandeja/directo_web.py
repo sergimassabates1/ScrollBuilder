@@ -23,7 +23,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import atascos, automaticas, ciclo, directo
+from bandeja import atascos, automaticas, ciclo, directo, i18n
 from bandeja.extensiones import ErrorHttp, Nucleo
 
 log = logging.getLogger(__name__)
@@ -44,6 +44,9 @@ def _por_que(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
         # Lleno: que no arranque otra no hace falta explicarlo, salvo que además esté en pausa
         lleno = ciclo.en_marcha(nucleo.store) >= automaticas.a_la_vez(nucleo.store)
         motivo = None if lleno and not d["pausa"]["todo"] else _motivo(d)
+        libre = automaticas.a_la_vez(nucleo.store) - ciclo.en_marcha(nucleo.store)
+        if motivo and libre > 0 and not d["paradoFrase"] and not d["pausa"]["todo"]:
+            motivo = i18n.t("Sitio libre para {0}. {1}").format(libre, motivo)
         # Las listas de la misma cuenta que el motivo, para que la cabecera no diga otra cosa
         listas = {p["id"]: p["listas"] for p in d["proyectos"] if p["activo"]}
         return {"motivo": motivo, **({"listas": listas} if listas else {})}

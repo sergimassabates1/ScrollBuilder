@@ -74,6 +74,7 @@ from bandeja import (
     pausas,
     recursos,
     revision,
+    sitio,
     solo_carpeta,
     tareas,
     uso,
@@ -692,7 +693,7 @@ def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple
     if not foto.relleno and not foto.vista.en_foco(task):
         metas = sorted(foto.vista.foco(str(task.get("scope"))))
         nombres = ", ".join(f"«{foto.vista.titulo(g)}»" for g in metas)
-        return i18n.t("este proyecto está centrado en {0}").format(nombres), tareas.APARCADA
+        return i18n.t("este proyecto está centrado en {0}").format(nombres), tareas.FUERA_FOCO
     if (
         task.get("scope") in foto.solo_prio
         and not tareas.es_prioritaria(task)
@@ -1797,11 +1798,13 @@ class _Pasada:
     async def correr(self) -> bool:
         activos = self._activos()
         if not activos and not self.vigilar:
+            self.nucleo.extra["sitio_cortado"] = True
             return False
         self.nucleo.extra.setdefault("automaticas_arranque", self.ahora)
         await self._paso(self._observar)
         await self._paso(self._cortar)
         await self._paso(self._seguir_cortadas)
+        await self._paso(self._destrabar)
         # Primero lo barato: sin nada en marcha no hay qué devolver ni revisar, y sin hueco o con
         # el gasto frenado no hace falta leer el tablero para arrancar.
         if self.store.query("tasks", [("status", "==", "running")]):
@@ -1814,6 +1817,9 @@ class _Pasada:
             and freno(self.store, self.ahora, limite_semanal(self.store)) in (None, SIN_DATO)
         ):
             await self._paso(self._arrancar)
+            await self._paso(self._avisar_sitio)
+        else:
+            self.nucleo.extra["sitio_cortado"] = True
         await self._paso(self._limpiar_vigilados)
         self._apuntar()
         return self.hecho
@@ -1829,6 +1835,35 @@ class _Pasada:
         foto = await asyncio.to_thread(_foto, self.store, self.ahora, self.cfg)
         foto.sin_parte = _sin_parte(self.store, self._activos())
         return foto
+
+    # --- que nada quede parado sin motivo (`bandeja.sitio`) ---
+
+    async def _destrabar(self) -> None:
+        activos = self._activos()
+        if solo_carpeta.activo(self.cfg) or apagado.modo(self.store) == "total":
+            return
+        suelto = sitio.soltar(self.store, activos, self.ahora)
+        pedidas = await asyncio.to_thread(
+            sitio.revisiones_de_la_cola, self.cfg, self.store, activos, self.ahora
+        )
+        self.hecho = self.hecho or suelto or pedidas
+
+    async def _avisar_sitio(self) -> None:
+        # Si una pasada anterior no llegó aquí (freno o apagado), los 15 minutos cuentan de cero.
+        # Se apunta en memoria: apagadas no se lee ni se escribe nada.
+        if self.nucleo.extra.pop("sitio_cortado", False):
+            sitio.avisar(self.store, [], self.ahora)
+        fuera: list[str] = []
+        if self._hueco() > 0 and not self._frenado(""):
+            foto = await self._mirar()
+            activos = self._activos()
+            if not _disponibles(foto, activos, self.registro, self.ahora):
+                for tid, task in sorted(foto.tablero.tasks.items()):
+                    if task["scope"] in activos and es_ia(task) and estado(task) == "frontier":
+                        causa = _motivo_y_grupo(foto, task, self.ahora)
+                        if causa and causa[1] == tareas.FUERA_FOCO:
+                            fuera.append(tid)
+        sitio.avisar(self.store, fuera, self.ahora)
 
     # --- 0. mirar cómo han acabado los runs ---
 
@@ -2570,6 +2605,7 @@ def _por_grupos(frenadas: Iterable[Mapping[str, Any]], claros: bool = False) -> 
         tareas.MAS_TARDE: (i18n.t("con inicio más adelante"), i18n.t("con inicio más adelante")),
         tareas.ESPERA_PERSONA: (i18n.t("pendiente de ti"), i18n.t("pendientes de ti")),
         tareas.APARCADA: (i18n.t("aparcada"), i18n.t("aparcadas")),
+        tareas.FUERA_FOCO: (i18n.t("fuera del foco"), i18n.t("fuera del foco")),
         tareas.SIN_PARTE: (
             i18n.t("en un proyecto a 0 % del reparto"),
             i18n.t("en proyectos a 0 % del reparto"),

@@ -52,6 +52,7 @@ from bandeja import (
     recordatorios,
     repetidas,
     resultados,
+    sitio,
 )
 from bandeja.mcp_bandeja import ENV_SESION
 from bandeja.store import Doc, Store, VersionConflict, _mezclar
@@ -768,6 +769,12 @@ def _imprimir(obj: Any) -> None:
     print(json.dumps(obj, ensure_ascii=False))
 
 
+def _decir(avisos: list[str]) -> None:
+    """Por stderr, que la salida es el documento."""
+    for aviso in avisos:
+        print(aviso, file=sys.stderr)
+
+
 def main(args: argparse.Namespace, *, github: bool = True) -> int:
     """`github=False`: quien envuelve la orden ya lleva el GitHub de las tareas."""
     a = args.action
@@ -795,9 +802,9 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
         elif a in ("set", "update"):
             datos = _datos(args.data)
             _comprobar_timeline(args.coll, datos)
-            _poner_proyecto(
-                store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
-            )
+            alta = [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
+            _poner_proyecto(store, alta)
+            avisos = sitio.objetivo_al_crear(store, alta)
             _comprobar_directivas(
                 [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
             )
@@ -819,6 +826,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
             doc = escribir(args.coll, args.id, datos, args.if_version)
             _apuntar_creadas(store, manos)
             _imprimir(doc)
+            _decir(avisos)
         elif a == "delete":
             _comprobar_directivas([{"op": a, "collection": args.coll, "doc_id": args.id}])
             _comprobar_manos(store, [{"op": a, "collection": args.coll, "doc_id": args.id}])
@@ -835,6 +843,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
                     if isinstance(w, dict):
                         _comprobar_timeline(w.get("collection"), w.get("data"))
                 _poner_proyecto(store, writes)
+                avisos = sitio.objetivo_al_crear(store, writes)
                 _comprobar_directivas(writes)
             manos = _comprobar_manos(store, writes) if isinstance(writes, list) else None
             if isinstance(writes, list):
@@ -847,6 +856,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
             docs = store.batch(writes)
             _apuntar_creadas(store, manos)
             _imprimir(docs)
+            _decir(avisos if isinstance(writes, list) else [])
         elif a == "recordar":
             sesion = store.get("sessions", os.environ.get("BANDEJA_SESSION") or "")
             scope = args.proyecto

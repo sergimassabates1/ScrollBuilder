@@ -286,6 +286,7 @@ ESPERA_OTRA = "espera_otra"
 MAS_TARDE = "mas_tarde"
 ESPERA_PERSONA = "espera_persona"
 APARCADA = "aparcada"
+FUERA_FOCO = "fuera_foco"  # su objetivo no está en el foco de la persona
 OTRA_CAUSA = "otra"
 SIN_PARTE = "sin_parte"  # su proyecto, a 0 % en el reparto
 FALLO_RECIENTE = "fallo_reciente"
