@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **«Tareas a la vez» es un solo número.** En «Tu equipo» queda un punto: cuántas quieres como mucho. Desaparecen el mínimo y la media, que no cambiaban nada. Se conserva el número que querías: tu media si era menor que el máximo y, si no, el máximo; si solo habías puesto mínimo o media, el mayor.
+- **Al salir una versión nueva, las pruebas antiguas se juntan en una.** El Feed enseña una sola publicación con lo que ha cambiado, lo que ya está probado y una única prueba sobre la última versión. Tu respuesta llega a cada tarea.
 - **Las conversaciones ya no te piden marcarlas como vistas.** Desaparecen «Marcar todas como vistas», el grupo «Terminado» y el número verde del Chat. Arriba solo sale lo que te pregunta o está trabajando; lo demás va por día.
 - **El círculo de «En directo» ya no anuncia como «próximas» tareas que no van a arrancar.** Usa la misma regla que las tareas automáticas: las tuyas, las de fecha futura, los recordatorios, las aparcadas y las de un proyecto en pausa van a «backlog», y las que esperan a otra o a ti, a «espera algo».
 

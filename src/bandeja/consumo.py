@@ -278,6 +278,7 @@ NOMBRES_DE_GASTO = {
     "limpieza": "Limpieza",
     "oportunidades": "Oportunidades",
     "siguientes": "Siguientes objetivos",
+    "juntar": "Juntar pruebas antiguas",
 }
 
 

@@ -37,6 +37,7 @@ from bandeja import (
     cuotas_carta,
     editor,
     esperan,
+    juntar,
     mazo_preferencias,
     mazo_rutas,
     oportunidades_web,
@@ -160,6 +161,7 @@ def extension(cfg: Config) -> Extension:
         rumbo.enganchar,
         oportunidades_web.enganchar,
         siguientes_web.enganchar,
+        juntar.enganchar,
         vencimientos.enganchar,
     ):
         fabrica = sumar(fabrica)

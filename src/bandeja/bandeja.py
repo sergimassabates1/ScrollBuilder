@@ -1457,7 +1457,15 @@ def items(
             )
         return apartada is None
 
-    preguntas = [i for i in preguntas if _apartada(apartadas.get(i["key"]), ahora) is None]
+    from bandeja import juntar  # aquí: importa medio núcleo
+
+    # Lo que va dentro de una prueba conjunta no se repite, tampoco sin registro (la voz, el MCP)
+    juntadas = juntar.ocultas(store)
+    preguntas = [
+        i
+        for i in preguntas
+        if i["key"] not in juntadas and _apartada(apartadas.get(i["key"]), ahora) is None
+    ]
     for i in preguntas:
         i["calidad"] = calidad_tarea(i)
     pospuestas = [i for i in pospuestas if _apartada(apartadas.get(i["key"]), ahora) is None]

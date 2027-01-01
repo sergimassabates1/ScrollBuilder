@@ -139,6 +139,7 @@ MODULOS = (
     "integraciones",
     "integraciones_ext",
     "integradas",
+    "juntar",
     "limpieza",
     "limpieza_web",
     "linea",

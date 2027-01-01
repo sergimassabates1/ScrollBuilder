@@ -28,7 +28,17 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import automaticas, bandeja, correo, directo, i18n, integraciones, mazo_voz, pausas
+from bandeja import (
+    automaticas,
+    bandeja,
+    correo,
+    directo,
+    i18n,
+    integraciones,
+    juntar,
+    mazo_voz,
+    pausas,
+)
 from bandeja.editar_tarea import editar
 from bandeja.esperan_ayuda import COLECCION as AYUDAS
 from bandeja.esperan_ayuda import Ayudante
@@ -168,11 +178,13 @@ def tarjetas(store: Store, cfg: Config, scope: str | None, ahora: datetime) -> l
         if d["data"].get("status") not in ("done", "cancelled"):
             for x in d["data"].get("blockedBy") or []:
                 frena.setdefault(str(x), []).append(titulos[d["id"]])
+    juntadas = juntar.ocultas(store)  # van dentro de la prueba conjunta
     filas = [
         (fila, doc)
         for fila, doc in _esperando(store, cfg, ahora)
         if (scope is None or fila["s"] == scope)
         and not bandeja._apartada(apartadas.get(_key(fila)), ahora)
+        and _key(fila) not in juntadas
     ]
     filas.sort(key=lambda x: not (x[0]["bloquea"] > 0 or _vence_pronto(x[1]["data"], ahora)))
     listas = []
