@@ -37,10 +37,15 @@ const tecleo = (mes, dia) => `${mes}${dia}${anio}`;
     await p.locator(`.row[data-open="${id}"]`).click({ position: { x: 5, y: 5 } });
     await p.locator(`input[data-tf="${campo}"]`).click({ position: { x: 8, y: 8 } });
   };
-  // La ficha se cierra con `history.back()`, que tarda: recargar antes de que acabe la reabre.
+  // La ficha se cierra con `history.back()`, que tarda: recargar antes de que acabe la reabre. La abierta es
+  // `history.state.o`; el «atrás» se retrasa aquí para que esperar otra cosa falle siempre, no a veces.
   const cerrarFicha = async () => {
+    await p.evaluate(() => {
+      const atras = history.back.bind(history);
+      history.back = () => setTimeout(atras, 400);
+    });
     await p.keyboard.press("Escape");
-    await p.waitForFunction(() => !(history.state && history.state.f));
+    await p.waitForFunction(() => !(history.state && history.state.o));
   };
   const cambiar = async (id, cambios) => {
     await otra.evaluate(
