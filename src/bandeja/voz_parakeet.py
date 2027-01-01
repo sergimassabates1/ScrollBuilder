@@ -314,7 +314,7 @@ class OidoLigero(_OidoGPU):
             if self._r is not None:
                 self._pistas = voz_vocabulario.pistas(self._terminos, self._piezas)
 
-    def _oir(self, pcm: Any) -> Any:
+    def _oir(self, pcm: Any, idioma: str | None = None) -> Any:
         r, pistas = self._cargado()
         with self._turno:
             t = time.monotonic()
@@ -368,20 +368,26 @@ class OidoLigero(_OidoGPU):
         # El modelo entiende el idioma solo y no dice cuál es: el que pida la web o español.
         return a_palabras(list(res.tokens), list(res.timestamps), duraciones), idioma, True, {}
 
-    def texto(self, pcm: Any) -> str:
+    def texto(self, pcm: Any, idioma: str | None = None) -> str:
         """El texto de un audio de cualquier largo: por trozos cortados en pausas. Vacío si no hay
-        voz (el modelo se inventa palabras sueltas en el silencio)."""
+        voz (el modelo se inventa palabras sueltas en el silencio). `idioma` solo lo usa TinyASR:
+        Parakeet lo entiende solo."""
         huecos = pausas(pcm, 0.0)
         fin = len(pcm) / MUESTREO
         if len(huecos) == 1 and huecos[0]["ini"] <= 0.01 and huecos[0]["fin"] >= fin - 0.01:
             return ""
         textos = []
         for a, b in cortes(huecos, fin):
-            texto = str(self._oir(pcm[int(a * MUESTREO) : int(b * MUESTREO)]).text).strip()
+            texto = str(self._oir(pcm[int(a * MUESTREO) : int(b * MUESTREO)], idioma).text).strip()
             if texto:
                 textos.append(texto)
         return " ".join(textos)
 
 
 def crear() -> OidoLigero | None:
-    return OidoLigero() if disponible() else None
+    """El dictado en el procesador: Parakeet Ultra, o TinyASR si se pidió (`voz_tinyasr`)."""
+    if not disponible():
+        return None
+    from bandeja import voz_tinyasr  # aquí: él importa este módulo
+
+    return voz_tinyasr.OidoTiny() if voz_tinyasr.disponible() else OidoLigero()

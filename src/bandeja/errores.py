@@ -255,6 +255,7 @@ MODULOS = (
     "voz_oido",
     "voz_parakeet",
     "voz_prioridad",
+    "voz_tinyasr",
     "voz_vocabulario",
     "voz_ws",
     "webpush",

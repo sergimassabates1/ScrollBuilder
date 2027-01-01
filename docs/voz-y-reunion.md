@@ -26,6 +26,28 @@ y **los nombres de la conversación en la que dictas**: los que Claude ha escrit
 o con letras y cifras. Se sacan en tu equipo, sin IA, y no se guardan. Lo que dictas tú no cuenta:
 si saliera mal, el error se repetiría.
 
+### Equipos con poca memoria: TinyASR (de prueba)
+
+Apagado de serie. Usa ~0,1 GB de memoria en vez de ~1,5 y baja ~80 MB, pero se equivoca más (FLEURS,
+palabras mal en español / inglés: 5,4 % / 8,1 %, frente a 3,3 % / 5,5 % de Parakeet), **no entiende
+una mezcla de español e inglés** (se dicta
+en el idioma de Ajustes → Voz o, en automático, en el de la app) y en
+español las palabras apuntadas casi no le ayudan.
+
+No hay paquete pip: su biblioteca se compila en cada equipo, con [Rust](https://rustup.rs) (probado
+solo en Linux x86_64, con el commit `82df8aaa266baacd80f54f80459028dd24e55b31`):
+
+```sh
+git clone https://github.com/dkaraush/tinyasr && cd tinyasr && git checkout 82df8aaa266baacd80f54f80459028dd24e55b31
+cargo build --release --features c-api
+mkdir -p ~/.local/share/bandeja/voz/tinyasr
+cc -shared -o ~/.local/share/bandeja/voz/tinyasr/libtinyasr.so \
+  -Wl,--whole-archive target/release/libtinyasr.a -Wl,--no-whole-archive -lpthread -ldl -lm
+```
+
+Después, arranca con `BANDEJA_TINYASR=on` (`BANDEJA_TINYASR_DIR` dice dónde está). Sigue haciendo
+falta `bandeja[voz]`.
+
 ### Sin Parakeet, o con un servicio en la nube
 
 `BANDEJA_PARAKEET=off`, o no tener `sherpa-onnx`, devuelve el dictado con Whisper (también en

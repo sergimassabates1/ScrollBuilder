@@ -531,7 +531,7 @@ class Transcriptor:
         """Un trozo de la pasada final, con el modelo que toque a su idioma."""
         if self.ligero is not None:
             t = time.monotonic()
-            texto = self.ligero.texto(pcm)
+            texto = self.ligero.texto(pcm, idioma)
             log.info(
                 i18n.t("pasada final: %.1f s de audio en %.1f s (%s, %s)"),
                 len(pcm) / MUESTREO,
@@ -635,9 +635,11 @@ class Transcriptor:
                 "modelo": self.modelo,
             }
         if self.ligero is not None:
+            idioma = self.idioma or preferido()  # Parakeet entiende los dos y no dice cuál oyó
+            texto = self.ligero.texto(pcm, idioma)
             return {
-                "texto": voz_vocabulario.corregir(self.ligero.texto(pcm), self.vocabulario),
-                "idioma": self.idioma or preferido(),  # entiende los dos y no dice cuál oyó
+                "texto": voz_vocabulario.corregir(texto, self.vocabulario),
+                "idioma": idioma,
                 "segundos": round(segundos, 1),
                 "modelo": self.ligero.modelo,
             }

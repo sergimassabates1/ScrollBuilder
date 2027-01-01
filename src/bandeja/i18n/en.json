@@ -1614,6 +1614,7 @@
  "Desbloquear": "Unblock",
  "Descarga un modelo que sepa usar herramientas y deja la app abierta.": "Download a model that can use tools and leave the app open.",
  "Descargando el modelo de voz ({0}, unos 490 MB, solo esta vez). Inténtalo de nuevo en unos minutos.": "Downloading the voice model ({0}, about 490 MB, only this once). Try again in a few minutes.",
+ "Descargando el modelo de voz ({0}, unos 80 MB, solo esta vez). Inténtalo de nuevo en unos minutos.": "Downloading the voice model ({0}, about 80 MB, only this once). Try again in a few minutes.",
  "Descargando el modelo de voz: {0} %. Solo esta vez.": "Downloading the voice model: {0}%. Just this once.",
  "Descargar": "Download",
  "Descargar Tailscale": "Download Tailscale",

@@ -104,7 +104,7 @@ def test_la_primera_vez_se_espera_a_la_descarga_y_no_se_pregunta_nada(
     monkeypatch.setattr(ultra, "lista", lambda self: caso == "acaba" and time.monotonic() > fin[0])
     monkeypatch.setattr(ultra, "bajando", lambda self: time.monotonic() <= fin[0] < float("inf"))
 
-    def texto(self: Any, pcm: Any) -> str:
+    def texto(self: Any, pcm: Any, idioma: str | None = None) -> str:
         if not self.listo():
             raise RuntimeError(self.falta())
         return "hola de verdad"

@@ -52,6 +52,8 @@ imagen o un instalador que los incluya, te aplica esa licencia.
 | Modelo | Para qué | Licencia publicada |
 |---|---|---|
 | [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra), de Moondream, a partir de Parakeet TDT 0.6B v3 de NVIDIA; convertido a ONNX int8 por [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) | dictado | CC-BY-4.0 |
+| [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), de Telegram (biblioteca en [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr), que compila quien la usa) | dictado ligero (apagado de serie) | Apache-2.0 |
+| [Silero VAD](https://github.com/snakers4/silero-vad), el que trae TinyASR | dictado ligero | MIT |
 | [faster-whisper de Systran](https://huggingface.co/Systran/faster-whisper-large-v3) (conversión de Whisper) | dictado | MIT |
 | [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0), empaquetado por sherpa-onnx | `reunion` | MIT |
 | [3D-Speaker](https://github.com/modelscope/3D-Speaker) ERes2Net, empaquetado por sherpa-onnx | `reunion` | Apache-2.0 |

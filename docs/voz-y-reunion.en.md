@@ -26,6 +26,27 @@ terms and **the names in the conversation you are dictating in**: the ones Claud
 or with letters and digits. They are extracted on your computer, without AI, and are not saved. What you dictate does not count:
 if it came out wrong, the error would repeat.
 
+### Low-memory computers: TinyASR (experimental)
+
+Off by default. It uses ~0.1 GB of memory instead of ~1.5 and downloads ~80 MB, but makes more
+mistakes (FLEURS word errors, Spanish / English: 5.4% / 8.1%, against 3.3% / 5.5% for Parakeet), **does
+not understand a Spanish and English mix** (you dictate in
+the language of Settings → Voice or, on automatic, in the app language) and in Spanish your noted words barely help.
+
+There is no pip package: its library is built on each computer with [Rust](https://rustup.rs) (only
+tested on Linux x86_64, with commit `82df8aaa266baacd80f54f80459028dd24e55b31`):
+
+```sh
+git clone https://github.com/dkaraush/tinyasr && cd tinyasr && git checkout 82df8aaa266baacd80f54f80459028dd24e55b31
+cargo build --release --features c-api
+mkdir -p ~/.local/share/bandeja/voz/tinyasr
+cc -shared -o ~/.local/share/bandeja/voz/tinyasr/libtinyasr.so \
+  -Wl,--whole-archive target/release/libtinyasr.a -Wl,--no-whole-archive -lpthread -ldl -lm
+```
+
+Then start with `BANDEJA_TINYASR=on` (`BANDEJA_TINYASR_DIR` says where it is). `bandeja[voz]` is still
+needed.
+
 ### Without Parakeet, or with a cloud service
 
 `BANDEJA_PARAKEET=off`, or not having `sherpa-onnx`, brings back dictation with Whisper (also in
