@@ -19,7 +19,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Si tu móvil está en otro idioma, la app te ofrece cambiarlo.** Con el navegador en español y la app en inglés (o al revés) sale abajo una línea, en el idioma del navegador, con «Cambiar» y «No, gracias». Lo que contestes no se vuelve a preguntar en ese dispositivo; cambiarlo vale para todos.
 - Al girar el móvil, la app sigue siendo la del móvil: el dictado no se corta y las demos y sus vídeos se siguen viendo.
 
-- **Publicar carga menos el equipo y tarda menos.** La cola prueba hasta 8 cambios de una sola vez (antes, 3), las revisiones ya no repiten todas las pruebas y nunca corren dos baterías completas a la vez.
+- **Publicar carga menos el equipo y tarda menos.** La cola prueba hasta 8 cambios de una sola vez (antes, 3), las revisiones ya no repiten todas las pruebas y las baterías completas hacen turno en vez de correr juntas (si una se queda colgada, a los 25 minutos la siguiente empieza igual).
 - **Lo que pides y no va a empezar, se dice.** Con las tareas automáticas apagadas, el Feed enseña «no ha empezado» con «Encender y empezar» (avisa de que gasta tu suscripción) y el chat también lo dice. Al encenderlas arranca en segundos, sin esperar varios minutos.
 - Al empezar una conversación, el texto de bienvenida ya no parpadea cuando la app se repinta.
 - **Enviar desde el micrófono ya no frena el dictado siguiente.** Si al enviar ya estabas dictando algo que empezaba igual, ese texto se sigue corrigiendo mientras hablas.
