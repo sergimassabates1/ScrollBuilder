@@ -5,7 +5,8 @@ No es parte de pytest (necesita Docker, red y dpkg-deb). A mano, desde la carpet
     python3 tests/contenedor/probar_deb.py
 
 La terminal, `xdg-open` y `claude` son falsos; el instalador (`install.sh`) y uv son los de verdad,
-e instalan desde un repo git hecho con esta carpeta.
+e instalan desde un repo git hecho con esta carpeta. Se empieza sin sesión de Claude, como una
+persona nueva: se contesta que sí a abrir su inicio de sesión.
 """
 
 from __future__ import annotations
@@ -23,7 +24,19 @@ from probar_try import RAIZ, Terminal, docker, fallos, ok
 
 TERMINAL = '#!/bin/sh\necho "$@" >> /tmp/terminal.log\n'
 ABRIR = '#!/bin/sh\necho "$1" >> /tmp/abierto.log\n'
-CLAUDE = '#!/bin/sh\n[ "$1" = auth ] && echo \'{"loggedIn": true}\'\n'
+# Sin sesión hasta `auth login`, que pide un código como el de verdad: solo entra si le llega la
+# terminal (con `curl | sh` o desde el lanzador, la entrada podría no serlo).
+CLAUDE = """#!/bin/sh
+echo "$*" >> "$HOME/claude.log"
+case "$*" in
+  "auth login")
+    [ -t 0 ] || exit 1
+    printf 'Paste the code here: '
+    read -r codigo && [ "$codigo" = codigo-de-prueba ] && touch "$HOME/.sesion"
+    ;;
+  "auth status") if [ -f "$HOME/.sesion" ]; then echo '{"loggedIn": true}'; fi ;;
+esac
+"""
 DOCKERFILE = """FROM ubuntu:24.04
 RUN useradd -m tester
 COPY . /src
@@ -70,8 +83,11 @@ def pasos_finales(cont: str, uv: str, donde: str) -> None:
     else:  # node, del sistema
         docker("exec", "-u", "root", cont, "sh", "-c", f"mv {donde}/node /usr/local/bin/node")
     t = Terminal(cont, f"BANDEJA_REPO=file:///src/repo {LANZADOR} --setup")
-    if t.leer(re.compile("on-device dictation"), 120):
-        os.write(t.fd, b"n\r")
+    # Dice que no al inicio de sesión: quedan los pasos a mano.
+    for pregunta in ("on-device dictation", "Open Claude Code's sign-in now"):
+        if t.leer(re.compile(pregunta), 300):
+            time.sleep(0.5)
+            os.write(t.fd, b"n\r")
     t.leer(re.compile("Press Enter to close"), 300)
     texto = t.texto()
     ok("encuentra Claude Code", "not installed" not in texto and "not found" not in texto, texto)
@@ -149,21 +165,30 @@ def main() -> int:
         for pregunta, respuesta in (
             ("Install it now", "y"),
             ("on-device dictation", "n"),
+            ("Open Claude Code's sign-in now", "y"),
+            ("Paste the code here", "codigo-de-prueba"),
             ("Web username", ""),
             ("Password: ", "una-clave-de-prueba-123"),
             ("Repeat it: ", "una-clave-de-prueba-123"),
         ):
-            if not t.leer(re.compile(re.escape(pregunta))):
+            if not t.leer(re.compile(re.escape(pregunta)), 300):
                 ok(f"pregunta «{pregunta}»", False, t.texto())
                 return 1
             time.sleep(0.5)
             os.write(t.fd, (respuesta + "\r").encode())
         ok("usa el instalador de la última versión", "in this package" not in t.texto(), t.texto())
+        _, s = sh("cat claude.log; ls .sesion")
+        ok(
+            "al decir que sí llama a `claude auth login` y queda con sesión",
+            ".sesion" in s and "auth login" in s.splitlines() and "No such file" not in s,
+            s,
+        )
         ok(
             "instala para el usuario y arranca la web",
             t.leer(re.compile("while this window")),
             t.texto(),
         )
+        ok("y termina la configuración", "To finish the setup" not in t.texto(), t.texto())
         time.sleep(8)
         _, s = sh(
             "cat /tmp/abierto.log; curl -s -o /dev/null -w %{http_code} http://127.0.0.1:8790/api/yo"
