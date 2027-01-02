@@ -89,3 +89,28 @@ def test_el_scope_manda_sobre_la_variable_de_otra_automatica(
     assert main([*base, "--data", cambio]) == cli_tablero.INVALIDO
     doc = store.get("tasks", "B-1")
     assert doc is not None and doc["data"] == tarea
+
+
+@pytest.mark.parametrize(
+    ("usuario_at", "sale"),
+    [
+        (None, cli_tablero.INVALIDO),  # nadie le ha escrito
+        ("2027-01-01T09:00:00Z", cli_tablero.INVALIDO),  # escribió antes: el turno va solo
+        ("2027-01-01T10:00:00Z", 0),  # contestó: este turno lo pidió la persona
+    ],
+)
+def test_el_turno_que_pide_la_persona_cierra_lo_que_decidio(
+    store: Store, tmp_path: Path, usuario_at: str | None, sale: int
+) -> None:
+    """Contestar «ciérralas» a una automática no puede acabar en «abre otro chat y pídelo»."""
+    sesion = {"launcher": True, "task": "T-1", "usuarioAt": usuario_at}
+    store.set("sessions", "auto", sesion, 1)
+    run = {"session": "auto", "createdAt": "2027-01-01T10:00:00.250Z"}
+    store.set("runs", "r-auto", run, 1)
+    store.set("tasks", "B-1", {"scope": "web", "owner": "web", "status": "frontier"}, None)
+    _en(tmp_path, "bandeja-run-r-auto.scope")
+    base = ["tablero", "update", "--coll", "tasks", "--id", "B-1", "--if-version", "1"]
+    assert main([*base, "--data", json.dumps({"status": "done"})]) == sale
+    # Lo demás sigue siendo de una automática: no pone frenos
+    freno = ["tablero", "set", "--coll", "directivas", "--id", "d", "--data", "{}"]
+    assert main(freno) == cli_tablero.INVALIDO

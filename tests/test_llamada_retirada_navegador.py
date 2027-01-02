@@ -113,6 +113,14 @@ def test_al_volver_de_una_pausa_reintenta_sin_enviar_y_la_llamada_sigue(
     assert res["despues"] > 10  # con el sí confirmado, vuelve a enviar
 
 
+@pytest.mark.parametrize("como", ["suspendido", "colgado"])
+def test_si_el_navegador_para_el_audio_en_plena_llamada_vuelve_a_enviar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, como: str
+) -> None:
+    res, _ = correr(tmp_path, monkeypatch, "gemini", "en-llamada", como)
+    assert res["despues"] > 10
+
+
 def test_en_llamada_sin_respuesta_del_pc_deja_de_enviar_y_cuelga(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

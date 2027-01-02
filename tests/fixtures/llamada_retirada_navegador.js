@@ -1,7 +1,9 @@
 // Retirar el sí (o borrar la clave) desde otra pestaña: en plena llamada, o con el micro aún sin dar.
 // Uso: node llamada_retirada_navegador.js <playwright> <url> <carpeta> <modelo> <cuándo> <cómo>.
 // cuándo: en-llamada | micro-pendiente | sin-respuesta. cómo: si | clave | sin-respuesta (el PC no
-// contesta) | pausa (la página se para y la primera pregunta al volver no llega; no se retira nada).
+// contesta) | pausa (la página se para y la primera pregunta al volver no llega; no se retira nada)
+// | suspendido (el navegador para el audio en plena llamada; no se retira nada) | colgado (igual, y
+// además `resume()` no contesta hasta que se suspende otra vez).
 // Última línea: JSON.
 const { chromium } = require(process.argv[2]);
 const [base, carpeta, modelo, cuando, como] = process.argv.slice(3);
@@ -29,6 +31,8 @@ const integracion = modelo === "openrouter" ? "openrouter-voz" : modelo;
   p.on("pageerror", (e) => errores.push(String(e)));
   // Un salto del reloj de la página hace de pausa: el sí sale caducado al volver.
   if (como === "pausa") await contexto.addInitScript(() => { const real = Date.now.bind(Date); window.salto = 0; Date.now = () => real() + window.salto; });
+  // Para poder pararle el audio a la llamada como lo haría el navegador.
+  if (como === "suspendido" || como === "colgado") await contexto.addInitScript(() => { const A = window.AudioContext; window.audios = []; window.AudioContext = class extends A { constructor(...a) { super(...a); window.audios.push(this); } }; });
   const entrar = async (pagina) => {
     await pagina.goto(base);
     await pagina.waitForSelector("#login:not([hidden]), html[data-sb-listo]");
@@ -78,6 +82,23 @@ const integracion = modelo === "openrouter" ? "openrouter-voz" : modelo;
     await p.screenshot({ path: `${carpeta}/corte-${modelo}-pausa.png` });
     await b.close();
     console.log(JSON.stringify({ aviso, errores, preguntas, sinEnviar: alContestar - alPreguntar, despues }));
+    return;
+  }
+  if (como === "suspendido" || como === "colgado") {
+    await p.evaluate((colgado) => Promise.all(window.audios.map((c) => {
+      const parado = c.suspend();
+      if (colgado) {
+        c.resume = () => new Promise(() => {});
+        c.suspend = () => { delete c.resume; delete c.suspend; return c.suspend(); };
+      }
+      return parado;
+    })), como === "colgado");
+    await p.waitForTimeout(2500);
+    const parado = google.mensajes.length;
+    await p.waitForTimeout(2000);
+    const despues = google.mensajes.length - parado;
+    await b.close();
+    console.log(JSON.stringify({ errores, despues }));
     return;
   }
   const antes = google.mensajes.length;

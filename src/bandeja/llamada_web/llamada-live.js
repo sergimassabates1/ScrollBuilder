@@ -607,6 +607,9 @@
     const Ctx = root.AudioContext || root.webkitAudioContext;
     if (!Ctx) return false;
     if (!S.ctx) S.ctx = new Ctx();
+    // El navegador puede parar el audio en plena llamada (un tropiezo de la salida de sonido, el equipo cargado):
+    // sin reanudarlo, el micro deja de entregar y la llamada se queda muda sin avisar.
+    S.ctx.onstatechange = () => { if (activa() && !S.cerrando && !document.hidden) despertarAudio(); };
     if (S.ctx.state === "suspended") S.ctx.resume().catch(() => null);
     if (!S.grab && S.ctx.createMediaStreamDestination) {
       try { S.grab = S.ctx.createMediaStreamDestination(); } catch (_) { S.grab = null; }
@@ -619,6 +622,22 @@
     } catch (_) { /* sin Web Audio */ }
     prepararSalida();
     return true;
+  }
+
+  // Tras un fallo de la salida de sonido, `resume()` puede no contestar nunca, y repetirlo no sirve: lo
+  // desatasca suspender y volver a arrancar. Con topes, para no dejar la llamada en «Conectando…».
+  const AUDIO_ESPERA_MS = 1000;
+  let despertando = null; // de uno en uno: un segundo `suspend()` deja colgado el arranque del primero
+  function despertarAudio() {
+    const ctx = S.ctx;
+    const parado = () => !!ctx && ctx.state === "suspended";
+    const conTope = (p) => Promise.race([p.catch(() => null), new Promise((ok) => setTimeout(ok, AUDIO_ESPERA_MS))]);
+    const intentar = async () => {
+      if (parado()) await conTope(ctx.resume());
+      for (let i = 0; i < 3 && parado(); i++) await conTope(ctx.suspend().then(() => ctx.resume()));
+    };
+    despertando = despertando || intentar().finally(() => { despertando = null; });
+    return despertando;
   }
 
   // Salida de la voz de la IA por un bucle WebRTC local. El cancelador de eco del navegador
@@ -680,7 +699,7 @@
   // toca el micro de nadie (el micro y el audio solo pasan a `S` si la generación sigue siendo la misma).
   async function abrirMicro(gen) {
     if (!S.ctx && !prepararAudio()) throw new Error("Este navegador no tiene Web Audio.");
-    if (S.ctx.state === "suspended") await S.ctx.resume().catch(() => null);
+    await despertarAudio();
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     const soltar = () => { for (const t of stream.getTracks()) t.stop(); return false; };
     if (gen !== S.gen || S.cerrando) return soltar();

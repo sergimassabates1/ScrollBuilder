@@ -292,6 +292,19 @@ def _automatica(store: Store) -> Doc | None:
     return None
 
 
+def _la_pidio_la_persona(store: Store, sesion: Doc) -> bool:
+    """Si el turno de la orden lo arrancó la persona al escribir o contestar en una automática:
+    su `usuarioAt` no es anterior al run. Lo que siga solo después vuelve a ser automático."""
+    s = sesion["data"]
+    ultimo = str((s.get("lastRun") or {}).get("id") or "")
+    for rid in (*_runs_del_scope(), ultimo):
+        run = store.get("runs", rid) if rid else None
+        if run and run["data"].get("session") == sesion["id"]:
+            creado = str(run["data"].get("createdAt") or "")[:19]  # `usuarioAt` va sin milésimas
+            return bool(creado) and str(s.get("usuarioAt") or "")[:19] >= creado
+    return False
+
+
 def _frenos(vista: directivas.Vista, pausa: bloqueos.Bloqueos, tarea: dict[str, Any]) -> set[str]:
     """Qué impide arrancar la tarea por orden de la persona."""
     try:
@@ -473,7 +486,8 @@ def _peso(store: Store, antes: dict[str, Any], datos: dict[str, Any], op: Any) -
 def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | None:
     """Una tarea automática puede dejarle a Claude las tareas que crea, pero no darle una que ya
     existía ni volver a crear la suya, y solo mueve de estado o de proyecto la suya y las que
-    creó. Devuelve su conversación y las que estas escrituras crean, para apuntarlas."""
+    creó, salvo en el turno que pide la persona. Devuelve su
+    conversación y las que estas escrituras crean, para apuntarlas."""
     sesion = _automatica(store)
     if sesion is None:
         return None
@@ -482,6 +496,7 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
     solo_prio = bloqueos.solo_prioritarias(store)
     borradas: set[str] = set()
     nuevas: set[str] = set()
+    pedido = s.get("launcher") and _la_pidio_la_persona(store, sesion)
     for w in writes:
         if isinstance(w, dict) and (
             w.get("collection") in FRENOS or (w.get("collection"), w.get("doc_id")) in DOCS_FRENOS
@@ -516,9 +531,13 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
             )
         if antes is None:
             nuevas.add(tid)
-        elif ajena and any(
-            (op == "set" or k in datos) and datos.get(k) != antes["data"].get(k)
-            for k in ("status", "scope")
+        elif (
+            ajena
+            and not pedido
+            and any(
+                (op == "set" or k in datos) and datos.get(k) != antes["data"].get(k)
+                for k in ("status", "scope")
+            )
         ):
             mal = i18n.t(
                 "tasks/{0}: una tarea automática solo cambia `status` o `scope` de su tarea y "

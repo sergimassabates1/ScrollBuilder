@@ -166,7 +166,8 @@ recordatorios no se dan.
   que ya existía ni, con «Solo lo prioritario», crear otra prioritaria. El estado y el
   proyecto solo los cambia en su tarea y en las que ella creó; en las demás lee y anota, sin
   quitarles lo que las hace esperar («Algún día», otras tareas, su fecha de inicio, la pregunta
-  para ti o las tareas de un plan), ni volver a arrancar lo que paraste.
+  para ti o las tareas de un plan), ni volver a arrancar lo que paraste. La excepción es el turno
+  que arrancas tú al contestarle o escribirle: ahí sí cambia el estado de las demás tareas.
 - `bandeja tablero` sabe que la orden sale de una tarea automática por la variable `BANDEJA_SESSION`
   y, en Linux con systemd, también por el scope en el que corre, así que quitar la variable no
   basta. En macOS y sin systemd solo cuenta la variable. No es un aislamiento: quien ejecuta código

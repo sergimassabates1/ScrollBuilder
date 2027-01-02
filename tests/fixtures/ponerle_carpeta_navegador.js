@@ -27,7 +27,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   if (await p.locator(".hilo [data-mas]").count()) await p.locator(".hilo [data-mas]").click();
   await p.locator('[data-ver="club"]').first().click();
   const boton = p.locator('[data-carpeta="club"]');
-  await boton.scrollIntoViewIfNeeded();
+  // la vista se repinta sola: se busca y se desplaza de una vez, sin esperar a que esté quieta
+  await boton.evaluate((e) => e.scrollIntoView({ block: "center" }));
   await foto("1-directo");
   out.desborda = await desborda();
   await boton.click();
@@ -44,7 +45,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
 
   await p.evaluate(() => window.SBT.setView("ajustes"));
   const otro = p.locator('[data-sin-carpeta="coro"]');
-  await otro.scrollIntoViewIfNeeded();
+  await otro.evaluate((e) => e.scrollIntoView({ block: "center" }));
   await foto("4-ajustes");
   out.desborda = out.desborda || await desborda();
   await otro.locator("button").click();
