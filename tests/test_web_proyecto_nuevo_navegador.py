@@ -430,3 +430,37 @@ def test_la_tarjeta_envia_lo_que_ensena_y_una_sola_vez(
     else:
         assert [e["scope"] for e in res["envios"]] == [sid]
         assert res["alVolver"] if caso == "volver" else res["caja"] == ""
+
+
+@pytest.mark.parametrize("con_tarjeta", [True, False])
+def test_mientras_llega_la_tarjeta_el_texto_no_parpadea(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, con_tarjeta: bool
+) -> None:
+    cfg, ruta, store, casa = _preparar(tmp_path, monkeypatch, "es")
+    if con_tarjeta:
+        dicho = leido(nombre="Faro", idea="Un boletín", origen="cero", tipo="personal")
+        motor = Borrador(store, cfg, Modelo(store, [dicho]), ruta)
+
+        async def contar() -> None:
+            motor.contar("Faro, un boletín")
+            await motor.esperar()
+
+        asyncio.run(contar())
+        motor.crear()
+    else:
+        cuerpo = {"nombre": "Faro", "origen": "cero", "tipo": "personal", "idea": "Un boletín"}
+        proyecto_nuevo.crear(store, cfg, ruta, {**cuerpo, "madre": str(casa)})
+    with servidor(tmp_path, store, Modelo(store, []), registro_de(cfg), cfg=cfg) as url:
+        res = guion(
+            "proyecto_nuevo_tarjeta_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=90,
+            extra=["retenida-con" if con_tarjeta else "retenida-sin"],
+        )
+    assert res["errores"] == []
+    vistos = [res["antes"], res["alRepintar"]]
+    if con_tarjeta:
+        assert vistos == ["", ""]  # el texto no asoma antes que la tarjeta
+    else:
+        assert all("Claude trabajará en Faro" in v for v in vistos)

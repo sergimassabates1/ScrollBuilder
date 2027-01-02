@@ -20,7 +20,7 @@ import secrets
 import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -217,6 +217,15 @@ def _preguntar_siguiente(d: dict[str, Any], contestada: bool) -> None:
             d["pregunta"] = que
             d["preguntadas"].append(que)
             return
+
+
+def _creados(store: Store) -> Iterator[dict[str, Any]]:
+    return (d["data"] for d in store.list(COLECCION) if d["id"].startswith("creado-"))
+
+
+def hablados(store: Store) -> set[str]:
+    """Los proyectos creados hablando: los únicos que pueden tener tarjeta al empezar."""
+    return {x["respuesta"]["id"] for x in _creados(store)}
 
 
 class Borrador(Marca):
@@ -697,8 +706,7 @@ class Borrador(Marca):
     def tarjeta(self, sid: str) -> dict[str, Any] | None:
         """Lo que se enseña al empezar en un proyecto creado aquí: su logo, su página, su primer
         objetivo y si aún se espera algo de la marca. None si no se creó hablando."""
-        hechos = (d["data"] for d in self.store.list(COLECCION) if d["id"].startswith("creado-"))
-        hecho = next((x for x in hechos if x["respuesta"]["id"] == sid), None)
+        hecho = next((x for x in _creados(self.store) if x["respuesta"]["id"] == sid), None)
         nombre = proyecto_nuevo.nombre_de(self.store, self.cfg, sid)
         doc, sc = self.store.get("scopes", sid), self.cfg.scopes.get(sid)
         if hecho is None or nombre is None or doc is None or sc is None:

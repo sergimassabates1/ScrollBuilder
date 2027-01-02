@@ -117,7 +117,14 @@ from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
 from bandeja.llamada import sin_arrancar
-from bandeja.proyecto_nuevo import atender, desde_chat, hablado_web, quitar_chat, sin_carpeta
+from bandeja.proyecto_nuevo import (
+    atender,
+    desde_chat,
+    hablado,
+    hablado_web,
+    quitar_chat,
+    sin_carpeta,
+)
 from bandeja.renovacion import AlRenovar
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
@@ -856,6 +863,11 @@ def crear_app(
                     "modelo": modelo,
                 }
             )
+        # Solo estos pueden tener tarjeta al empezar: en los demás la web no la espera.
+        con_tarjeta = hablado.hablados(store)
+        for fila in out:
+            if fila["id"] in con_tarjeta:
+                fila["hablado"] = True
         # El logo con el que nació, si lo tiene: el mismo en el Feed y en «Proyectos».
         for fila in out:
             if logo := bienvenida.url_logo_aceptado(foto, cfg, fila["id"]):

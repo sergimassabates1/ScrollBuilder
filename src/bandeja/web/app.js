@@ -3084,6 +3084,8 @@
   async function pintarRecien(n) {
     const vacio = turnosC.querySelector(":scope>.empty"), scope = n.scope;
     if (!vacio || n.tarea || n.clave || !scope || !window.SBPN || conConversacion(scope)) return;
+    const proyecto = S.scopes.find((s) => s.id === scope);
+    if (proyecto && !proyecto.hablado) return; // sin tarjeta que esperar, el texto no se toca
     vacio.textContent = ""; // que el texto no asome antes que la tarjeta
     const tarjeta = await window.SBPN.tarjeta(scope, {
       async alEmpezar(mensaje) {

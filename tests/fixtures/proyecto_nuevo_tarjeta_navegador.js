@@ -22,6 +22,12 @@ const [base, , caso] = process.argv.slice(3);
       await r.fulfill({ response: res, json: c });
     });
   }
+  // La petición de la tarjeta se queda esperando: se lee el texto que hay mientras tanto.
+  let abrirTarjeta;
+  if (caso.startsWith("retenida")) {
+    const abierta = new Promise((r) => { abrirTarjeta = r; });
+    await p.route("**/api/proyecto-nuevo/tarjeta/*", async (r) => { await abierta; await r.continue(); });
+  }
   await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
@@ -31,6 +37,21 @@ const [base, , caso] = process.argv.slice(3);
   await p.locator('[data-view="chat"]:visible').first().click();
   await p.locator("button:visible", { hasText: /^Nueva( conversación)?$/ }).first().click();
   await p.locator(".c-empresas .chip", { hasText: "Faro" }).first().click();
+  if (caso.startsWith("retenida")) {
+    const texto = () => p.evaluate(() => document.querySelector(".c-turnos>.empty").textContent);
+    await p.waitForSelector(".c-turnos>.empty", { state: "attached" });
+    out.antes = await texto();
+    await p.evaluate(() => window.SBT.setView("ajustes"));
+    await p.waitForSelector(".c-form", { state: "detached" });
+    await p.evaluate(() => window.SBT.setView("chat"));
+    await p.waitForSelector(".c-form");
+    out.alRepintar = await texto();
+    abrirTarjeta();
+    if (caso === "retenida-con") await p.waitForSelector(".pn-tarjeta");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
   await p.waitForSelector(".pn-tarjeta");
   const boton = ".pn-tarjeta .pn-crear";
   const apagado = () => p.locator(boton).isDisabled();
