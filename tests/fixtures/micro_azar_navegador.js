@@ -43,9 +43,10 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
     pendientes++;
     await dormir(espera);
     pendientes--;
-    if (!u.pathname.endsWith("parcial")) return json(route, 200, { texto: dictados.get(id), idioma: "es", segundos: 1, modelo: "falso" });
-    // En vivo: la palabra se oye al principio; pasado ese corte, silencio.
-    const palabras = Number(u.searchParams.get("desde") || 0) < 0.4 ? [{ ini: 0, fin: 0.4, texto: dictados.get(id) }] : [];
+    // La palabra se oye al principio; pedido desde pasado ese corte, silencio. También al transcribir de una vez, como el PC.
+    const oida = Number(u.searchParams.get("desde") || 0) < 0.4 ? dictados.get(id) : "";
+    if (!u.pathname.endsWith("parcial")) return json(route, 200, { texto: oida, idioma: "es", segundos: 1, modelo: "falso" });
+    const palabras = oida ? [{ ini: 0, fin: 0.4, texto: oida }] : [];
     return json(route, 200, { palabras, pausas: [], segundos: 1.4, idioma: "es", idioma_fijo: true });
   });
   await p.route(/\/api\/sesiones/, async (route) => {
