@@ -9,7 +9,7 @@ documentos (`Extension.protegidos`: los que solo se escriben por su ruta de la A
 El núcleo cierra además a la escritura, siempre, lo que sostiene sus propios frenos: las
 conversaciones y su gasto (`runs`, `sessions`, `gastos`: de ahí salen el límite por proyecto y las
 reglas concedidas a una conversación), `config/permisos`, `config/git`, los de la limpieza
-(`config/limpieza`, `config/limpieza-pasada`) y los de las tareas automáticas
+(`config/limpieza`, `config/limpieza-pasada`, `config/resueltas`) y los de las tareas automáticas
 (`config/automaticas`, `config/automaticas-estado`, `config/concurrencia`, `config/apagado`,
 `config/reparto`, `config/bloqueos`, `config/relleno` y `pausas`). Se leen como antes; los escribe
 el servidor. De `directivas` solo se anota `discusion` y `lastAction`. Nada de esto depende de
@@ -80,6 +80,7 @@ DOCS_DEL_NUCLEO = frozenset(
         # La limpieza del tablero: una no puede encender su gasto ni dar por aceptada una propuesta.
         ("config", "limpieza"),
         ("config", "limpieza-pasada"),
+        ("config", "resueltas"),
         # Las oportunidades: una tarea no enciende su gasto ni se aprueba una propuesta.
         ("config", "oportunidades"),
         ("config", "oportunidades-estado"),

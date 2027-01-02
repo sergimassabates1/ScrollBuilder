@@ -28,6 +28,7 @@ from bandeja import (
     i18n,
     integradas,
     limpieza,
+    resueltas,
     turno_gpu,
 )
 from bandeja.adjuntos import Adjuntos
@@ -222,6 +223,12 @@ async def ronda(
             hechos.append("limpieza")
     except Exception:
         log.exception("limpieza: pasada fallida")
+    # Las fallidas que ya resolvió otra tarea: se buscan sin modelo y se cierran en segundo plano
+    try:
+        if await resueltas.pasada(nucleo, ahora):
+            hechos.append("resueltas")
+    except Exception:
+        log.exception(i18n.t("fallidas ya resueltas: pasada fallida"))
     try:  # el resumen semanal del asesor, si la persona lo pidió
         if await asesor.ronda(nucleo, ahora):
             hechos.append("asesor")

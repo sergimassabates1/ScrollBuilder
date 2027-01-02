@@ -1,6 +1,7 @@
 """Limpieza del tablero: propone qué tareas pendientes sobran, están repetidas o han perdido
 sentido, con el motivo de cada una. Nunca borra ni cierra nada sola: cada propuesta la acepta o la
-descarta la persona, y lo aceptado se puede deshacer.
+descarta la persona, y lo aceptado se puede deshacer. Las fallidas que ya resolvió otra tarea son
+cosa de `bandeja.resueltas`, que sí las cierra y las apunta aquí para poder deshacerlo.
 
 Dos fuentes:
 
@@ -756,6 +757,13 @@ def deshacer(nucleo: Nucleo, tid: str, ahora: datetime) -> dict[str, Any]:
     resumen = i18n.t("Limpieza deshecha")
     if hecha["accion"] == "cancelar":
         cancelar.reabrir(store, tid, ahora, nombre=registro.directo().yo)
+    elif hecha["accion"] == "cerrar":  # la cerró `bandeja.resueltas`: vuelve a fallida
+        cambios_cierre = {
+            "status": "failed",
+            **{k: {DELETE: True} for k in ("doneAt", "doneOn", "resueltaPor")},
+            "timeline": anadir(task.get("timeline"), entrada(at, "failed", "yo")),
+        }
+        _escribir(store, tid, cambios_cierre, version, resumen, at)
     else:
         previo = (hecha.get("antes") or {}).get("later")
         later = previo if previo is not None else {DELETE: True}

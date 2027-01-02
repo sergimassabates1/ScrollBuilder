@@ -13,7 +13,7 @@
   const ajustes = h("section", { class: "pm limp-aj", "aria-label": "Limpieza del tablero" });
 
   const VERBO = { cancelar: "Cancelar tarea", aparcar: "Aparcar" };
-  const HECHO = { cancelar: "Cancelada", aparcar: "Aparcada" };
+  const HECHO = { cancelar: "Cancelada", aparcar: "Aparcada", cerrar: "Cerrada sola" };
   const miles = (n) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
 
   function fila(p) {
@@ -30,7 +30,7 @@
 
   function hecha(x) {
     return h("li", { class: "limp-fila hecha", "data-tarea": x.id },
-      h("div", { class: "limp-texto" }, h("p", { class: "limp-titulo" }, h("span", { class: "limp-estado" }, HECHO[x.accion]), " ", x.id, " · ", x.titulo)),
+      h("div", { class: "limp-texto" }, h("p", { class: "limp-titulo" }, h("span", { class: "limp-estado" }, HECHO[x.accion]), " ", x.id, " · ", x.titulo), x.accion === "cerrar" ? h("p", { class: "limp-motivo" }, x.motivo) : null),
       h("div", { class: "limp-botones" }, h("button", { class: "btn sm", type: "button", disabled: !!S.ocupada, "aria-label": /*tr*/`Deshacer ${x.id}`, onclick: () => mandar("deshacer", x) }, "Deshacer")));
   }
 
@@ -81,7 +81,7 @@
   function pintarAjustes() {
     const d = S.datos;
     const cabeza = [h("h2", {}, "Limpieza del tablero"),
-      h("p", { class: "pm-sub" }, "En «En directo» te propone qué tareas sobran: repetidas, ya hechas, sin objetivo vivo o paradas. Esas reglas no gastan nada. Además, Claude puede repasarlas cada cierto tiempo: eso sí gasta suscripción y viene apagado. Claude se equivoca cerca de 1 de cada 3 veces: sus propuestas salen marcadas y detrás de las de las reglas.")];
+      h("p", { class: "pm-sub" }, "En «En directo» te propone qué tareas sobran: repetidas, ya hechas, sin objetivo vivo o paradas. Esas reglas no gastan nada. Las que fallaron y ya resolvió otra tarea las cierra Claude solo, con un gasto pequeño, y puedes deshacerlo. Además, Claude puede repasarlas cada cierto tiempo: eso sí gasta suscripción y viene apagado. Claude se equivoca cerca de 1 de cada 3 veces: sus propuestas salen marcadas y detrás de las de las reglas.")];
     if (!d || !d.disponible) { ajustes.replaceChildren(); return; }
     const op = [["nunca", "Nunca"], ["diaria", "Cada día"], ["semanal", "Cada semana"]];
     ajustes.replaceChildren(...[...cabeza,

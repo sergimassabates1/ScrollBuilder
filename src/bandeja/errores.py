@@ -220,6 +220,7 @@ MODULOS = (
     "reportes",
     "reportes_ext",
     "respaldo",
+    "resueltas",
     "resultados",
     "reunion",
     "reunion_ext",

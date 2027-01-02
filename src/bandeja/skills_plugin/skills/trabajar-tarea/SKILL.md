@@ -128,6 +128,9 @@ Tras tres intentos sin información nueva, para: di qué probaste y cambia de m�
   mandes además con `preguntar` (la segunda se rechaza y la tarea se queda en marcha).
 - La dejas: `status: "frontier"`, borra `lane` y escribe un `deliverable` parcial.
 - No se puede seguir ni hay nada que preguntar: `status: "failed"` y por qué.
+- Si otra tarea sigue con lo que le faltó, créala con `from: "<ID>"`: al hacerse, la fallida se cierra sola.
+  Si ves una fallida ajena que ya está resuelta, no le cambies el estado: di en su `lastAction` qué tarea
+  hecha la cubre y por qué. Scroll Builder lo comprueba y la cierra.
 
 Lo que quede fuera, como mucho 3 tareas nuevas con `from: "<ID>"`, después de buscar duplicados.
 
