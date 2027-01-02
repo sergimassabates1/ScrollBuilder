@@ -1,5 +1,5 @@
-// Service worker de la Bandeja: recibe el Web Push y enseña la notificación aunque la PWA esté cerrada y el móvil
-// bloqueado. El aviso llega cifrado del núcleo: {title, body, n, mudo?, suelto?, sesion|tarea|vista|mazo}.
+// Service worker de la Bandeja. Hace dos cosas: si al abrir la app no se llega al ordenador, enseña una pantalla que lo
+// dice (al final), y recibe el Web Push y enseña la notificación aunque la PWA esté cerrada y el móvil bloqueado. El aviso llega cifrado del núcleo: {title, body, n, mudo?, suelto?, sesion|tarea|vista|mazo}.
 // En la pantalla hay siempre una sola notificación: la nueva sustituye a la que hubiera («3 consultas en el Feed»).
 // `mudo`: solo ha bajado el número (`n`); se cambia en la que hay, sin sonar, y con 0 se quita. `suelto`: no habla del
 // Feed (el respaldo falla, un plugin). Al tocarla, `mazo` (la clave de una carta, o "" si son varias) abre el Feed y
@@ -69,3 +69,72 @@ self.addEventListener("notificationclick", (ev) => {
     await self.clients.openWindow(`/${destino}`);
   })());
 });
+
+// --- Con el ordenador apagado o dormido -----------------------------------------------------------------------------
+// Solo se atiende abrir o recargar la app; las webs privadas (/w/) y todo lo demás van a la red sin tocar. La pantalla
+// va entera en este fichero y no hay caché: en el móvil no se guarda nada de chats, proyectos ni tareas.
+
+// No contesta: fallo de red, o lo que dice Cloudflare cuando el túnel está caído.
+const CAIDO = [502, 504, 521, 522, 523, 524, 530];
+const ESPERA_MS = 20000; // un equipo dormido no rechaza la conexión: se queda sin contestar
+
+self.addEventListener("fetch", (ev) => {
+  const p = ev.request;
+  if (p.mode !== "navigate" || p.method !== "GET" || p.destination !== "document" || new URL(p.url).pathname.startsWith("/w/")) return;
+  ev.respondWith(new Promise((listo) => {
+    const plazo = setTimeout(() => listo(noContesta()), ESPERA_MS);
+    fetch(p).then((r) => (CAIDO.includes(r.status) ? noContesta() : r), () => noContesta()).then((r) => { clearTimeout(plazo); listo(r); });
+  }));
+});
+
+// Pregunta sola cada 5 s (pasado un minuto, cada 15) y al volver a la app; en cuanto contesta, recarga.
+function reintentar(caido, espera) {
+  let veces = 0, reloj = 0;
+  const probar = async () => {
+    clearTimeout(reloj);
+    if (document.visibilityState === "visible") {
+      try {
+        const r = await fetch(location.href, { method: "HEAD", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(espera) });
+        if (!caido.includes(r.status)) return location.reload();
+      } catch (_) { /* sigue sin contestar */ }
+    }
+    clearTimeout(reloj);
+    reloj = setTimeout(probar, ++veces < 12 ? 5000 : 15000);
+  };
+  reloj = setTimeout(probar, 5000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") probar(); });
+}
+
+function noContesta() {
+  const sinRed = self.navigator && self.navigator.onLine === false;
+  const titulo = sinRed ? "Este móvil no tiene conexión" : "Tu ordenador no contesta";
+  const texto = sinRed ? "Revisa el wifi o los datos. Se abre solo en cuanto vuelva." : "Enciéndelo o despiértalo. Se abre solo en cuanto conteste.";
+  const probando = "Reintentando…";
+  const boton = "Reintentar ahora";
+  // Solo `app.` sabe cambiar de equipo: desde su pantalla se llega a la lista.
+  const otros = "Tus equipos";
+  const equipos = self.location && self.location.hostname === "app.scrollbuilder.dev" ? `<a href="/_sb/equipos">${otros}</a>` : "";
+  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark"><title>Scroll Builder</title>
+<style>
+:root{--bg:#f7f7f9;--text:#1c1d21;--muted:#6c7079;--accent:#5e6ad2;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1012;--text:#e7e8eb;--muted:#8d929b;--accent:#7c86ea;--on:#0f1012}}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--text);font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{box-sizing:border-box;width:100%;max-width:360px;padding:24px;text-align:center}
+svg{color:var(--muted)}h1{font-size:20px;margin:16px 0 8px}p{margin:0;color:var(--muted)}
+.vivo{margin:24px 0 16px;font-size:14px}.vivo::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--accent);animation:late 1.6s ease-in-out infinite}
+@keyframes late{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.vivo::before{animation:none}}
+button{width:100%;min-height:48px;border:0;border-radius:8px;background:var(--accent);color:var(--on);font-family:inherit;font-size:16px;font-weight:600;cursor:pointer}
+a{display:inline-block;margin-top:16px;padding:8px;color:var(--accent);font-size:14px}
+</style>
+<main>
+<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20M10 8.5h4l-4 4h4"/></svg>
+<h1>${titulo}</h1>
+<p>${texto}</p>
+<p class="vivo" role="status">${probando}</p>
+<button type="button" onclick="location.reload()">${boton}</button>
+${equipos}
+</main>
+<script>(${reintentar})(${JSON.stringify(CAIDO)}, ${ESPERA_MS})</script>`;
+  return new Response(html, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}

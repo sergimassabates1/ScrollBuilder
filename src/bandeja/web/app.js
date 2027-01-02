@@ -1349,7 +1349,8 @@
     abrirDeAviso(tipo === "sesion" ? id : null, tipo === "tarea" ? id : null, tipo === "mazo" ? id : undefined, tipo === "vista" ? id : null);
   }
   async function iniciarPush() {
-    if (!PUSH) return;
+    // Sin avisos (Safari sin instalar) también se registra: es quien dice que el ordenador no contesta.
+    if (!PUSH) { if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => null); return; }
     try {
       await navigator.serviceWorker.register("/sw.js");
       navigator.serviceWorker.addEventListener("message", (ev) => { if (!ev.data || ev.data.tipo !== "abrir") return; abrirDeAviso(ev.data.sesion, ev.data.tarea, ev.data.mazo, ev.data.vista); if (typeof ev.data.mazo === "string") refrescarFeed(); });

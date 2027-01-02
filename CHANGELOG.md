@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Con el ordenador apagado o dormido, el móvil lo dice.** En vez del error del navegador sale «Tu ordenador no contesta», y la app se abre sola en cuanto vuelve. En el móvil no se guarda nada para ello. Hace falta haber abierto la app una vez desde esta versión, y entrar por `https`.
 - **Al encender las tareas automáticas desde «En directo», lo que acabas de pedir empieza ya.** Antes esperaba 5 minutos; desde la carta «Encender y empezar» ya arrancaba al momento.
 - **Las imágenes que genera Codex se ven.** Salen como tarjeta en la conversación y en el Feed. Hace falta un plan de ChatGPT de pago: con el gratuito, Codex no genera imágenes.
 - **Lo que aún no está instalado ya no sale como «en producción».** Tras reinstalar, Claude podía seguir consultando con una copia vieja del programa; ahora la actualización sola lo vuelve a poner al día.
