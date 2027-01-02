@@ -527,6 +527,27 @@ def test_el_si_pone_temporizador_y_el_no_lo_deja_como_estaba(
     assert unidad.read_text() == antes
 
 
+def test_reinstalar_con_uv_no_deja_la_terminal_en_la_copia_vieja(
+    mundo: Mundo, tmp_path: Path
+) -> None:
+    """`uv tool install` devuelve `bandeja` a su copia: con una vieja, `bandeja cola estado` daba
+    «en producción» a lo que aún no estaba instalado."""
+    (tmp_path / "bin").mkdir()
+    orden, ajena = tmp_path / "bin" / "bandeja", tmp_path / "bin" / "scrollbuilder"
+    de_uv = "/x/.local/share/uv/tools/bandeja/bin/bandeja"
+    orden.symlink_to(de_uv)
+    ajena.symlink_to("/x/otro/scrollbuilder")
+    mundo.pasada()
+    assert orden.readlink() == act.lanzador()
+    assert ajena.readlink() == Path("/x/otro/scrollbuilder")
+    assert act.leer_estado()["enlaces"] == {str(orden): de_uv}
+    # Soltado por el instalador, el servicio ya no va por el enlace: la orden es la suya.
+    act.apuntar(orden, Path(de_uv))
+    mundo.unidad.write_text("[Service]\nExecStart=/x/.local/bin/bandeja serve\n")
+    mundo.pasada()
+    assert orden.readlink() == Path(de_uv)
+
+
 def test_una_version_sin_modo_de_prueba_no_se_arranca(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

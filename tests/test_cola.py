@@ -845,6 +845,33 @@ def test_la_app_se_instala_con_el_actualizador_antes_de_main(
     assert pedir() == ("sin_instalar", "") and "de_la_cola" not in act.leer_estado()
 
 
+def test_en_publicadas_no_esta_en_produccion_hasta_que_se_instala(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Está en `main` y la versión puesta es anterior: darlo por publicado cerraba tareas antes
+    de que nadie tuviera el cambio."""
+    from bandeja import actualizacion as act
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    m = Mundo(tmp_path, origen=True)
+    monkeypatch.setattr(act, "repositorio", lambda: str(m.origen))
+    m.montar(config(tmp_path, "demo"))
+    puesta = act.dir_versiones() / "actual" / act.MARCA_COMMIT
+    puesta.parent.mkdir(parents=True)
+    puesta.write_text(git(m.repo, "rev-parse", "main"))
+    act.guardar_estado(consentimiento="si", canal="publicadas")
+    m.store.set("tasks", "T-1", {"scope": "demo", "status": "running"}, None)
+    m.cola.pedir("demo", m.agente("a", {"a.txt": "a"}), "autor", tarea="T-1")
+    m.cola.revisar("demo", m.cola.estado("demo")["cambios"][0]["sha"], "otra", True)
+    m.cola.pasada("demo")
+    assert m.main() == ["cambio a", "base"]
+    assert m.estados() == {"cambio a": cola.SIN_INSTALAR}
+    assert not m.cola.turnos()["T-1"].publicado
+    puesta.write_text(git(m.origen or m.repo, "rev-parse", "main"))
+    assert m.estados() == {"cambio a": cola.DENTRO}
+    assert m.cola.turnos()["T-1"].publicado
+
+
 def test_un_no_no_lo_levanta_un_pr_ni_entra_lo_apilado_encima(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

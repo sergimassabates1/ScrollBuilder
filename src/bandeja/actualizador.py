@@ -582,6 +582,8 @@ def pasada(
         actual = act.dir_versiones() / "actual"
         if not actual.exists():
             return _t("sin preparar")
+        if act.por_lanzador():  # con el servicio soltado mandan las órdenes del instalador
+            act.enlazar_ordenes()
         try:
             que = _actualizar(cfg, config, version, puerto, estado, verde)
         except Aplazada as e:

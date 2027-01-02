@@ -266,6 +266,18 @@ def _ordenes_en_bin() -> list[Path]:
     return [carpeta / "bandeja", carpeta / "scrollbuilder"]
 
 
+def enlazar_ordenes() -> None:
+    """`bandeja tablero`, `bandeja cola` y compañía, los de la versión que corre: una copia vieja
+    lee los datos de hoy y los cuenta mal. Solo enlaces que puso `uv tool`, que al reinstalar con
+    él vuelven a su copia."""
+    enlaces = dict(leer_estado().get("enlaces", {}))
+    for orden_bin in _ordenes_en_bin():
+        if orden_bin.is_symlink() and "/uv/tools/bandeja/" in os.readlink(orden_bin):
+            enlaces[str(orden_bin)] = os.readlink(orden_bin)
+            apuntar(orden_bin, lanzador())
+    guardar_estado(enlaces=enlaces)
+
+
 def _escribir_de_golpe(ruta: Path, contenido: bytes) -> None:
     ruta.parent.mkdir(parents=True, exist_ok=True)
     tmp = ruta.with_name(f".{ruta.name}.{os.getpid()}")
@@ -303,13 +315,8 @@ def preparar(ejec: Ejecutor = instalar.ejecutar) -> str:
         apuntar(actual, Path(sys.prefix).resolve())
         guardar_estado(extras=_recibo()[0], repo=repositorio(), orden_original=orden)
     _escribir_lanzador()
-    # `bandeja tablero` y compañía, los de la versión que corre. Solo enlaces que puso `uv tool`.
-    enlaces = dict(leer_estado().get("enlaces", {}))
-    for orden_bin in _ordenes_en_bin():
-        if orden_bin.is_symlink() and "/uv/tools/bandeja/" in os.readlink(orden_bin):
-            enlaces[str(orden_bin)] = os.readlink(orden_bin)
-            apuntar(orden_bin, lanzador())
-    guardar_estado(enlaces=enlaces, orden_original=original)
+    guardar_estado(orden_original=original)
+    enlazar_ordenes()
 
     resto = orden[min(orden.index(x) for x in ("--config", "serve") if x in orden) :]
     config = config_del_servicio()
