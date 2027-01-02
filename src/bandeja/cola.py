@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import signal
 import sqlite3
@@ -71,7 +72,9 @@ SOLOS = re.compile(
     r"uv\.lock)$"
 )
 _SHA = re.compile(r"[0-9a-f]{40}")
-_FALLIDA = re.compile(r"^FAILED ([\w./-]+(?:::[\w./\[\]-]+)*)", re.M)
+# El nombre entero de la prueba roja: su parámetro puede llevar espacios o signos. Fuera quedan el
+# mensaje (« - …») y el `@grupo` que pone `--dist loadgroup`.
+_FALLIDA = re.compile(r"^FAILED ([\w./-]+(?:::[\w./-]+)*(?:\[.*?\])?)(?=(?:@\S*)?(?: - |$))", re.M)
 _PASO_ROJO = re.compile(r"^(\S.*?) +FALLA \(\d+s\)$", re.M)  # de `ci-local.sh`
 _RESUMEN = re.compile(r"^=*\s*(\d+) failed\b(.*) in [\d.]+s", re.M)  # de pytest
 POR_PR = "APROBADO"  # quién revisa lo que entra por un PR
@@ -1183,7 +1186,7 @@ class Cola:
             # ni se importa, que se descarta o que se salta parecería verde.
             una = (
                 "uv sync -q --inexact --all-packages || exit 1; "
-                f"s=$({SUELTA} '{f}' 2>&1); r=$?; echo \"$s\"; "
+                f's=$({SUELTA} {shlex.quote(f)} 2>&1); r=$?; echo "$s"; '
                 "{ [ $r = 0 ] && [[ $s == *'PASSED '* ]]; } || "
                 "{ [ $r = 4 ] && [[ $s == *'match in any of'* ]]; }"
             )
@@ -1202,7 +1205,7 @@ class Cola:
         for f in fallos:
             una = (
                 "uv sync -q --inexact --all-packages || exit 1; "
-                f"for i in $(seq {VECES_SUELTA}); do s=$({SUELTA} '{f}' 2>&1); r=$?; "
+                f"for i in $(seq {VECES_SUELTA}); do s=$({SUELTA} {shlex.quote(f)} 2>&1); r=$?; "
                 "echo \"$s\"; [ $r = 0 ] && [[ $s == *'PASSED '* && $s != *'SKIPPED '* ]] "
                 "|| exit 1; done"
             )

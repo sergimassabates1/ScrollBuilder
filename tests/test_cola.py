@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -736,7 +737,7 @@ def test_con_pytest_solo_repite_lo_que_fallo_y_la_bateria_entera_una_vez_al_fina
     assert sorted(m.main()) == ["base", "cambio a", "cambio b"]
     # Dos baterías enteras (la roja y la del final); lo demás, solo la prueba que falló.
     assert ordenes.count("bateria") == 2
-    assert all("'test_roto.py::test_x'" in o for o in ordenes if o != "bateria")
+    assert all(" test_roto.py::test_x " in o for o in ordenes if o != "bateria")
 
 
 # Un `uv` de mentira: como en un proyecto con varios paquetes, sin `sync` las pruebas ni se importan.
@@ -1367,6 +1368,63 @@ def test_una_prueba_que_se_salta_suelta_no_cuenta_como_verde(
     m.cola.revisar("demo", hecho["sha"], "otra", True)
     m.cola.pasada("demo")
     assert m.estados() == {"cambio a": estado}
+
+
+def test_los_nombres_raros_se_leen_enteros_y_la_suelta_los_encuentra(tmp_path: Path) -> None:
+    """Cortado en el primer espacio, «a ratos» no encontraba la prueba y volvía a las baterías."""
+    raros = ["Espera sitio: van 1", "año, más", "it's $HOME `x`", "a - b", "[x] y", "u@h"]
+    (tmp_path / "conftest.py").write_text(
+        "def pytest_collection_modifyitems(items):\n"
+        "    import os\n"
+        "    if os.environ.get('GRUPO'):\n"
+        "        for i in items:\n"
+        "            i._nodeid = i.nodeid + '@test_x:web:0'\n"
+    )
+    (tmp_path / "test_x.py").write_text(
+        "import pytest\n"
+        f"@pytest.mark.parametrize('v', range({len(raros)}), ids={raros!r})\n"
+        "def test_raro(v):\n"
+        "    assert False, 'rojo - [1]'\n"
+    )
+    orden = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+
+    def corre(*args: str, **env: str) -> str:
+        return subprocess.run(
+            [*orden, *args], cwd=tmp_path, env={**os.environ, **env}, capture_output=True, text=True
+        ).stdout
+
+    for grupo in ("", "1"):
+        leidas = cola._FALLIDA.findall(corre(GRUPO=grupo))
+        assert len(leidas) == len(raros)
+        for prueba in leidas:
+            assert "1 failed" in corre(prueba), prueba
+            shell = subprocess.run(
+                f"printf %s {shlex.quote(prueba)}", shell=True, capture_output=True, text=True
+            )
+            assert shell.stdout == prueba
+
+
+def test_la_orden_suelta_lleva_el_nombre_bien_entrecomillado(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prueba = "test_web.py::test_boton[it's $HOME]"
+    m, b = (
+        a_ratos(tmp_path),
+        Bateria(monkeypatch, CI_ROJO.replace("test_web.py::test_boton[1280]", prueba)),
+    )
+    ordenes: list[str] = []
+
+    def anota(orden: str, clon: Path, registros: Path) -> tuple[bool, str]:
+        ordenes.append(orden)
+        return b(orden, clon, registros)
+
+    monkeypatch.setattr(cola, "ejecutar_pruebas", anota)
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert m.estados() == {"cambio a": cola.DENTRO}
+    [suelta] = [o for o in ordenes if o != cola.CI_LOCAL]
+    assert shlex.quote(prueba) in suelta
+    assert b.enteras == 1
 
 
 def test_las_pruebas_sueltas_encuentran_playwright(
