@@ -561,7 +561,9 @@ async function enviar(){
     const queda=ahora===texto?"":ahora.startsWith(texto)?ahora.slice(texto.length).trim():c.campo.value;
     if(queda!==c.campo.value){
       c.campo.value=queda;
-      c.campo.dispatchEvent(new Event("input",{bubbles:true})); /* un dictado en vivo corre su trozo: si no, lo repite */
+      const aviso=new Event("input",{bubbles:true});
+      aviso.sbnQuitaDelante=ahora.startsWith(texto); /* lo quita la app, no la persona: el dictado en vivo solo se corre */
+      c.campo.dispatchEvent(aviso);
     }
     c.ids.forEach(id=>SBN.apartados.quitar(id)); c.ids=[]; /* enviado: ya no hace falta guardarlo */
     c.enviando=false;

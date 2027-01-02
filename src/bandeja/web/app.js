@@ -4831,10 +4831,19 @@
       v.gen++; // la respuesta que esté en camino ya no vale: escribiría sobre lo del usuario
       v.desde = Math.max(v.desde, Math.min(corte, v.cubierto));
     }
-    ta.addEventListener("input", () => {
+    // La app ha quitado lo de delante (lo ya enviado desde la hoja): los trozos solo se corren. Comparando los dos
+    // textos no se sabe: «Llama a Ana. » delante de «Llama a Pedro.» parece una corrección dentro del dictado.
+    function quitadoDelante(x, n) {
+      if (!x.r || x.cerrada) return;
+      const correr = (pos) => Math.max(0, pos - n);
+      x.r = { ini: correr(x.r.ini), fin: correr(x.r.fin) }; x.ini0 = correr(x.ini0);
+    }
+    ta.addEventListener("input", (ev) => {
       if (propio) return;
       const a = previo, b = ta.value;
       previo = b;
+      // `b` es el final de `a` (sin los espacios de los bordes).
+      if (ev.sbnQuitaDelante) { const n = a.lastIndexOf(b.trimEnd()); for (const x of vivas()) quitadoDelante(x, b ? n : a.length); return; }
       for (const x of vivas()) editadoPorElUsuario(x, a, b);
     });
     ta.addEventListener("compositionstart", () => { if (g) g.componiendo = true; });
