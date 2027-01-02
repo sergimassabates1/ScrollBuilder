@@ -19,9 +19,11 @@ DEFINICION: dict[str, Any] = {
     "description": (
         "La cola de publicación del proyecto. Con la cola encendida no subas ramas, no abras PR y "
         "no escribas en `main`: haz commit en tu worktree y llama a `pedir` con su `carpeta`. La "
-        "cola lo prueba en este equipo, lo instala y lo guarda en `main`. `revisar`: la revisión "
-        "independiente de un commit exacto (`sha` completo, `aprueba`, `nota`); la hace otra "
-        "conversación, nadie aprueba lo suyo. `estado`: qué espera, qué entró y qué se apartó. "
+        "cola lo prueba en este equipo, lo instala y lo guarda en `main`. La batería completa la "
+        "pasa ella: ni antes de `pedir` ni al revisar se corre entera, solo los tests de lo que "
+        "toca el cambio. `revisar`: la revisión independiente de un commit exacto (`sha` completo, "
+        "`aprueba`, `nota`); la hace otra conversación, nadie aprueba lo suyo. `estado`: qué "
+        "espera, qué entró y qué se apartó. "
         "`avisos`: enciende o apaga los recordatorios del Feed cuando algo se aparta o "
         "tarda (`activo`)."
     ),

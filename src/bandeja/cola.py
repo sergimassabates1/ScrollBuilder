@@ -40,7 +40,7 @@ from bandeja.tareas import KIND_RECORDATORIO, es_ia, espera_al_usuario
 
 log = logging.getLogger("bandeja.cola")
 
-MAX_TANDA = 3
+MAX_TANDA = 8  # una sola pasada de las pruebas para todos; con rojo se busca por mitades
 MAX_ARREGLOS = 3  # arreglos de un mismo cambio antes de avisar a la persona
 PLAZO_PRUEBAS_S = 3600
 # Lo previsto, para avisar de lo que tarda. Publicar: tres pasadas de las pruebas, y no menos de

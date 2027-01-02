@@ -8,7 +8,7 @@ const [base, carpeta, usuario, ancho, alto] = process.argv.slice(3);
   const movil = Number(ancho) < 761;
   const ctx = await b.newContext({ viewport: { width: Number(ancho), height: Number(alto) }, hasTouch: movil, isMobile: movil });
   const p = await ctx.newPage();
-  p.setDefaultTimeout(15000);
+  p.setDefaultTimeout(30000);
   const errores = [];
   p.on("pageerror", (e) => errores.push(e.message));
   await p.goto(base);
@@ -16,7 +16,8 @@ const [base, carpeta, usuario, ancho, alto] = process.argv.slice(3);
   await p.fill('input[name="password"]', "una-contraseña-larga");
   await p.click("#form-login button[type=submit]");
   await p.waitForSelector("[data-view]", { state: "attached" });
-  await p.waitForFunction(() => window.SBT);
+  // hasta que la app diga que está lista: con el equipo cargado (la batería entera) tarda bastante más
+  await p.waitForSelector("html[data-sb-listo]");
   await p.evaluate(() => window.SBN.irAAjustes("versiones"));
   const bloque = '.pp [data-bloque="versiones"]';
   await p.waitForSelector(`${bloque} .pp-vv-volver`);

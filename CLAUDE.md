@@ -55,6 +55,8 @@ sin que te lo pidan aparte; «funciona en mi carpeta» no es el final.
 
 **Con la cola de publicación encendida** (herramienta `cola`, `estado`; qué hace, en `docs/cola.md`) solo
 ella escribe en `main`: ni `git push`, ni ramas subidas, ni PR, ni `gh pr merge`. Haz los pasos 1 a 3 y luego:
+- **La batería completa es solo de la cola:** ni quien escribe ni quien revisa la pasa entera (`./ci-local.sh`
+  o `pytest` sin ficheros); solo los tests de lo que toca el cambio. Quien revisa tampoco repite ruff ni mypy.
 - **Pedir:** `cola`, `pedir`, con la `carpeta` de tu worktree. Entra ese commit exacto; si haces otro, pídelo otra vez.
 - **Revisar:** lo aprueba **otra** conversación (`cola`, `revisar`, con el sha completo). Nadie aprueba lo suyo.
 - La cola lo prueba, lo instala y lo guarda en `main` (y con `./tras-publicar.sh` etiqueta la versión nueva). Has terminado cuando `estado` dice «en producción»; si

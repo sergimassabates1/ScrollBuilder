@@ -34,7 +34,7 @@ const ESTADOS = {
   for (const [nombre, d] of Object.entries(ESTADOS)) {
     const ctx = await b.newContext({ viewport: { width: Number(ancho), height: Number(alto) }, hasTouch: movil, isMobile: movil, serviceWorkers: "block" });
     const p = await ctx.newPage();
-    p.setDefaultTimeout(15000);
+    p.setDefaultTimeout(30000);
     p.on("pageerror", (e) => errores.push(`${nombre}: ${e.message}`));
     await p.route("**/api/proyectos/demo/versiones", (r) => (d === null ? r.abort() : Array.isArray(d) ? r.fulfill({ status: d[0], json: d[1] }) : r.fulfill({ json: d })));
     await p.route("**/api/proyectos/demo/versiones/volver", (r) => (nombre === "ocupado"
@@ -45,7 +45,8 @@ const ESTADOS = {
     await p.fill('input[name="password"]', "una-contraseña-larga");
     await p.click("#form-login button[type=submit]");
     await p.waitForSelector("[data-view]", { state: "attached" });
-    await p.waitForFunction(() => window.SBT);
+    // hasta que la app diga que está lista: con el equipo cargado (la batería entera) tarda bastante más
+  await p.waitForSelector("html[data-sb-listo]");
     await p.evaluate(() => window.SBN.irAAjustes("versiones"));
     const bloque = '.pp [data-bloque="versiones"]';
     await p.waitForSelector(`${bloque} .pp-vv-estado`);

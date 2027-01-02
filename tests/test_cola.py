@@ -373,6 +373,15 @@ def test_junta_cuatro_aparta_el_roto_y_entran_los_otros_tres(mundo: Mundo) -> No
     assert carta == "No ha pasado las comprobaciones. Lo anterior sigue funcionando."
 
 
+def test_ocho_cambios_se_prueban_de_una_vez(mundo: Mundo) -> None:
+    """Probar de tres en tres repetía la batería sobre casi el mismo código."""
+    for n in range(8):
+        mundo.entra(f"c{n}", {f"c{n}.txt": "x"})
+    mundo.cola.pasada("demo")
+    assert set(mundo.estados().values()) == {cola.DENTRO}
+    assert mundo.cola._uno("SELECT COUNT(*) AS n FROM pruebas")["n"] == 1
+
+
 def test_con_avisos_apagados_se_aparta_sin_recordatorio(mundo: Mundo) -> None:
     mundo.cola.poner("demo", avisos=False)
     mundo.entra("roto", ROTO)

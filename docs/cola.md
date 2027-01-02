@@ -11,7 +11,7 @@ Con la cola encendida, **En directo** enseña bajo el círculo en qué paso va c
   Al encenderla entran los PR abiertos que ya estén aprobados.
 - **Cómo prueba:** con la orden que escribas en los ajustes. Vacía: `./ci-local.sh`, o
   `uv sync --all-packages && uv run pytest -q`, o `npm ci && npm test`.
-- **Tandas** de 3 como mucho; lo que toca la propia cola, la instalación o las dependencias va solo.
+- **Tandas** de 8 como mucho, con una sola pasada de las pruebas para todas; lo que toca la propia cola, la instalación o las dependencias va solo.
 - **Con un rojo** repite solo las pruebas de pytest que fallaron para hallar al culpable, lo aparta con su
   motivo y pasa la batería entera una vez al final. Si `main` ya falla, para y lo dice. Cada aviso de algo
   apartado sale como recordatorio en tu Feed; se pueden apagar en ese mismo bloque («Avisos»).

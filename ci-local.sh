@@ -17,6 +17,8 @@
 #
 # Si el paquete es una subcarpeta de un repo mayor, todos los pasos corren dentro de esa carpeta.
 #
+# Solo corre una a la vez en el equipo: las demás esperan su turno.
+#
 # Salida: 0 si todo pasa, 1 si algo falla, 2 si el uso es incorrecto o falta algo para correr. El registro entero queda en
 # $CI_LOCAL_LOG_DIR (por defecto ~/.local/state/bandeja-ci/<commit>.log), fuera del repo.
 set -uo pipefail
@@ -33,7 +35,7 @@ while [ $# -gt 0 ]; do
     --ref) REF="${2:?--ref necesita un valor}"; shift 2 ;;
     --publicar) PUBLICAR=1; shift ;;
     --sin-navegador) NAVEGADOR=0; shift ;;
-    -h | --help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "uso: ci-local.sh [--ref <rama|commit>] [--publicar] [--sin-navegador]" >&2; exit 2 ;;
   esac
 done
@@ -60,6 +62,18 @@ SHA="$(git -C "$RAIZ" rev-parse --verify "$REF^{commit}")" || { echo "ref descon
 CORTO="${SHA:0:9}"
 if [ "$REF" = "HEAD" ] && [ -n "$(git -C "$RAIZ" status --porcelain --untracked-files=no)" ]; then
   echo "aviso: hay cambios sin commitear; se comprueba el commit $CORTO, no tu carpeta."
+fi
+
+# Una batería cada vez en el equipo: varias a la vez lo dejan sin memoria y tardan más todas.
+# Con tope, para que una colgada no frene a nadie (la cola corta a la hora). Sin `flock`, sin turno.
+if command -v flock > /dev/null; then
+  TURNO="${XDG_STATE_HOME:-$HOME/.local/state}/bandeja-ci"
+  mkdir -p "$TURNO"
+  exec 9> "$TURNO/turno"
+  if ! flock -n 9; then
+    echo "hay otra batería en marcha: espero mi turno"
+    flock -w 1500 9 || echo "sigo sin turno: empiezo igual"
+  fi
 fi
 
 TMP="$(mktemp -d /tmp/bandeja-ci-XXXXXX)"
@@ -100,7 +114,7 @@ paso() { # paso "<nombre>" <comando…> — corre el comando en el paquete del c
   local t0=$SECONDS
   printf '\n=== %s ===\n$ %s\n' "$nombre" "$*" >> "$LOG"
   printf '%-34s ' "$nombre"
-  if (cd "$PAQUETE" && "$@") >> "$LOG" 2>&1; then RES="pasa"; else RES="FALLA"; fi
+  if (cd "$PAQUETE" && "$@") >> "$LOG" 2>&1 9>&-; then RES="pasa"; else RES="FALLA"; fi
   NOMBRES+=("$nombre"); RESULTADOS+=("$RES"); SEGUNDOS+=("$((SECONDS - t0))")
   printf '%s (%ss)\n' "$RES" "$((SECONDS - t0))"
 }

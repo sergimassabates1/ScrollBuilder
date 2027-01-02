@@ -11,7 +11,9 @@ diciendo qué. Si el proyecto o tu encargo traen su propia forma de revisar, sig
 1. Lee: `bandeja tablero get --coll tasks --id <ID>`. Si no está en `running` o no tiene
    `lane.entregada`, dilo y termina sin escribir.
 2. Abre lo entregado, no solo el resumen: ficheros, commits, enlaces y `deliverable.check`.
-3. Repite tú la comprobación del `oracle`. Código: ejecuta los tests. Investigación: comprueba
+3. Repite tú la comprobación del `oracle`. Código: ejecuta los tests de lo
+   que cambió; si el proyecto tiene la cola de publicación, la batería completa la pasa ella: no
+   la repitas. Investigación: comprueba
    que las fuentes existen y dicen lo que se les atribuye. Cifras: recalcúlalas. Con interfaz:
    mírala.
 4. Decide:

@@ -169,9 +169,10 @@ def _tarea_de_revision(store: Store, cambio: cola.SinRevisar, at: str) -> dict[s
     desc = i18n.t(
         "Revisión independiente del commit {0} («{1}»), que espera en la cola de publicación. "
         "Lee su diff contra origin/main (si no tienes el commit: `git fetch {2} refs/cola/{0}`) "
-        "y pasa sus tests. Contesta con la herramienta `cola`, acción `revisar`, con ese sha "
-        "completo y, si lo devuelves, qué falta. No cambies el código. Al contestar, esta tarea "
-        "se cierra sola."
+        "y pasa solo los tests de lo que toca: la batería completa, ruff y mypy los pasa la cola "
+        "antes de publicar, no los repitas. Contesta con la herramienta `cola`, acción `revisar`, "
+        "con ese sha completo y, si lo devuelves, qué falta. No cambies el código. "
+        "Al contestar, esta tarea se cierra sola."
     ).format(cambio.sha, cambio.titulo, cambio.entrada)
     return {
         "scope": cambio.pid,

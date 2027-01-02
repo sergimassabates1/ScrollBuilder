@@ -11,7 +11,7 @@ With the queue on, **Live** draws below the circle what is running, the line and
   Turning the queue on takes in the open pull requests already approved.
 - **How it tests:** with the command you write in the settings. Empty: `./ci-local.sh`, or
   `uv sync --all-packages && uv run pytest -q`, or `npm ci && npm test`.
-- **Batches** of 3 at most; anything touching the queue, the installer or the dependencies goes alone.
+- **Batches** of 8 at most, with a single test run for the whole batch; anything touching the queue, the installer or the dependencies goes alone.
 - **On a red run** it repeats only the failed pytest tests to find the culprit, sets it aside with its reason
   and runs the whole suite once at the end. If `main` already fails, it stops and says so. Each notice of
   something set aside appears as a reminder in your Feed; you can turn them off in that same block («Avisos»).
