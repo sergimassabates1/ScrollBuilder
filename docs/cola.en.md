@@ -15,6 +15,9 @@ With the queue on, **Live** draws below the circle what is running, the line and
 - **On a red run** it repeats only the failed pytest tests to find the culprit, sets it aside with its reason
   and runs the whole suite once at the end. If `main` already fails, it stops and says so. Each notice of
   something set aside appears as a reminder in your Feed; you can turn them off in that same block («Avisos»).
+- **A flaky test holds nobody back:** if it is the only red and, run alone, it passes three times on the same code, the
+  batch goes on and a task is created to fix that test (with automatic tasks on). A skipped test does not count as green,
+  and one that fails in three runs in a row is no longer forgiven: it is broken.
 - **With automatic tasks on, Claude fixes what does not get in**, without notifying you: if its task is
   still open, it takes it up again with the reason; otherwise a fix task is created (also when `main` already
   fails, and that fix goes first). The fix task inherits the

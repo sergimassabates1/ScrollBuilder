@@ -43,6 +43,19 @@ log = logging.getLogger("bandeja.cola")
 MAX_TANDA = 8  # una sola pasada de las pruebas para todos; con rojo se busca por mitades
 MAX_ARREGLOS = 3  # arreglos de un mismo cambio antes de avisar a la persona
 PLAZO_PRUEBAS_S = 3600
+# Una pasada no empieza otra tanda pasado esto: la siguiente sigue un minuto después, con la versión
+# que haya puesta, y systemd no la mata a media batería (`TimeoutStartSec`, 6 h).
+PASADA_S = 3600
+# Lo que falla en la batería y pasa suelto `VECES_SUELTA` veces sobre el mismo commit falla a ratos:
+# no para la tanda. No vale si fallan más de `A_RATOS_MAX` a la vez, ni para la que ya se dejó pasar
+# en las `SEGUIDAS_MAX` baterías anteriores: esa falla siempre con las demás.
+VECES_SUELTA = 3
+A_RATOS_MAX = 5
+SEGUIDAS_MAX = 2
+CI_LOCAL = "./ci-local.sh"
+PYTEST = "uv sync --all-packages && uv run pytest -q"
+# Una prueba suelta. `-r` nombra lo que pasa y lo que se salta aunque el proyecto ya ponga `-q`.
+SUELTA = "uv run pytest -q -rfEsp -m ''"
 # Lo previsto, para avisar de lo que tarda. Publicar: tres pasadas de las pruebas, y no menos de
 # `PREVISTO_S`. Aprobado sin que nadie lo recoja: la pasada va cada minuto.
 PREVISTO_S = 45 * 60
@@ -59,6 +72,8 @@ SOLOS = re.compile(
 )
 _SHA = re.compile(r"[0-9a-f]{40}")
 _FALLIDA = re.compile(r"^FAILED ([\w./-]+(?:::[\w./\[\]-]+)*)", re.M)
+_PASO_ROJO = re.compile(r"^(\S.*?) +FALLA \(\d+s\)$", re.M)  # de `ci-local.sh`
+_RESUMEN = re.compile(r"^=*\s*(\d+) failed\b(.*) in [\d.]+s", re.M)  # de pytest
 POR_PR = "APROBADO"  # quién revisa lo que entra por un PR
 ESPERANDO, PUBLICANDO, DENTRO, PARADO = "esperando", "publicando", "en producción", "parado"
 DEVUELTO = "devuelto"
@@ -87,6 +102,9 @@ CREATE TABLE IF NOT EXISTS pruebas(pid TEXT, arbol TEXT, orden TEXT, ok INT, fal
   segundos REAL, PRIMARY KEY(pid, arbol, orden));
 CREATE TABLE IF NOT EXISTS vigilados(cambio INTEGER PRIMARY KEY, que TEXT, desde TEXT,
   visto TEXT, avisado INT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS solo_pruebas(pid TEXT, arbol TEXT, orden TEXT,
+  PRIMARY KEY(pid, arbol, orden));
+CREATE TABLE IF NOT EXISTS a_ratos(pid TEXT, prueba TEXT, seguidas INT, PRIMARY KEY(pid, prueba));
 """
 
 
@@ -221,6 +239,11 @@ def entorno_pruebas(registros: Path) -> dict[str, str]:
     """El entorno de las pruebas: sin nada de la bandeja ni de la sesión que la arrancó."""
     fuera = ("BANDEJA_", "CLAUDE", "ANTHROPIC_", "VIRTUAL_ENV", "PYTHONPATH")
     env = {k: v for k, v in os.environ.items() if not k.startswith(fuera)}
+    if "PLAYWRIGHT_NODE" not in env:  # donde lo busca `ci-local.sh`: sin él, se saltarían
+        datos = Path(env.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+        pw = datos / "playwright-node" / "node_modules" / "playwright"
+        if pw.is_dir():
+            env["PLAYWRIGHT_NODE"] = str(pw)
     return {**env, "CI_LOCAL_LOG_DIR": str(registros)}
 
 
@@ -253,12 +276,29 @@ def ejecutar_pruebas(orden: str, cwd: Path, registros: Path) -> tuple[bool, str]
     return proc.returncode == 0, texto
 
 
+def solo_esas(orden: str, salida: str, fallos: Sequence[str]) -> bool:
+    """¿Lo único rojo de la batería son esas pruebas de pytest? Ante la duda, no."""
+    resumen = _RESUMEN.findall(salida)
+    if (
+        not 0 < len(fallos) <= A_RATOS_MAX
+        or not all(f.split("::")[0].endswith(".py") for f in fallos)
+        or len(resumen) != 1
+        or int(resumen[0][0]) != len(fallos)
+        or "error" in resumen[0][1]
+    ):
+        return False
+    if orden == CI_LOCAL:
+        pasos = _PASO_ROJO.findall(salida)
+        return len(pasos) == 1 and pasos[0].startswith("pytest")
+    return orden == PYTEST  # de otra orden no se sabe qué más corre
+
+
 def orden_de_serie(clon: Path) -> str:
     """Cómo se prueba un proyecto si la persona no ha dicho otra cosa; "" si no se sabe."""
     if (clon / "ci-local.sh").is_file():
-        return "./ci-local.sh"
+        return CI_LOCAL
     if (clon / "pyproject.toml").is_file():
-        return "uv sync --all-packages && uv run pytest -q"
+        return PYTEST
     if (clon / "package.json").is_file():
         return "npm ci && npm test"
     return ""
@@ -884,6 +924,7 @@ class Cola:
         detalle: str,
         desde: str = "",
         madre: tuple[str, dict[str, Any]] | None = None,
+        encargo: str = "",
     ) -> bool:
         """Crea la tarea que arregla `clave`, salvo que ya haya una abierta. Hereda de `madre` su
         objetivo; sin madre, toma uno del foco. False si ya se crearon `MAX_ARREGLOS` después de
@@ -909,7 +950,8 @@ class Cola:
             "status": "frontier",
             "priority": 1,
             "title": titulo[:120],
-            "desc": _t(
+            "desc": encargo
+            or _t(
                 "No ha entrado en la rama principal: {0}\n\nRevísalo, corrígelo, pasa todas las "
                 "pruebas y vuelve a pedirlo a la cola de publicación. No avises a la persona de "
                 "este fallo.",
@@ -1116,6 +1158,8 @@ class Cola:
         fallos = [] if ok else list(dict.fromkeys(_FALLIDA.findall(salida)))[:20]
         if not ok:
             (self.carpeta / pid / f"rojo-{sha[:9]}.log").write_text(salida[-100_000:], "utf-8")
+        if not ok and solo_esas(orden, salida, fallos):
+            self._hacer("INSERT OR IGNORE INTO solo_pruebas VALUES(?,?,?)", *clave)
         self._hacer(
             "INSERT OR REPLACE INTO pruebas VALUES(?,?,?,?,?,?)",
             *(*clave, ok, json.dumps(fallos), time.monotonic() - inicio),
@@ -1136,16 +1180,77 @@ class Cola:
             if not git_ok(clon, "cat-file", "-e", f"{sha}:{fichero}"):
                 continue
             # Con su entorno puesto y sin los filtros de marcas del proyecto: si no, una prueba que
-            # ni se importa o que se descarta parecería verde.
+            # ni se importa, que se descarta o que se salta parecería verde.
             una = (
                 "uv sync -q --inexact --all-packages || exit 1; "
-                f"s=$(uv run pytest -q -m '' '{f}' 2>&1); r=$?; echo \"$s\"; [ $r = 0 ] || "
+                f"s=$({SUELTA} '{f}' 2>&1); r=$?; echo \"$s\"; "
+                "{ [ $r = 0 ] && [[ $s == *'PASSED '* ]]; } || "
                 "{ [ $r = 4 ] && [[ $s == *'match in any of'* ]]; }"
             )
             ok, rojas = self._probar(pid, clon, sha, una)
             if not ok:
                 return False if rojas else self._probar(pid, clon, sha, orden)[0]
         return True
+
+    def _a_ratos(self, pid: str, clon: Path, sha: str, orden: str, fallos: Sequence[str]) -> bool:
+        """Con la batería en rojo: ¿solo por pruebas que fallan a ratos? Entonces vale como verde
+        y cada una queda con su tarea para arreglarla."""
+        clave = (pid, git(clon, "rev-parse", f"{sha}^{{tree}}"), orden)
+        solo = self._uno("SELECT 1 FROM solo_pruebas WHERE pid=? AND arbol=? AND orden=?", *clave)
+        if solo is None or self._falla_siempre(pid, fallos):
+            return False
+        for f in fallos:
+            una = (
+                "uv sync -q --inexact --all-packages || exit 1; "
+                f"for i in $(seq {VECES_SUELTA}); do s=$({SUELTA} '{f}' 2>&1); r=$?; "
+                "echo \"$s\"; [ $r = 0 ] && [[ $s == *'PASSED '* && $s != *'SKIPPED '* ]] "
+                "|| exit 1; done"
+            )
+            if not self._probar(pid, clon, sha, una)[0]:
+                return False
+        log.info("%s: %s verde; fallan a ratos %s", pid, sha[:9], list(fallos))
+        self._hacer("UPDATE pruebas SET ok=1 WHERE pid=? AND arbol=? AND orden=?", *clave)
+        self._contar(pid, fallos)
+        self._arreglar_las_de_a_ratos(pid, fallos)
+        return True
+
+    def _falla_siempre(self, pid: str, fallos: Sequence[str]) -> bool:
+        filas = self._todos(
+            "SELECT prueba FROM a_ratos WHERE pid=? AND seguidas>=?", pid, SEGUIDAS_MAX
+        )
+        return bool({f["prueba"] for f in filas} & set(fallos))
+
+    def _contar(self, pid: str, fallos: Sequence[str]) -> None:
+        """Cuántas baterías seguidas lleva fallando cada una; la que no ha fallado, ninguna."""
+        huecos = ",".join("?" * len(fallos))
+        with self._bd() as c:
+            c.execute(
+                f"DELETE FROM a_ratos WHERE pid=? AND prueba NOT IN ({huecos})", (pid, *fallos)
+            )
+            c.executemany(
+                "INSERT INTO a_ratos VALUES(?,?,1) ON CONFLICT DO UPDATE SET seguidas=seguidas+1",
+                [(pid, f) for f in fallos],
+            )
+
+    def _arreglar_las_de_a_ratos(self, pid: str, fallos: Sequence[str]) -> None:
+        """Una tarea por prueba, sin avisar: lo publicado no se para por ella."""
+        try:
+            if not self._automaticas(pid):
+                return
+            desde = (datetime.now(UTC) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            for prueba, caso in {f.split("[")[0]: f for f in fallos}.items():
+                titulo = _t("Arreglar la prueba que falla a ratos: {0}", prueba.split("::")[-1])
+                encargo = _t(
+                    "Falló al publicar y, repetida sola sobre el mismo código, pasa: {0}\n\nBusca "
+                    "por qué depende del momento o de la carga del equipo y corrígelo en la prueba "
+                    "o en la app. No la quites, no la saltes ni subas un plazo para taparlo. "
+                    "Compruébalo repitiéndola con el equipo cargado y pídelo a la cola de "
+                    "publicación. No avises a la persona de este fallo.",
+                    caso,
+                )
+                self._tarea_de_arreglo(pid, titulo, f"a-ratos:{prueba}", "", desde, encargo=encargo)
+        except Exception:  # la tarea es un extra: sin ella, lo publicado sale igual
+            log.exception("prueba a ratos")
 
     # --- una pasada ------------------------------------------------------------------------------
 
@@ -1168,14 +1273,18 @@ class Cola:
                 return _t("ya hay otra pasada")
             if not self.ajustes(pid)["encendida"]:
                 return _t("la cola está apagada")
+            inicio, formada = time.monotonic(), False
             try:
                 rama = self._rama(pid, repo)
                 self._recoger_prs(pid, repo, rama)
                 while self.ajustes(pid)["encendida"]:  # apagarla corta antes de la fase siguiente
                     t = self._uno("SELECT * FROM tandas WHERE pid=? ORDER BY id LIMIT 1", pid)
                     if t is None:
+                        if formada and time.monotonic() - inicio > PASADA_S:
+                            break
                         if not self._formar(pid):
                             break
+                        formada = True
                         continue
                     clon = self._preparar_clon(pid, repo, rama)
                     if t["sha"] and not git_ok(clon, "cat-file", "-e", t["sha"] + "^{commit}"):
@@ -1365,7 +1474,9 @@ class Cola:
         if not orden:
             raise ErrorCola(_t("no sé cómo probar este proyecto: escribe la orden en sus ajustes"))
         ok, fallos = self._probar(pid, clon, sha, orden)
-        if ok:
+        if ok and not fallos:
+            self._contar(pid, [])
+        if ok or self._a_ratos(pid, clon, sha, orden, fallos):
             self._hacer(
                 "UPDATE tandas SET fase='instalar', base=?, sha=? WHERE id=?",
                 *(base, sha, t["id"]),
@@ -1377,6 +1488,12 @@ class Cola:
         if not suelta or (fallos and self._pasa_lo_que_fallo(pid, clon, sha, orden, fallos)):
             # Suelta no dice lo mismo que con todo junto (le puede faltar un extra o el entorno que
             # pone la orden): se busca con la orden entera, y a lo publicado solo lo culpa ella.
+            if self._falla_siempre(pid, fallos):  # lo que se dio por bueno, de nuevo
+                arbol = git(clon, "rev-parse", f"{base}^{{tree}}")
+                self._hacer(
+                    "DELETE FROM pruebas WHERE pid=? AND arbol=? AND ok=1 AND fallos<>'[]'",
+                    *(pid, arbol),
+                )
             fallos = []
             verde, de_main = self._probar(pid, clon, base, orden)
             if not verde:
@@ -1556,7 +1673,7 @@ class Cola:
         if not gh_repo:
             return
         ordenes: list[list[str]] = []
-        if (self.ajustes(pid)["pruebas"] or orden_de_serie(clon)) == "./ci-local.sh":
+        if (self.ajustes(pid)["pruebas"] or orden_de_serie(clon)) == CI_LOCAL:
             # La batería entera pasó sobre este árbol: el actualizador la reconoce por este estado.
             ordenes.append(
                 [

@@ -15,6 +15,9 @@ Con la cola encendida, **En directo** enseña bajo el círculo en qué paso va c
 - **Con un rojo** repite solo las pruebas de pytest que fallaron para hallar al culpable, lo aparta con su
   motivo y pasa la batería entera una vez al final. Si `main` ya falla, para y lo dice. Cada aviso de algo
   apartado sale como recordatorio en tu Feed; se pueden apagar en ese mismo bloque («Avisos»).
+- **Una prueba que falla a ratos no para a nadie:** si es lo único rojo y, repetida sola, pasa tres veces sobre el mismo
+  código, la tanda sigue y se crea una tarea para arreglar esa prueba (con las tareas automáticas encendidas). Una prueba que
+  se salta no cuenta como verde, y la que cae en tres baterías seguidas ya no se perdona: está rota.
 - **Con las tareas automáticas encendidas, lo que no entra lo arregla Claude**, sin avisarte: si su tarea
   sigue abierta, la retoma con el motivo; si no, se crea una tarea «Arreglar y publicar» (también cuando
   `main` ya falla, y su arreglo pasa delante). La tarea de arreglo hereda el

@@ -1201,3 +1201,171 @@ def test_tras_subir_corre_el_guion_del_proyecto_y_su_fallo_no_deshace_nada(
     assert bool(avisos) is bool(sale)
     if sale:
         assert avisos == ["Publicado, pero falló tras-publicar.sh"]
+
+
+# --- pruebas que fallan a ratos ------------------------------------------------------------------
+
+# Lo que escribe `./ci-local.sh` con una sola prueba roja de las 41.
+CI_ROJO = (
+    "mypy                               pasa (9s)\n"
+    "pytest (todo)                      FALLA (930s)\n"
+    "FAILED test_web.py::test_boton[1280] - Timeout\n"
+    "1 failed, 40 passed, 2 skipped in 928.43s (0:15:28)\n"
+)
+
+
+class Bateria:
+    """`ejecutar_pruebas` de mentira: las baterías salen como diga `rojas`; lo suelto, `suelta`."""
+
+    def __init__(self, mp: pytest.MonkeyPatch, salida: str = CI_ROJO) -> None:
+        self.salida, self.suelta, self.enteras, self.rojas = salida, True, 0, 1
+        mp.setattr(cola, "ejecutar_pruebas", self)
+
+    def __call__(self, orden: str, clon: Path, registros: Path) -> tuple[bool, str]:
+        if orden != cola.CI_LOCAL:
+            return self.suelta, "" if self.suelta else "FAILED test_web.py::test_boton[1280] - x\n"
+        self.enteras += 1
+        roja = self.enteras <= self.rojas
+        return not roja, self.salida if roja else ""
+
+
+def a_ratos(tmp: Path) -> Mundo:
+    m = Mundo(tmp, origen=False)
+    commit(m.repo, {"test_web.py": ""}, "pruebas")
+    m.montar(config(tmp, "demo"))
+    m.cola.poner("demo", pruebas=cola.CI_LOCAL)
+    m.store.set(automaticas.COLECCION, automaticas.DOC, {"proyectos": ["demo"]}, None)
+    return m
+
+
+def test_una_prueba_que_falla_a_ratos_no_para_la_tanda_y_se_manda_arreglar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Costaba hasta cinco baterías de 16 minutos y apartaba a quien no tenía la culpa."""
+    m, b = a_ratos(tmp_path), Bateria(monkeypatch)
+    m.entra("a", {"a.txt": "a"})
+    m.entra("b", {"b.txt": "b"})
+    m.cola.pasada("demo")
+    assert set(m.estados().values()) == {cola.DENTRO}
+    assert b.enteras == 1
+    [t] = [d["data"] for d in m.store.list("tasks")]
+    assert t["title"] == "Arreglar la prueba que falla a ratos: test_boton"
+    assert (t["status"], t["arregla"]) == ("frontier", "a-ratos:test_web.py::test_boton")
+    assert "test_web.py::test_boton[1280]" in t["desc"]
+    # Otra vez, más tarde: con su tarea abierta no se crea otra.
+    b.rojas = 2
+    m.entra("c", {"c.txt": "c"})
+    m.cola.pasada("demo")
+    assert len(m.store.list("tasks")) == 1
+
+
+@pytest.mark.parametrize(
+    "salida",
+    [
+        CI_ROJO.replace("pasa (9s)", "FALLA (9s)"),  # además falla otro paso
+        CI_ROJO.replace("1 failed", "2 failed"),  # falla otra que no se sabe cuál es
+        CI_ROJO.replace("2 skipped", "1 error"),
+    ],
+)
+def test_si_falla_algo_mas_no_se_toma_por_una_prueba_a_ratos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, salida: str
+) -> None:
+    m, b = a_ratos(tmp_path), Bateria(monkeypatch, salida)
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert b.enteras > 1
+    assert not [d for d in m.store.list("tasks") if "a ratos" in d["data"]["title"]]
+
+
+def test_si_suelta_tambien_falla_se_aparta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    m, b = a_ratos(tmp_path), Bateria(monkeypatch)
+    b.suelta = False
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert m.estados() == {"cambio a": cola.PARADO}
+
+
+def test_la_que_falla_en_todas_las_baterias_no_es_a_ratos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Suelta pasa y con las demás falla siempre: está rota, y lo publicado también."""
+    m, b = a_ratos(tmp_path), Bateria(monkeypatch)
+    b.rojas = 99
+    for n in range(cola.SEGUIDAS_MAX):
+        m.entra(f"c{n}", {f"c{n}.txt": "x"})
+        m.cola.pasada("demo")
+    assert set(m.estados().values()) == {cola.DENTRO}
+    m.entra("otro", {"otro.txt": "x"})
+    m.cola.pasada("demo")
+    assert m.estados()["cambio otro"] == cola.ESPERANDO
+    assert m.cola.estado("demo")["aviso"] == "main ya falla: test_web.py::test_boton[1280]"
+    # Lo ya probado vale: cada pasada, una por minuto, no repite la batería sobre lo mismo.
+    hechas = b.enteras
+    for _ in range(3):
+        m.cola.pasada("demo")
+    assert b.enteras == hechas
+
+
+def test_una_bateria_sin_ese_fallo_empieza_la_cuenta_de_nuevo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m, b = a_ratos(tmp_path), Bateria(monkeypatch)
+    for n in range(cola.SEGUIDAS_MAX * 2):
+        b.rojas = 99 if n != cola.SEGUIDAS_MAX - 1 else 0
+        m.entra(f"c{n}", {f"c{n}.txt": "x"})
+        m.cola.pasada("demo")
+    assert set(m.estados().values()) == {cola.DENTRO}
+
+
+@pytest.mark.parametrize(
+    ("dice", "estado"),
+    [("PASSED test_web.py::test_boton", cola.DENTRO), ("SKIPPED [1] test_web.py", cola.PARADO)],
+)
+def test_una_prueba_que_se_salta_suelta_no_cuenta_como_verde(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dice: str, estado: str
+) -> None:
+    """Sin Playwright a mano, las de navegador se saltaban: «verde» en un segundo."""
+    uv = tmp_path / "bin" / "uv"
+    uv.parent.mkdir()
+    uv.write_text(f"#!/bin/sh\n[ $1 = sync ] || echo '{dice}'\n")
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{uv.parent}:{os.environ['PATH']}")
+    m = a_ratos(tmp_path)
+    guion = f"#!/bin/sh\n[ ! -f a.txt ] || {{ cat <<'X'\n{CI_ROJO}X\nexit 1; }}\n"
+    (m.repo / "ci-local.sh").write_text(guion)
+    (m.repo / "ci-local.sh").chmod(0o755)
+    commit(m.repo, {}, "batería")
+    carpeta = m.agente("a", {"a.txt": "a"})
+    hecho = m.cola.pedir("demo", carpeta, "autor", "cambio a")
+    m.cola.revisar("demo", hecho["sha"], "otra", True)
+    m.cola.pasada("demo")
+    assert m.estados() == {"cambio a": estado}
+
+
+def test_las_pruebas_sueltas_encuentran_playwright(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PLAYWRIGHT_NODE", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    assert "PLAYWRIGHT_NODE" not in cola.entorno_pruebas(tmp_path)
+    pw = tmp_path / "playwright-node" / "node_modules" / "playwright"
+    pw.mkdir(parents=True)
+    assert cola.entorno_pruebas(tmp_path)["PLAYWRIGHT_NODE"] == str(pw)
+    monkeypatch.setenv("PLAYWRIGHT_NODE", "/otro")
+    assert cola.entorno_pruebas(tmp_path)["PLAYWRIGHT_NODE"] == "/otro"
+
+
+def test_una_pasada_larga_acaba_entre_tandas_y_la_siguiente_sigue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """systemd la mataba a las 6 h a media batería, y corría con la versión vieja hasta entonces."""
+    monkeypatch.setattr(cola, "PASADA_S", -1)
+    monkeypatch.setattr(cola, "MAX_TANDA", 1)
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    m.entra("a", {"a.txt": "a"})
+    m.entra("b", {"b.txt": "b"})
+    m.cola.pasada("demo")
+    assert m.estados() == {"cambio a": cola.DENTRO, "cambio b": cola.ESPERANDO}
+    m.cola.pasada("demo")
+    assert set(m.estados().values()) == {cola.DENTRO}
