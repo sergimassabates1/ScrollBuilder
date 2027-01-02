@@ -2559,7 +2559,7 @@
   arrancado.then(() => { if (!nube.impl) { nube.rota = true; BandejaExt.repintar(); } });
   // Recordatorios, «Mal planteada» y los pulgares: solo si las pone el Feed (no si otra extensión trae las suyas, `piezas.py`). Van
   // aparte: si no llegan, el Feed sigue sin ellas.
-  const PIEZAS = ["recordatorios.js", "esperan-carta.js", "resultados.js", "al-renovar.js", "regla.js", "editor.js", "vencer.js", "reparto-semanal.js", "rumbo-carta.js", "oportunidades-carta.js", "siguientes-carta.js"];
+  const PIEZAS = ["recordatorios.js", "esperan-carta.js", "resultados.js", "al-renovar.js", "regla.js", "editor.js", "vencer.js", "reparto-semanal.js", "encender-tareas.js", "rumbo-carta.js", "oportunidades-carta.js", "siguientes-carta.js"];
   let valorado = null;
   const piezas = arrancado.then(() => BandejaExt.api("/api/mazo/piezas", { copia: true })).then((p) => {
     if (!p || !p.activas) return null;

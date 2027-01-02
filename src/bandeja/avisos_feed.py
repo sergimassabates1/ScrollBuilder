@@ -29,6 +29,7 @@ CLAVES = (
     "rumbo",
     "oportunidades",
     "reparto_semanal",
+    "encender_tareas",
     "objetivos_por_validar",
     "objetivos_cumplidos",
     "siguientes",

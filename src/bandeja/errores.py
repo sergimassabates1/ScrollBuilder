@@ -172,6 +172,7 @@ MODULOS = (
     "objetivos_modelo",
     "objetivos_momento",
     "objetivos_vista",
+    "ofrecer_automaticas",
     "opencode",
     "opencode_adapter",
     "opencode_web",

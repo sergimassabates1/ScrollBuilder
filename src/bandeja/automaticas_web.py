@@ -31,7 +31,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import areas, automaticas, bloqueos, directivas, i18n, modelo_tarea
+from bandeja import (
+    areas,
+    automaticas,
+    bloqueos,
+    directivas,
+    i18n,
+    modelo_tarea,
+    ofrecer_automaticas,
+)
 from bandeja.extensiones import ErrorHttp, Nucleo
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -61,6 +69,13 @@ def rutas(nucleo: Nucleo) -> list[Route]:
                     "detalle": i18n.t("En esta instalación las tareas ya las lanza una extensión."),
                 },
             )
+
+    tareas_de_fondo: set[asyncio.Task[None]] = set()
+
+    def en_segundo_plano(coro: Any) -> None:
+        tarea = asyncio.create_task(coro)
+        tareas_de_fondo.add(tarea)  # sin referencia, asyncio podría soltarla a medias
+        tarea.add_done_callback(tareas_de_fondo.discard)
 
     def la_ficha(tid: str) -> dict[str, Any]:
         libre = automaticas.ficha(nucleo.store, nucleo.cfg, tid, ahora(), registro)
@@ -110,13 +125,27 @@ def rutas(nucleo: Nucleo) -> list[Route]:
     async def encender(request: Request) -> Response:
         solo_sin_otro_lanzador()
         body = await leer_json(request)
+        antes = set(automaticas.leer(nucleo.store).proyectos)
         automaticas.encender(
             nucleo.store,
             proyectos=body.get("proyectos"),
             if_version=version(body),
             conocidos=nucleo.cfg.scopes,
         )
+        if set(automaticas.leer(nucleo.store).proyectos) - antes:
+            en_segundo_plano(ofrecer_automaticas.arrancar_ya(nucleo))
         return JSONResponse(await vista())
+
+    @protegido(True)
+    async def ofrecer(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        body = await leer_json(request)
+        ids, empezar = body.get("ids"), body.get("empezar")
+        if not isinstance(ids, list) or not isinstance(empezar, bool):
+            raise ValueError(i18n.t("faltan las tareas o la respuesta"))
+        if ofrecer_automaticas.contestar(nucleo.store, nucleo.cfg, registro, ids, empezar, ahora()):
+            en_segundo_plano(ofrecer_automaticas.arrancar_ya(nucleo))
+        return JSONResponse({"ok": True})
 
     @protegido(True)
     async def repartir(request: Request) -> Response:
@@ -231,6 +260,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         Route("/api/automaticas", ver),
         Route("/api/automaticas/pausa", pausa, methods=["PUT"]),
         Route("/api/automaticas/proyectos", encender, methods=["PUT"]),
+        Route("/api/automaticas/ofrecer", ofrecer, methods=["POST"]),
         Route("/api/automaticas/reparto", repartir, methods=["PUT"]),
         Route("/api/automaticas/prioritario", prioritario, methods=["PUT"]),
         Route("/api/automaticas/relleno", relleno, methods=["PUT"]),

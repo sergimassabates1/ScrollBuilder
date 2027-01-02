@@ -164,6 +164,7 @@ _TITULOS = {
     "resultados": "Resultado",
     "rumbo": "Cómo van tus proyectos",
     "reparto_semanal": "Reparto de la semana",
+    "encender_tareas": "Tareas que no han empezado",
     "oportunidades": "Oportunidades",
     "objetivos_por_validar": "Objetivo propuesto",
     "objetivos_cumplidos": "Objetivos cumplidos",
@@ -368,11 +369,18 @@ def validar_tarea(cfg: Config, args: Any, scope_del_chat: str | None) -> dict[st
     }
 
 
-def crear_tarea(store: Store, cfg: Config, datos: dict[str, str], *, leido: bool = False) -> str:
+def crear_tarea(
+    store: Store,
+    cfg: Config,
+    datos: dict[str, str],
+    *,
+    leido: bool = False,
+    registro: Registro | None = None,
+) -> str:
     """Escribe la tarea (de `validar_tarea`) y dice qué ha quedado. Con `leido`, se la queda el
     usuario: así no empieza sola una que pudo dictar un texto de fuera. Una abierta con el mismo
     título en el mismo proyecto no se repite."""
-    from bandeja import piezas, sitio
+    from bandeja import ofrecer_automaticas, piezas, sitio
     from bandeja.llamada import encargo
 
     scope = datos["proyecto"]
@@ -421,6 +429,10 @@ def crear_tarea(store: Store, cfg: Config, datos: dict[str, str], *, leido: bool
             "Queda a nombre del usuario, sin empezar sola, porque en este chat se han leído webs, "
             "archivos o tarjetas: díselo en una línea; puede dársela a Claude desde la tarea."
         )
+    if not suya and piezas.activas(store):
+        ahora = datetime.now(UTC)
+        if apagada := ofrecer_automaticas.aviso(store, cfg, registro, tid, ahora):
+            avisos = [*avisos, apagada]
     return " ".join([hecho, *avisos])
 
 
@@ -497,7 +509,7 @@ def llamar(nombre: str, argumentos: Any) -> dict[str, Any]:
             return _resultado(respuesta_ensenar(ficha))
         datos = validar_tarea(cfg, args, str(s.get("scope") or "") or None)
         if s.get("scope"):
-            return _resultado(crear_tarea(store, cfg, datos))
+            return _resultado(crear_tarea(store, cfg, datos, registro=nucleo.registro))
         estado, respuesta = desde_chat.pedir(
             store,
             sid,

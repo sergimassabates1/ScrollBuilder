@@ -709,6 +709,13 @@ def _config_y_registro() -> tuple[Any, Any] | None:
         return None
 
 
+def _aviso_apagada(store: Store, tid: str) -> str | None:
+    from bandeja import ofrecer_automaticas
+
+    cfg, registro = _config_y_registro() or (None, None)
+    return ofrecer_automaticas.aviso(store, cfg, registro, tid, datetime.now(UTC))
+
+
 def _github(store: Store) -> Any:
     leido = _config_y_registro()
     if leido is None:
@@ -826,6 +833,14 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
             doc = escribir(args.coll, args.id, datos, args.if_version)
             _apuntar_creadas(store, manos)
             _imprimir(doc)
+            if (
+                a == "set"
+                and args.coll == "tasks"
+                and str(doc["data"].get("source") or "").startswith("usuario")
+                and piezas.activas(store)
+                and (apagada := _aviso_apagada(store, args.id))
+            ):
+                avisos = [*avisos, apagada]
             _decir(avisos)
         elif a == "delete":
             _comprobar_directivas([{"op": a, "collection": args.coll, "doc_id": args.id}])

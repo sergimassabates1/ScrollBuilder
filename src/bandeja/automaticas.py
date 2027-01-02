@@ -737,6 +737,23 @@ def _causa(
     return None
 
 
+def puede_empezar(foto: _Foto, task: dict[str, Any], registro: Registro, ahora: datetime) -> bool:
+    """Con su proyecto encendido, ¿la cogería la siguiente pasada?"""
+    return _causa(foto, task, registro, ahora) is None
+
+
+def aviso_apagada(store: Store, task: Mapping[str, Any]) -> str | None:
+    """El aviso de que su proyecto está apagado, o None si empieza (o si no es de Claude). La
+    tarjeta que se ofrece la suma `ofrecer_automaticas.aviso`."""
+    scope = str(task.get("scope") or "")
+    if not scope or not es_ia(dict(task)) or scope in leer(store).proyectos:
+        return None
+    return i18n.t(
+        "Las tareas automáticas de este proyecto están apagadas: no empezará sola. Dilo a la "
+        "persona en una línea."
+    )
+
+
 def _disponibles(
     foto: _Foto, scopes: set[str], registro: Registro, ahora: datetime
 ) -> list[dict[str, Any]]:
