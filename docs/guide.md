@@ -255,6 +255,9 @@ Read this before installing: **this app lets Claude run commands on your compute
   alias, `curl`, another GitHub client or connector, a query read from a file or an unusual way of
   writing the same command (for example `gh` by its full path). To list pull requests with `gh api`,
   put the filters in the address (`…/pulls?state=open`): with `-f` it counts as writing.
+  With `merge` off the same detours are denied for merging (and commenting, editing or marking
+  ready), including writing to `…/pulls/N/merge`; with it on, `--admin` is denied through them too.
+  The same limits apply.
   **Installed before this change?** If your `config.toml` has neither that line nor a `[git]` table,
   all three are **on**: add the line above the first line starting with `[`.
   You can also change it per project, without restarting, in **Settings → By project**. With Codex

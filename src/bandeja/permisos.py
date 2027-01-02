@@ -288,6 +288,32 @@ def _pr_indirecto() -> list[str]:
     return [*orden, *(f"*sh -*c *{r}" for r in dentro), "xargs*gh*pr create*", "xargs*gh*pr new*"]
 
 
+def _fusion_indirecta() -> list[str]:
+    """Con la fusión apagada, los rodeos de `gh pr merge` y de lo demás que apaga (comentar, editar,
+    marcar listo): la opción delante, la API REST y GraphQL, y cualquiera dentro de `sh -c`."""
+    verbos = [p.removeprefix("gh pr ") for p in (*_GH_PR_AJENO, "gh pr merge*")]
+    orden = [f"gh {a} {v}" for a in ("-* pr", "pr -*") for v in verbos]
+    orden += [
+        f"gh api*{m}{e}(*"
+        for m in ("mergePullRequest", "enablePullRequestAutoMerge", "enqueuePullRequest")
+        for e in ("", " ")
+    ]
+    # REST: sin opción de escritura, `…/pulls/N/merge` solo dice si ya está fusionado
+    escritura: tuple[str, ...] = ("-f", "-F", "--field", "--raw-field", "--input")
+    escritura += tuple(f"{o}*{m}" for o in ("-X", "--method") for m in ("PUT", "put"))
+    for f in escritura:
+        orden += [f"gh api*/pulls/*/merge* {f}*", f"gh api* {f}*/pulls/*/merge*"]
+    dentro = [*_GH_PR_AJENO, "gh pr merge*", *orden]
+    return [*orden, *(f"*sh -*c *{r}" for r in dentro)]
+
+
+def _admin_indirecto() -> list[str]:
+    """Con la fusión encendida, `--admin` tampoco por un rodeo."""
+    formas = ("gh pr merge", "gh -* pr merge", "gh pr -* merge")
+    directas = [f"{f}*--admin*" for f in formas]
+    return [*directas, *(f"*sh -*c *{r}" for r in directas)]
+
+
 def reglas_git(git: GitPermisos) -> tuple[list[str], list[str]]:
     """Reglas `allow` y `deny` de git push y gh de un proyecto.
 
@@ -335,9 +361,9 @@ def reglas_git(git: GitPermisos) -> tuple[list[str], list[str]]:
         allow += [*_GH_PR_LECTURA, *_GH_LECTURA]
     if git.merge:
         allow += [*_GH_PR_AJENO, "gh pr merge*"]
-        deny.append("gh pr merge*--admin*")  # se salta las protecciones de la rama
+        deny += _admin_indirecto()  # se salta las protecciones de la rama
     else:
-        deny += [*_GH_PR_AJENO, "gh pr merge*"]
+        deny += [*_GH_PR_AJENO, "gh pr merge*", *_fusion_indirecta()]
     return [f"Bash({r})" for r in dict.fromkeys(allow)], [f"Bash({r})" for r in dict.fromkeys(deny)]
 
 

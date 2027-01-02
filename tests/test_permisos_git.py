@@ -530,3 +530,95 @@ def test_abrir_un_pr_por_un_camino_indirecto_se_deniega(tmp_path: Path, comando:
 def test_leer_y_revisar_prs_no_se_deniega(tmp_path: Path, comando: str) -> None:
     assert decision(_reglas(_cfg(tmp_path), tmp_path), comando) != "deny", comando
     assert not any(_casa(p, comando) for p in ordenes_git_denegadas(GitPermisos())), comando
+
+
+# --- Con la fusión apagada, tampoco por un rodeo ------------------------------------------------
+
+
+_FUSION_INDIRECTA = [
+    # opción delante
+    "gh -R usuario/docs pr merge 3",
+    "gh --repo=usuario/docs pr merge 3 --squash",
+    "gh pr -R usuario/docs merge 3",
+    "gh pr --repo usuario/docs merge 3 --admin",
+    "gh -R usuario/docs pr comment 3 -b ok",
+    "gh pr -R usuario/docs edit 3 --title t",
+    "gh -R usuario/docs pr ready 3",
+    # dentro de otro intérprete
+    "sh -c 'gh pr merge 3'",
+    'bash -lc "gh pr merge 3 --admin"',
+    "/bin/sh -c 'gh -R usuario/docs pr merge 3'",
+    "bash -c 'gh pr -R usuario/docs merge 3'",
+    "bash -c 'gh api -X PUT repos/x/y/pulls/3/merge'",
+    # REST
+    "gh api repos/x/y/pulls/3/merge -X PUT",
+    "gh api repos/x/y/pulls/3/merge -XPUT",
+    "gh api -X PUT repos/x/y/pulls/3/merge",
+    "gh api --method=put 'repos/x/y/pulls/3/merge'",
+    'gh api "repos/x/y/pulls/3/merge" --method PUT -f merge_method=squash',
+    "gh api repos/x/y/pulls/3/merge -f merge_method=squash",
+    "gh api --input cuerpo.json repos/x/y/pulls/3/merge",
+    # GraphQL
+    "gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'",
+    "gh api graphql -f query='mutation { enablePullRequestAutoMerge (input: {}) { x } }'",
+    "gh api graphql -f query='mutation { enqueuePullRequest(input: {}) { x } }'",
+    "sh -c \"gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'\"",
+]
+
+
+@pytest.mark.parametrize("comando", _FUSION_INDIRECTA)
+def test_con_la_fusion_apagada_un_rodeo_se_deniega(tmp_path: Path, comando: str) -> None:
+    cfg = _cfg(tmp_path, git={"merge": False})
+    assert decision(_reglas(cfg, tmp_path), comando) == "deny", comando
+    ordenes = ordenes_git_denegadas(GitPermisos(merge=False))
+    assert any(_casa(p, comando) for p in ordenes), comando
+
+
+@pytest.mark.parametrize(
+    "comando",
+    [
+        "gh api repos/x/y/pulls/3/merge",  # GET: dice si ya está fusionado
+        "gh api -X GET repos/x/y/pulls/3/merge",
+        "gh api repos/x/y/pulls/3",
+        "gh api repos/x/y/pulls/3/comments -f body=ok",
+        "gh api graphql -f query='{ repository { pullRequest(number: 3) { merged } } }'",
+        "gh -R usuario/docs pr view 3",
+        "gh pr -R usuario/docs checks 3",
+        "gh -R usuario/docs pr list --state merged",
+        "sh -c 'gh pr view 3'",
+        "bash -c 'gh api repos/x/y/pulls/3/merge'",
+    ],
+)
+def test_con_la_fusion_apagada_leer_sigue_igual(tmp_path: Path, comando: str) -> None:
+    cfg = _cfg(tmp_path, git={"merge": False})
+    assert decision(_reglas(cfg, tmp_path), comando) != "deny", comando
+    assert not any(_casa(p, comando) for p in ordenes_git_denegadas(GitPermisos(merge=False)))
+
+
+@pytest.mark.parametrize(
+    "comando",
+    [
+        "gh -R usuario/docs pr merge 3 --admin",
+        "gh pr -R usuario/docs merge 3 --admin",
+        "sh -c 'gh pr merge 3 --admin'",
+        "bash -c 'gh -R usuario/docs pr merge --admin 3'",
+    ],
+)
+def test_con_la_fusion_encendida_admin_se_deniega_tambien_por_un_rodeo(
+    tmp_path: Path, comando: str
+) -> None:
+    assert decision(_reglas(_cfg(tmp_path), tmp_path), comando) == "deny", comando
+
+
+@pytest.mark.parametrize(
+    "comando",
+    [
+        "gh -R usuario/docs pr merge 3",
+        "sh -c 'gh pr merge 3 --squash'",
+        "gh api -X PUT repos/x/y/pulls/3/merge",
+    ],
+)
+def test_con_la_fusion_encendida_un_rodeo_sin_admin_no_se_deniega(
+    tmp_path: Path, comando: str
+) -> None:
+    assert decision(_reglas(_cfg(tmp_path), tmp_path), comando) != "deny", comando
