@@ -12,7 +12,7 @@ const azar = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15),
 const uno = (lista) => lista[Math.floor(azar() * lista.length)];
 
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const out = { errores: [], marcas: [], pasos: [] };
   const ctx = await b.newContext({ permissions: ["microphone"], serviceWorkers: "block", viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
   // El id de cada grabación lleva delante el proyecto que la hoja enseña al empezarla: así su transcripción trae su marca.

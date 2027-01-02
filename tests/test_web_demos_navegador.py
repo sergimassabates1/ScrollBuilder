@@ -10,7 +10,8 @@ from typing import Any
 
 import pytest
 from navegador import carpeta_capturas, guion, requiere_playwright, servidor
-from test_demos import RunnerEnMarcha, libre
+from puertos import libre
+from test_demos import RunnerEnMarcha
 
 from bandeja import demos
 from bandeja.config import Config

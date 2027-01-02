@@ -177,6 +177,8 @@ const volverALaPestana = (p) => p.evaluate(() => window.dispatchEvent(new Event(
   out.atributos = await p.locator(".pl-abierto iframe").evaluate((f) => [f.getAttribute("sandbox"), f.getAttribute("referrerpolicy")]);
   out.tareas = await marco().locator("li").allTextContents();
   await marco().locator("#sumar").click();
+  // Cada pulsación guarda por su cuenta: sin esperar a la primera, si llegaba después quedaba guardado 1.
+  await marco().locator("#estado:has-text('Guardado: 1')").waitFor();
   await marco().locator("#sumar").click();
   await marco().locator("#estado:has-text('Guardado: 2')").waitFor();
   await p.screenshot({ path: `${carpeta}/abierto-panel-1280.png` });

@@ -1,7 +1,6 @@
 """El servidor de la demo arranca de una carpeta vacía y responde (SB-618)."""
 
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -9,17 +8,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from puertos import libre
+
 SERVIDOR = Path(__file__).resolve().parents[1] / "docs" / "demo" / "servidor.py"
 
 
-def _puerto_libre() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
 def test_el_servidor_de_la_demo_arranca_y_responde_200(tmp_path: Path) -> None:
-    puerto = _puerto_libre()
+    puerto = libre()
     log = tmp_path / "servidor.log"
     with log.open("wb") as salida:
         proceso = subprocess.Popen(

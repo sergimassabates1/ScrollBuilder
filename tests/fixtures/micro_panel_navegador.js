@@ -5,7 +5,7 @@ const { quitar } = require("./rutas.js");
 const [base, carpeta] = process.argv.slice(3);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const out = { errores: [], tamanos: {} };
   const entrar = async (opciones) => {
     const ctx = await b.newContext({ permissions: ["microphone"], serviceWorkers: "block", hasTouch: true, isMobile: true, ...opciones });

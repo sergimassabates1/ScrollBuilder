@@ -105,7 +105,11 @@ def test_ensenar_deja_la_tarjeta_en_el_chat(nucleo: Nucleo, ref: str) -> None:
 
 def test_ensenar_una_tarea_que_no_esta_en_el_feed(nucleo: Nucleo) -> None:
     _chat(nucleo)
-    nucleo.store.set("tasks", "WEB-2", {"scope": "web", "title": "Cambiar el logo"}, None)
+    # En marcha en manos de Claude: una sin empezar acaba en el Feed cuando su carta está preparada (en segundo
+    # plano), y según lo que tardara la prueba la encontraba o no.
+    en_marcha = {"status": "running", "lane": {"by": "claude"}}
+    tarea = {"scope": "web", "title": "Cambiar el logo", **en_marcha}
+    nucleo.store.set("tasks", "WEB-2", tarea, None)
     ficha = plataforma_mcp.ficha_ensenada(_llamar("ensenar", ref="logo")[0])
     assert ficha and ficha["tarea"] == "WEB-2" and ficha["key"] == ""
     assert _llamar("ensenar", ref="submarino")[1]

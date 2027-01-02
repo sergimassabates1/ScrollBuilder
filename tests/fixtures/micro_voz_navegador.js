@@ -5,7 +5,7 @@ const [base, carpeta, modo, tam, idioma] = process.argv.slice(3);
 const [width, height] = tam.split("x").map(Number);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const out = { errores: [] };
   const entrar = async (opciones) => {
     const ctx = await b.newContext({ permissions: ["microphone"], serviceWorkers: "block", ...opciones });

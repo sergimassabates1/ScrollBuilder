@@ -6,7 +6,7 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
 (async () => {
   const voz = modo === "dictado"; // con un micro de mentira
-  const b = await chromium.launch(voz ? { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } : {});
+  const b = await chromium.launch(voz ? { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] } : {});
   const movil = Number(ancho) < 761;
   const alto = { 390: 844, 375: 667 }[ancho] || 800;
   const contexto = await b.newContext({ viewport: { width: Number(ancho), height: alto }, hasTouch: movil, isMobile: movil, colorScheme: tema, permissions: voz ? ["microphone"] : [] });

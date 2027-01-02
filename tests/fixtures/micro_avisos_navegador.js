@@ -7,7 +7,7 @@ const [caso, ancho] = pedido.split("@");
 const BOTON = ancho ? ".pr-mic" : ".bb-mic";
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const out = { errores: [] };
   const ctx = await b.newContext({ permissions: ["microphone"], serviceWorkers: "block", ...(ancho ? { viewport: { width: Number(ancho), height: 800 } } : { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }) });
   const pestana = async () => {

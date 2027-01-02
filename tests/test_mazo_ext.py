@@ -190,7 +190,13 @@ def test_http_vista_apunta_la_vista_el_gesto_y_el_dia(cliente: TestClient, store
 # --- los ganchos para quien añade clases de carta -------------------------------------------
 
 
-def test_el_mazo_sin_extensiones_solo_lee_las_cartas_del_nucleo(store: Store) -> None:
+def test_el_mazo_sin_extensiones_solo_lee_las_cartas_del_nucleo(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Las extensiones se registran para todo el proceso: sin vaciarlas, esta prueba veía sus cartas
+    # según qué otra hubiera corrido antes en el mismo proceso.
+    monkeypatch.setattr(mazo_voz, "_FUENTES", [])
+    monkeypatch.setattr(mazo_voz, "_CONVERTIDORES", {})
     ahora = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
     _chat(store, "s1", "t1", PREGUNTA, "2026-11-29T09:00:00Z")
     tipos = {c.tipo for c in mazo_voz.cartas(store, ahora)}

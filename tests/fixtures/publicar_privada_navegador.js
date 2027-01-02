@@ -66,7 +66,8 @@ const { chromium } = require(playwright);
   await pg.waitForSelector("#login", { state: "hidden" });
   // Las cabeceras llegan tarde: se guarda la promesa y se espera antes de cerrar.
   const pedidas = [];
-  pg.on("request", (r) => { if (r.url().includes("/api/datos")) pedidas.push(r.allHeaders().then((h) => h.cookie || "")); });
+  // Solo las del marco: la app, al entrar, pide lo mismo con su sesión y a veces aún está en ello.
+  pg.on("request", (r) => { if (r.url().includes("/api/datos") && r.frame() !== pg.mainFrame()) pedidas.push(r.allHeaders().then((h) => h.cookie || "")); });
   await pg.goto(`${url}/w/web/`);
   const dentro = pg.frameLocator("#marco iframe");
   await dentro.locator("h1").waitFor();

@@ -4,7 +4,7 @@ const { chromium } = require(process.argv[2]);
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const contexto = await b.newContext({ viewport: { width: 390, height: 844 }, permissions: ["microphone"] });
   const p = await contexto.newPage();
   const errores = [];

@@ -5,7 +5,7 @@ const [base, carpeta, ticket, llamada] = process.argv.slice(3, 7);
 const nivel = Number(process.argv[7]);
 
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output", "--autoplay-policy=no-user-gesture-required"] });
   const contexto = await b.newContext({ viewport: { width: 390, height: 844 }, permissions: ["microphone"] });
   const p = await contexto.newPage();
   const errores = [];

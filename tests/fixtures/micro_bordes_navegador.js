@@ -4,7 +4,7 @@ const { chromium } = require(process.argv[2]);
 const [base, carpeta, tam, conversacion] = process.argv.slice(3);
 const [width, height] = tam.split("x").map(Number), movil = width < 760;
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const out = { errores: [] };
   const ctx = await b.newContext({ permissions: ["microphone"], serviceWorkers: "block", viewport: { width, height }, ...(movil ? { hasTouch: true, isMobile: true } : {}) });
   await ctx.addInitScript(() => {

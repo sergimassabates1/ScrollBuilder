@@ -33,7 +33,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.filtro = await p.evaluate(() => localStorage.getItem("sb.scope"));
   await p.evaluate(() => SBT.setView("todas"));
   await p.waitForSelector(".ar-res");
-  out.resumen = await p.locator(".ar-fila").allInnerTexts();
+  // Sin pintar, `innerText` junta las cifras con el nombre («Tech2»): se leen cuando todas las filas están a la vista.
+  out.resumen = await (await p.waitForFunction(() => { const f = [...document.querySelectorAll(".ar-fila")]; return f.length && f.every((e) => e.checkVisibility()) && f.map((e) => e.innerText); })).jsonValue();
   out.sub = await p.locator('.row[data-open="D-1"] .tt-sub').textContent();
   await foto("todas");
   await p.locator(".ar-chips .chip", { hasText: "Tech" }).click();

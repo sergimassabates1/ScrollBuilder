@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from navegador import RunnerFalso
+from puertos import libre
 from starlette.testclient import TestClient
 
 from bandeja import demos, demos_mcp
@@ -24,12 +25,6 @@ from bandeja.extensiones import Extension, Nucleo, Registro
 from bandeja.store import Store
 
 CLAVE = "una-contraseña-larga"
-
-
-def libre() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
 
 
 class Caso:

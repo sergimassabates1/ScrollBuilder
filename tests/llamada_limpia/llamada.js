@@ -4,7 +4,7 @@
 // real: la clave y la casilla ya las puso la persona; habla el WAV por el micro y cuelga a los `segundos`.
 const { chromium } = require(process.argv[2]);
 const [base, carpeta, modelo, modo, wav, segundos = "90"] = process.argv.slice(3);
-const args = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"];
+const args = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"];
 if (wav) args.push(`--use-file-for-fake-audio-capture=${wav}%noloop`);
 
 (async () => {

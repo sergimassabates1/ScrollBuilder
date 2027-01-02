@@ -17,6 +17,8 @@ async function abrir(b, ancho, alto, tema) {
   await p.click("button[type=submit]");
   await p.waitForSelector(".cj-vista .cj-post", { timeout: 20000 });
   await p.evaluate(() => document.fonts.ready);
+  // Las diferidas que quedan fuera de la pantalla no acaban nunca: se piden ya, o esperar agotaba el plazo.
+  await p.evaluate(() => document.querySelectorAll(".cj-vista img").forEach((i) => { i.loading = "eager"; }));
   await p.waitForFunction(() => [...document.querySelectorAll(".cj-vista img")].every((i) => i.complete), null, { timeout: 15000 }).catch(() => null);
   await p.waitForTimeout(400);
   return p;

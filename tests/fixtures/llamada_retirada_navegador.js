@@ -10,7 +10,7 @@ const [base, carpeta, modelo, cuando, como] = process.argv.slice(3);
 const integracion = modelo === "openrouter" ? "openrouter-voz" : modelo;
 
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const contexto = await b.newContext({ viewport: { width: 390, height: 844 }, permissions: ["microphone"] });
   const google = { conexiones: 0, mensajes: [] }; // Google de mentira: lo que la página le manda
   await contexto.routeWebSocket(/generativelanguage/, (ws) => {

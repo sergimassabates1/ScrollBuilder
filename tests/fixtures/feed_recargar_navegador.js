@@ -20,7 +20,7 @@ const intermediario = (retraso) => new Promise((listo) => {
       });
       sube.on("error", () => resp.destroy());
       sube.end(Buffer.concat(trozos));
-    }, retraso));
+    }, pet.url.startsWith("/static/") ? 0 : retraso)); // lo lento es hablar con el PC; con cada fichero a 1,5 s, cargar eran 23 s
   });
   srv.listen(0, "127.0.0.1", () => listo(srv));
 });

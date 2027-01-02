@@ -126,7 +126,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.visor = (await cuenta(".vis-full")) === 0 && (await vista()) === "cartas";
 
   // Proyectos: lista, portada y puerta, de una en una.
-  await p.locator('.bbar [data-view="objetivos"], .bbar [data-view="proyectos"]').first().tap().catch(() => null);
+  await p.locator('.bbar [data-view="objetivos"], .bbar [data-view="proyectos"]').first().tap({ timeout: 2000 }).catch(() => null);
   await p.evaluate(() => window.SBT.setView("proyectos"));
   await p.locator(".pr-nombre").first().tap();
   await p.waitForSelector(".pr-puertas");

@@ -19,7 +19,9 @@ const [base, carpeta, ancho, idioma, datos] = process.argv.slice(3);
       const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = w.nextNode(); n; n = w.nextNode()) {
         const t = n.textContent.trim();
-        if (t && visible(n.parentElement) && !n.parentElement.closest("script,style")) out.add(t);
+        // `.pl pre`: las instrucciones de un plugin, que escribe su autor (la de leyes cita las españolas). Llegan
+        // cuando llegan: si lo hacían antes de desplegar la ficha, se leían y la prueba fallaba a ratos.
+        if (t && visible(n.parentElement) && !n.parentElement.closest("script,style,.pl pre")) out.add(t);
       }
       for (const el of document.querySelectorAll("[aria-label],[title],[placeholder]")) {
         if (!visible(el)) continue;

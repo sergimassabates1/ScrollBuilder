@@ -26,6 +26,7 @@ const [base, carpeta] = process.argv.slice(3);
   out.chip = await p.textContent(".pl-ac-sobre");
   out.borrador = await p.inputValue(".pl-ac-campo");
   await p.screenshot({ path: `${carpeta}/acoplado-390.png` });
+  await p.locator(".pl-ac-proy option").first().waitFor({ state: "attached" }); // si no, el clic podía perderse
   await p.fill(".pl-ac-campo", "Hazlo más corto");
   await p.click(".pl-ac-enviar");
   await p.locator(".pl-ac-estado[data-e=ok]").waitFor();

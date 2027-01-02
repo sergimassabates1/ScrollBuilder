@@ -52,3 +52,29 @@ def test_con_otra_bateria_en_marcha_espera_su_turno(tmp_path: Path) -> None:
         finally:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
+
+
+@pytest.mark.parametrize(
+    ("nucleos", "gb", "procesos"),
+    [
+        (1, 2, 1),  # un equipo pequeño, como antes: la mitad de los núcleos
+        (8, 8, 4),
+        (20, 64, 10),
+        (32, 64, 24),  # con muchos núcleos, más de 10
+        (32, 30, 15),  # pero uno por cada 2 GB libres
+        (32, 4, 10),  # sin bajar de lo de antes
+        (32, 0, 10),  # sin saber la memoria (sin /proc/meminfo)
+    ],
+)
+def test_procesos_segun_el_equipo(nucleos: int, gb: int, procesos: int) -> None:
+    """Con el tope fijo de 10, un equipo de 32 hilos tardaba 15 minutos en la batería (SB-928)."""
+    texto = GUION.read_text()
+    funcion = texto[texto.index("procesos() {") : texto.index("\ndeclare -a NOMBRES")]
+    r = subprocess.run(
+        ["bash", "-c", f"{funcion}\nprocesos {nucleos} {gb}"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert r.stdout.strip() == str(procesos)

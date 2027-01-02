@@ -108,6 +108,21 @@ mkdir -p "$FALSO"
 printf '#!/bin/sh\n[ "$1" = "auth" ] && echo "{\\"loggedIn\\": true}" || echo "2.0.0 (falso)"\n' > "$FALSO/claude"
 chmod +x "$FALSO/claude"
 
+# Procesos de pytest según <núcleos> y <GB de memoria libre>. En paralelo: en serie son más de una hora.
+# Hasta 20 núcleos, la mitad y como mucho 10. Por encima, tres de cada cuatro (como mucho 24, y uno por
+# cada 2 GB libres, sin bajar de 10): los tests esperan mucho más de lo que calculan.
+procesos() {
+  local nucleos="$1" gb="$2" n mas
+  n=$((nucleos / 2)); [ "$n" -gt 10 ] && n=10
+  if [ "$nucleos" -gt 20 ]; then
+    mas=$((nucleos * 3 / 4)); [ "$mas" -gt 24 ] && mas=24
+    [ "$mas" -gt $((gb / 2)) ] && mas=$((gb / 2))
+    [ "$mas" -gt "$n" ] && n=$mas
+  fi
+  [ "$n" -lt 1 ] && n=1
+  echo "$n"
+}
+
 declare -a NOMBRES RESULTADOS SEGUNDOS
 paso() { # paso "<nombre>" <comando…> — corre el comando en el paquete del clon y apunta resultado y tiempo
   local nombre="$1"; shift
@@ -192,9 +207,10 @@ paso "uv sync (app instalada)" bash -c 'uv python install 3.13 && uv sync --rein
 paso "ruff check" uv run ruff check .
 paso "ruff format --check" uv run ruff format --check .
 paso "mypy" uv run mypy
-# En paralelo: en serie son unos 14 minutos. Como mucho la mitad de los núcleos, y nunca más de 10.
-N=$(($(getconf _NPROCESSORS_ONLN) / 2)); [ "$N" -gt 10 ] && N=10; [ "$N" -lt 1 ] && N=1
-paso "pytest (todo)" uv run --with pytest-xdist==3.8.0 pytest -n "$N"
+MEMORIA_GB="$(awk '/^MemAvailable:/ {print int($2 / 1048576)}' /proc/meminfo 2> /dev/null)"
+N="$(procesos "$(getconf _NPROCESSORS_ONLN)" "${MEMORIA_GB:-0}")"
+# `loadgroup`: los tests que comparten un montaje de módulo van juntos (`tests/agrupar.py`).
+paso "pytest (todo)" uv run --with pytest-xdist==3.8.0 pytest -n "$N" --dist loadgroup
 paso "test_sin_credenciales" uv run pytest tests/test_sin_credenciales.py
 paso "sin datos de nadie en el repo" sin_datos
 paso "paquete: uv tool install + --help" bash -c 'uv tool install . && bandeja --help'

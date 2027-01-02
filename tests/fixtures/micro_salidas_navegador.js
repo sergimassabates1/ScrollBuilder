@@ -7,7 +7,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const [width, height] = (tam || "375x667").split("x").map(Number);
 const MOVIL = { width, height };
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const out = { errores: [], filas: {} };
   const ctx = await b.newContext({ permissions: ["microphone"], serviceWorkers: "block", viewport: MOVIL, hasTouch: true, isMobile: true });
   await ctx.addInitScript(() => {

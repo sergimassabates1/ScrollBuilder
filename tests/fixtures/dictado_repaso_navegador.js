@@ -5,7 +5,7 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["microphone"] });
   const p = await ctx.newPage();
   const out = { errores: [] };

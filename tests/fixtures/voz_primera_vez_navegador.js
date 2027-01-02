@@ -5,7 +5,7 @@ const { quitar } = require("./rutas");
 const [base, carpeta] = process.argv.slice(3);
 
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, permissions: ["microphone"] })).newPage();
   const errores = [];
   p.on("pageerror", (e) => errores.push(e.message));

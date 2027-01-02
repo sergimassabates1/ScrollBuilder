@@ -5,7 +5,7 @@ const { quitar } = require("./rutas.js");
 const [base] = [process.argv[3]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const out = { errores: [], casos: {}, pedidas: {}, siguen: {} };
   let p;
   /* Cada llamada, un móvil limpio (nada guardado de antes). */

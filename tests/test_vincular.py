@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from puertos import libre
 from starlette.testclient import TestClient
 from test_acceso import PASS, _login
 from test_cuentas import SERVICIO, ServicioFalso, _app
@@ -24,12 +25,6 @@ from bandeja.cuentas import Cuentas, ErrorCuenta
 @pytest.fixture
 def servicio() -> ServicioFalso:
     return ServicioFalso()
-
-
-def _puerto() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
 
 
 def _pedir(url: str, cuerpo: dict[str, Any] | None = None, host: str = "") -> tuple[int, str]:
@@ -46,7 +41,7 @@ def test_vincula_sin_servidor_y_la_cuenta_queda_como_unica_entrada(
     tmp_path: Path, servicio: ServicioFalso, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cuentas = Cuentas(tmp_path, SERVICIO, pedir=servicio)
-    puerto = _puerto()
+    puerto = libre()
     salida: list[str] = []
     abierto = threading.Event()
 
@@ -83,7 +78,7 @@ def test_vincula_sin_servidor_y_la_cuenta_queda_como_unica_entrada(
 
 def test_sin_respuesta_no_vincula(tmp_path: Path, servicio: ServicioFalso) -> None:
     cuentas = Cuentas(tmp_path, SERVICIO, pedir=servicio)
-    assert vincular.vincular(cuentas, _puerto(), "PC", espera=0.1) is False
+    assert vincular.vincular(cuentas, libre(), "PC", espera=0.1) is False
     assert not cuentas.vinculada
 
 
@@ -100,7 +95,7 @@ sys.exit(0 if vincular.vincular(cuentas, int(sys.argv[2]), "PC", cancelable=True
 
 @pytest.mark.parametrize("escrito", [b"cancel\n", b""], ids=["cancelar", "ventana-cerrada"])
 def test_cancelar_o_cerrar_la_entrada_suelta_el_puerto(tmp_path: Path, escrito: bytes) -> None:
-    puerto = _puerto()
+    puerto = libre()
     r = subprocess.run(  # `input` se escribe y se cierra; sin cancelar esperaría 10 minutos
         [sys.executable, "-c", CON_ENTRADA, str(tmp_path), str(puerto)],
         input=escrito,

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from puertos import libre
 
 from bandeja import imagen
 from bandeja.imagen import proveedores as pv
@@ -621,11 +622,7 @@ def test_un_timeout_puede_haber_cobrado_y_cuenta_la_estimacion(tmp_path: Path) -
 
 
 def test_sin_conexion_no_llega_a_cobrar() -> None:
-    import socket
-
-    with socket.socket() as s:  # un puerto libre y cerrado: conexión rechazada
-        s.bind(("127.0.0.1", 0))
-        puerto = s.getsockname()[1]
+    puerto = libre()  # un puerto libre y cerrado: conexión rechazada
     with pytest.raises(pv.ErrorProveedor) as exc:
         pv.enviar_urllib(pv.Solicitud("GET", f"http://127.0.0.1:{puerto}/", timeout=2))
     assert exc.value.cobrado is False

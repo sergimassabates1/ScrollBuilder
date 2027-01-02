@@ -9,6 +9,7 @@ from pathlib import Path
 import casa
 import pytest
 import temporales
+from agrupar import agrupar
 
 # Temporales propios por sesión, antes de crear ninguno.
 temporales.aislar()
@@ -74,6 +75,10 @@ def _sin_tocar_claves() -> Generator[None]:
     nuevas = casa.accesos()[_claves_vistas:]
     _claves_vistas += len(nuevas)
     assert not nuevas, f"abre ficheros de claves: {sorted(set(nuevas))}"
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    agrupar(config, items)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:

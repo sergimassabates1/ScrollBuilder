@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import socket
 import struct
 import subprocess
 import threading
@@ -23,6 +22,7 @@ from typing import Any
 
 import pytest
 import uvicorn
+from puertos import libre
 
 import bandeja
 from bandeja.app import crear_app
@@ -155,9 +155,7 @@ def servidor(
         telemetria=telemetria,
         acceso=acceso,
     )
-    with socket.socket() as sk:
-        sk.bind(("127.0.0.1", 0))
-        puerto = sk.getsockname()[1]
+    puerto = libre()
     srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto, log_level="warning"))
     hilo = threading.Thread(target=srv.run, daemon=True)
     hilo.start()

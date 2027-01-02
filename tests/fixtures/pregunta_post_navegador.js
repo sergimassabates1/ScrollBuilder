@@ -33,7 +33,7 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   await post(1).locator(".pz-texto > .pz-mas").click(); // al final del porqué
   out.detalle.push(await det.isVisible());
   out.pildoras = await post(4).locator(".pildoras .pq-lbl").allTextContents();
-  await post(0).locator(".pq-op").first().click().catch(() => null);
+  await post(0).locator(".pq-op").first().click({ timeout: 1000 }).catch(() => null); // desactivada: no hay clic que esperar
   for (const tema of ["dark", "light"]) {
     await p.emulateMedia({ colorScheme: tema });
     for (const w of [390, 1280]) {

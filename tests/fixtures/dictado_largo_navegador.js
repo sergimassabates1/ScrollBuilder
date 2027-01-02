@@ -5,7 +5,7 @@ const [base, carpeta, modo] = process.argv.slice(3);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["microphone"] });
   const errores = [];
   await ctx.addInitScript(() => { // para poder cortar la conexión continua a mitad

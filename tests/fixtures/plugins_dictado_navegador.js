@@ -2,7 +2,7 @@
 const { chromium } = require(process.argv[2]);
 const [base, carpeta] = process.argv.slice(3);
 (async () => {
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-audio-output"] });
   const p = await (await b.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["microphone"], colorScheme: "light", reducedMotion: "reduce" })).newPage();
   const out = { errores: [], desborda: [] };
   p.setDefaultTimeout(20000);

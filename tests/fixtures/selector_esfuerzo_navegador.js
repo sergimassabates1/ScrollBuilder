@@ -47,7 +47,7 @@ const base = process.argv[3];
     o.boton = await p.$eval(".c-opciones > summary", (x) => x.title);
     await p.click(".c-opc-x");
     // Otra tarjeta del nivel no olvida el nivel; un modelo sin nivel no deja el hueco de las tarjetas.
-    await p.click(".c-volver").catch(() => null);
+    await p.click(".c-volver", { timeout: 2000 }).catch(() => null); // en ancho no está
     await p.getByRole("button", { name: /Nueva/ }).first().click();
     await p.click(".c-opciones > summary");
     await p.click('[data-nivel="medio"]');

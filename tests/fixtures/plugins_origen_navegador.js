@@ -38,6 +38,8 @@ const [base] = process.argv.slice(3);
   out.etiquetaConElSuyo = await p.locator(".pl-esp").count();
 
   await p.evaluate(() => window.SBT.setView("p-mio"));
+  // Al llegar los proyectos «Enviar» se apaga un segundo: un clic que pillara ese cambio se perdía.
+  await p.locator(".pl-ac-proy option").first().waitFor({ state: "attached" });
   await p.fill(".pl-ac-campo", "Hola desde debajo del plugin");
   out.chatDeDebajo = (await enviado(() => p.click(".pl-ac-enviar"))).data.espacio_origen || null;
 
