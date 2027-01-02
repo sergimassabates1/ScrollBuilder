@@ -13,18 +13,18 @@
 
   const corta = (url) => String(url || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
   const fecha = (at) => { const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/.exec(at || ""); return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null; };
-  const hora = (d) => d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const hora = (d, seg) => d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: seg ? "2-digit" : undefined });
   const dia = (d) => d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
   function hace(d) { // días de calendario
     const a = new Date(), b = new Date(d);
     a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
     return Math.round((a - b) / 864e5);
   }
-  function cuando(at) {
+  function cuando(at, seg) {
     const d = fecha(at);
     if (!d) return "";
     const n = hace(d);
-    return n === 0 ? `Hoy, ${hora(d)}` : n === 1 ? `Ayer, ${hora(d)}` : `${dia(d)}, ${hora(d)}`;
+    return n === 0 ? `Hoy, ${hora(d, seg)}` : n === 1 ? `Ayer, ${hora(d, seg)}` : `${dia(d)}, ${hora(d, seg)}`;
   }
   function volverA(at, puesta) {
     if (cuando(at) === cuando(puesta)) return "Volver a la anterior";
@@ -192,12 +192,12 @@
       };
       campo.addEventListener("keydown", (e) => { if (e.key === "Enter") guardar(); });
       const paso = (n, ...x) => h("li", { class: "pub-f" }, h("span", { class: "pub-n" }, String(n)), ...x);
-      return [...titulo(f.clave ? "Cambia la clave" : "Conecta tu Cloudflare", "Solo la primera vez. La clave se queda en tu equipo."),
+      return [...titulo(f.clave ? "Cambia la clave" : "Conecta tu Cloudflare", f.actual && !f.clave ? `${sigue(f)} La clave se queda en tu equipo.` : "Solo la primera vez. La clave se queda en tu equipo."),
         h("ol", { class: "pub-caja" },
           paso(1, h("span", { class: "pub-v" }, "Abre Cloudflare y crea una clave"), h("a", { class: "tlink pub-enlace", href: "https://dash.cloudflare.com/profile/api-tokens", target: "_blank", rel: "noopener noreferrer" }, logo({ tipo: "cloudflare" }), "Abrir ↗")),
           paso(2, h("span", { class: "pub-v" }, "Dale solo este permiso", h("small", {}, f.receta.destino.tipo === "workers" ? "Cuenta · Workers Scripts · Editar" : "Cuenta · Cloudflare Pages · Editar"))),
           paso(3, h("span", { class: "pub-v" }, "Cópiala y pégala aquí"))),
-        campo, pie(pri(S.ocupado === "clave" ? "Guardando…" : "Guardar la clave", guardar), enlace("Ahora no", () => { if (S.claves) { S.claves = false; pintar(); } else ahoraNo(); }))];
+        campo, pie(pri(S.ocupado === "clave" ? "Guardando…" : "Guardar la clave", guardar), enlace("Ahora no", () => { if (S.claves) { S.claves = false; pintar(); } else ahoraNo(); }), f.actual ? abajo(f, null) : null)];
     },
     revisar: (f) => mirar(f, titulo("Antes de publicar", f.actual ? `${sigue(f)} Apruébala para publicar otra vez.` : "Lo miras una vez. Después es un toque."), null),
     cambio: (f) => mirar(f, titulo("Míralo otra vez", `${queCambio(f.cambio)} ${sigue(f)}`.trim()), f.cambio),
@@ -206,7 +206,7 @@
     dudoso: (f) => [...titulo("Sin comprobar", f.fallo || (esPrivada(f) ? "La copia se quedó a medias." : `Se ha enviado, pero ${corta(url(f))} aún no enseña la versión nueva.`), "q"),
       pie(pri(esPrivada(f) ? "Poner los cambios" : "Publicar otra vez", () => publicar(f)), f.anterior ? boton(volverA(version(f, f.anterior).at, version(f, f.actual).at), () => volver(f, f.anterior)) : null, abajo(f, null))],
     nosalio: (f) => [...titulo(esPrivada(f) ? "No se ha podido preparar" : "No ha salido", `Tu web sigue con la versión de antes: ${cuando(version(f, f.actual).at)}.`, "r"), caja(fila("", f.fallo)),
-      pie(pri("Probar otra vez", () => publicar(f)), abrir(f, "btn"), dos(enlace(ARREGLAR, arreglar(f, f.fallo)), detalle(f)))],
+      pie(pri("Probar otra vez", () => publicar(f)), abrir(f, "btn"), dos(enlace(ARREGLAR, arreglar(f, f.fallo)), nube(f.receta.destino) ? enlace("Cambiar la clave", cambiarClave) : null, detalle(f)))],
     vuelta: (f) => {
       const ultima = f.versiones[f.versiones.length - 1], p = esPrivada(f);
       return [...(p ? titulo("Tu web privada", [...soloTu(f), " · la última está guardada"]) : titulo("Publicado", `${cuando(version(f, f.actual).at)} · la última está guardada`, "")), caja(destino(f, false, true)),
@@ -220,21 +220,33 @@
     fallo: (f) => [...titulo(esPrivada(f) ? "No se ha podido preparar" : "No se ha publicado", "No ha salido nada.", "r"), caja(fila("", f.fallo)),
       pie(pri("Probar otra vez", () => publicar(f)), dos(enlace(ARREGLAR, arreglar(f, f.fallo)), nube(f.receta.destino) ? enlace("Cambiar la clave", cambiarClave) : detalle(f)))],
     listo: (f) => (privada(f.receta.destino)
-      ? [...titulo("Tu web privada", `Solo la verás tú. ${f.actual ? sigue(f) : ""}`.trim()), caja(destino(f), sale(f)), pie(limite(f), pri("Crear mi enlace", () => publicar(f)), abajo(f, enlace("Ahora no", ahoraNo)))]
+      ? [...titulo("Tu web privada", `Solo la verás tú. ${f.actual ? sigue(f) : f.versiones.length ? "La has retirado: su enlace no abre." : ""}`.trim()), caja(destino(f), sale(f)), pie(limite(f), pri("Crear mi enlace", () => publicar(f)), abajo(f, f.versiones.length ? detalle(f) : enlace("Ahora no", ahoraNo)))]
       : [...titulo("Listo para publicar", `Aprobada. Sale a ${corta(f.receta.destino.url)}.`), caja(destino(f), sale(f)), pie(pri("Publicar", () => publicar(f)), detalle(f))]),
   };
 
   // --- el detalle ---------------------------------------------------------------------------------------
 
-  function abrirDetalle(f) {
-    const versiones = [...f.versiones].reverse().map((v) => fila("", f.versiones.some((o) => o !== v && cuando(o.at) === cuando(v.at)) ? `${cuando(v.at)}:${v.at.slice(13, 15)}` : cuando(v.at), "",
+  // Quitar la clave se confirma: después hay que ir a Cloudflare a por otra o tenerla apuntada.
+  function filaClave(f, confirmando) {
+    if (confirmando) {
+      return fila("", "¿Quitar la clave de este equipo?", "Para publicar tendrás que pegarla otra vez.", h("span", { class: "pub-acc" },
+        enlace("Sí, quitar", () => { hoja.close(); hacer("clave", () => mandar(f, "clave", { clave: "" }, "PUT")); }), enlace("Cancelar", () => abrirDetalle(f))));
+    }
+    return fila("Clave", f.clave || "Sin clave", "", h("span", { class: "pub-acc" },
+      nube(f.receta.destino) ? enlace("Cambiar", cambiarClave) : null, f.clave ? enlace("Quitar", () => abrirDetalle(f, true)) : null));
+  }
+
+  function abrirDetalle(f, quitando) {
+    const versiones = [...f.versiones].reverse().map((v) => fila("", f.versiones.some((o) => o !== v && cuando(o.at) === cuando(v.at)) ? cuando(v.at, true) : cuando(v.at), "",
       v.id === f.actual ? h("span", { class: "pub-d" }, f.publicada ? (privada(v.destino) ? "En uso" : "Publicada") : "Sin comprobar") : v.puedeVolver ? enlace("Volver a esta", () => volver(f, v.id)) : null));
+    const puesta = version(f, f.actual);
     poner(hoja, h("div", { class: "pub-hoja-d" },
       h("header", {}, h("h2", {}, "Detalle"), h("button", { class: "btn pub-x", type: "button", "aria-label": "Cerrar", onclick: () => hoja.close() }, "✕")),
-      caja(destino(f, false, !!(url(f) && esPrivada(f))), f.vista ? sale(f, null, true) : null, nube(f.receta.destino) ? fila("Clave", f.clave || "Sin clave", "", enlace("Cambiar", cambiarClave)) : null),
+      caja(destino(f, false, !!(url(f) && esPrivada(f))), f.vista ? sale(f, null, true) : null, nube(f.receta.destino) || f.clave ? filaClave(f, quitando) : null),
       versiones.length ? h("p", { class: "pub-sub" }, "Versiones") : null, versiones.length ? caja(...versiones) : null,
       versiones.length > 1 && !f.versiones.some((v) => v.puedeVolver) ? h("p", { class: "pub-sub" }, "Para volver atrás, aprueba primero.") : null,
       f.aprobada && !privada(f.receta.destino) ? caja(fila("", "Retirar la aprobación", "Volverá a preguntarte.", enlace("Retirar", () => { hoja.close(); hacer("retirar", () => mandar(f, "retirar")); }))) : null,
+      puesta && privada(puesta.destino) ? caja(fila("", "Retirar la web", "El enlace deja de abrirse. Las copias se guardan.", enlace("Retirarla", () => { hoja.close(); hacer("retirar", () => mandar(f, "retirar_web")); }))) : null,
       limite(f)));
     if (!hoja.isConnected) document.body.append(hoja);
     if (!hoja.open) hoja.showModal();
@@ -274,7 +286,7 @@
     else { estado = cual(S.f); dentro = VISTAS[estado](S.f); }
     nodo.dataset.estado = estado;
     const cabecera = S.pid && S.lista && S.lista.length > 1
-      ? h("div", { class: "pub-cab" }, enlace("‹ Todas", () => { S.pid = null; S.f = null; S.aviso = ""; pintar(); cargar(true); }), h("span", {}, (S.lista.find((p) => p.id === S.pid) || {}).nombre || "")) : null;
+      ? h("div", { class: "pub-cab" }, enlace(/*tr*/"‹ Todas", () => { S.pid = null; S.f = null; S.aviso = ""; pintar(); cargar(true); }), h("span", {}, (S.lista.find((p) => p.id === S.pid) || {}).nombre || "")) : null;
     poner(nodo, cabecera, S.aviso ? h("p", { class: "pub-aviso", role: "alert" }, S.aviso) : null, ...dentro);
     if (activo) { const n = [...nodo.querySelectorAll("button,a")].find((x) => x.textContent === activo && !x.disabled); if (n) n.focus({ preventScroll: true }); }
   }

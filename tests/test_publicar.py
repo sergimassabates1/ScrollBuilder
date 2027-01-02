@@ -282,7 +282,8 @@ def test_cloudflare_recibe_la_clave_por_el_entorno_y_no_la_devuelve(
 
 
 def test_la_conversacion_prepara_pero_no_publica_ni_aprueba() -> None:
-    assert publicar_mcp.ACCIONES == ("estado", "preparar")
+    # Quitar sí (`retirar_web`, `quitar_clave`); sacar algo fuera, nunca.
+    assert publicar_mcp.ACCIONES == ("estado", "preparar", "retirar_web", "quitar_clave")
 
 
 def test_api_pide_sesion_y_csrf(caso: Caso, tmp_path: Path) -> None:

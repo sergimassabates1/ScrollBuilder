@@ -82,12 +82,11 @@ Afterwards:
 - The site runs isolated: it cannot read your session or your projects. Still, code inside it could send out
   what the site itself holds: do not put code you do not trust in it.
 
-**Taking it down:** there is no button just for this. You can:
+**Taking it down:** **See details → Take the website down → Take down**. The link stops opening (“Nothing here”).
+The copies of the versions stay on your computer: **Create my link** puts it up again, and **See details → Go
+back to this one** brings back an earlier one. Removing the project also closes the link.
 
-- Remove the project: **Settings → By project → Remove project → Yes, remove**. The link stops opening
-  (“Nothing here”) and your folder, chats and tasks are not deleted. **Restore** brings it back.
-- Or, to keep the project, leave a blank page in the site and press **Apply the changes** (earlier versions
-  stay saved on your computer).
+You can also ask Claude in a chat of the project (“take my website down”).
 
 ## On your Cloudflare
 
@@ -121,9 +120,8 @@ Afterwards:
 3. Paste it in the app (not in the chat) and press **Save the key**.
 4. Check **Where to** and **What goes out**, and press **Approve and publish**.
 
-**If it says “Cloudflare didn't accept the key”:** **Change the key**. If you already had a published version,
-that button is not shown: go to **See details → Key → Change** and then **Try again**. If you move a site from
-Pages to Workers (or back), change the key too: the permission is different.
+**If it says “Cloudflare didn't accept the key”:** **Change the key** and then **Try again**. If you move a site
+from Pages to Workers (or back), change the key too: the permission is different.
 
 **The key:**
 
@@ -131,9 +129,9 @@ Pages to Workers (or back), change the key too: the permission is different.
   The app only shows you its last 4 characters. It is used to talk to Cloudflare and nothing else. The app
   stops Claude conversations from opening that folder, but it is not a wall: a program running on your computer
   could read it.
-- **To remove it:** delete or revoke it **in Cloudflare** (on your tokens page): that way it stops working. The
-  app has no button to delete it; so that it is not kept either, **See details → Key → Change**, type any word
-  (for example `deleted`) and **Save the key**. Removing the project does not delete it.
+- **To remove it:** **See details → Key → Remove → Yes, remove** (or ask Claude). It is deleted from your
+  computer; to make it stop working too, revoke it **in Cloudflare** (on your tokens page). Removing the project
+  does not delete it: remove the key first.
 
 ## Your server or a folder
 
@@ -192,6 +190,7 @@ browser:
 | What | How |
 |---|---|
 | Switching it on, private site, folder, going back, new file type warning, `.env` block, withdrawing approval, removing and restoring the project | Tried |
+| Taking the private site down, removing the key and “Change the key”, in Spanish and English | Tried in a browser, with a made-up key |
 | Server over SSH, Cloudflare Pages and Workers | Only with stand-ins: **not tried against a real server or account** |
 | Claude setting the site up from the chat | The button opens the request; the setup was simulated without using Claude |
 | macOS and a real phone | Not in this walk-through |

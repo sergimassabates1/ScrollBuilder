@@ -226,6 +226,15 @@ class Publicaciones:
             self._poner(pid, aprobado=None)
         return self.estado(pid)
 
+    def retirar_web(self, pid: str) -> dict[str, Any]:
+        """Cierra el enlace de una privada; las copias se quedan y se puede volver a ellas. Lo que
+        salió fuera está en su sitio y desde aquí no se quita."""
+        if self.web_privada(pid) is None:
+            raise ErrorPublicar(i18n.t("No hay ninguna web privada puesta."), "sin_web")
+        with self._unico(pid):
+            self._poner(pid, actual=None, publicada=False, fallo=None)
+        return self.estado(pid)
+
     def _receta(self, pid: str) -> dict[str, Any]:
         self._repo(pid)
         receta = self._doc(pid).get("receta")
@@ -561,7 +570,9 @@ class Publicaciones:
             corto = self._corto(pid, doc)
             privada = es_privada((doc.get("receta") or {}).get("destino"))
             # Una privada no pide el sí: su carta es la que avisa de que está lista y nunca salió.
-            if not (corto == "aprobar" or (privada and corto == "lista" and not doc.get("actual"))):
+            if not (
+                corto == "aprobar" or (privada and corto == "lista" and not doc.get("versiones"))
+            ):
                 continue
             key = f"w:{pid}:{self.firma_receta(pid, doc['receta'])}"
             apartada = self.store.get(bandeja.MAZO, key)

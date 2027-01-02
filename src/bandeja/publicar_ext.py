@@ -5,6 +5,7 @@
 - `PUT  /api/publicar/{id}/receta`: la receta (también `publicar_web` desde una conversación).
 - `PUT  /api/publicar/{id}/clave` `{clave}`: la del destino; vacía, desconecta.
 - `POST /api/publicar/{id}/aprobar` `{firma}` y `/retirar`.
+- `POST /api/publicar/{id}/retirar_web`: cierra el enlace de una web privada.
 - `POST /api/publicar/{id}/publicar` y `/volver` `{version?}`.
 - `GET  /w/{id}/…`: la web privada (`publicar_privada`). La página es nuestra y no dice nada; lo de
   la web (`/w/{id}/_pagina`, `/w/{id}/_estado`) pide la sesión.
@@ -170,6 +171,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         _ruta("clave", _clave, "PUT"),
         _ruta("aprobar", lambda i, c: p.aprobar(i, str(c.get("firma") or "")), "POST"),
         _ruta("retirar", lambda i, _c: p.retirar(i), "POST"),
+        _ruta("retirar_web", lambda i, _c: p.retirar_web(i), "POST"),
         _ruta("publicar", lambda i, _c: p.publicar(i), "POST"),
         _ruta("volver", _volver, "POST"),
         *_privadas(n, p),

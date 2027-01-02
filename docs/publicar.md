@@ -82,12 +82,11 @@ Después:
 - La web va aislada: no puede leer tu sesión ni tus proyectos. Aun así, un código que lleve dentro podría
   enviar fuera lo que la propia web contiene: no metas en ella código en el que no confíes.
 
-**Retirarla:** no hay un botón solo para esto. Puedes:
+**Retirarla:** **Ver detalle → Retirar la web → Retirarla**. El enlace deja de abrirse («Aquí no hay nada»). Las
+copias de las versiones se quedan en tu ordenador: con **Crear mi enlace** la vuelves a poner, y en **Ver
+detalle → Volver a esta** recuperas una anterior. Quitar el proyecto también cierra el enlace.
 
-- Quitar el proyecto: **Ajustes → Por proyecto → Quitar proyecto → Sí, quitar**. El enlace deja de abrirse
-  («Aquí no hay nada») y tu carpeta, tus chats y tus tareas no se borran. Con **Recuperar**, vuelve.
-- O, si quieres seguir con el proyecto, dejar en la web una página en blanco y pulsar **Poner los cambios**
-  (las versiones anteriores siguen guardadas en tu ordenador).
+También puedes pedírselo a Claude en un chat del proyecto («retira mi web»).
 
 ## En tu Cloudflare
 
@@ -121,9 +120,8 @@ Después:
 3. Pégala en la app (no en el chat) y pulsa **Guardar la clave**.
 4. Mira **A dónde** y **Qué sale**, y pulsa **Aprobar y publicar**.
 
-**Si dice «Cloudflare no ha aceptado la clave»:** **Cambiar la clave**. Si ya tenías una versión publicada,
-ese botón no sale: entra en **Ver detalle → Clave → Cambiar** y después **Probar otra vez**. Si pasas una web
-de Pages a Workers (o al revés), cambia también la clave: el permiso es otro.
+**Si dice «Cloudflare no ha aceptado la clave»:** **Cambiar la clave** y después **Probar otra vez**. Si pasas
+una web de Pages a Workers (o al revés), cambia también la clave: el permiso es otro.
 
 **La clave:**
 
@@ -131,9 +129,9 @@ de Pages a Workers (o al revés), cambia también la clave: el permiso es otro.
   puede leer. La app solo te enseña sus 4 últimos caracteres. Se usa para hablar con Cloudflare y nada más.
   La app impide a las conversaciones de Claude abrir esa carpeta, pero no es un muro: un programa que se
   ejecute en tu equipo podría leerla.
-- **Para quitarla:** bórrala o revócala **en Cloudflare** (en la página de tus tokens): así deja de valer. La
-  app no tiene botón para borrarla; para que tampoco quede guardada, **Ver detalle → Clave → Cambiar**, escribe
-  cualquier palabra (por ejemplo `borrada`) y **Guardar la clave**. Quitar el proyecto no la borra.
+- **Para quitarla:** **Ver detalle → Clave → Quitar → Sí, quitar** (o pídeselo a Claude). Se borra de tu
+  ordenador; para que además deje de valer, revócala **en Cloudflare** (en la página de tus tokens). Quitar el
+  proyecto no la borra: quítala antes.
 
 ## Tu servidor o una carpeta
 
@@ -194,6 +192,7 @@ el tamaño de un móvil:
 | Qué | Cómo |
 |---|---|
 | Encenderlo, web privada, carpeta, volver atrás, aviso de fichero nuevo, bloqueo de `.env`, retirar la aprobación, quitar y recuperar el proyecto | Probado |
+| Retirar la web privada, quitar la clave y «Cambiar la clave», en español e inglés | Probado en navegador, con una clave inventada |
 | Servidor por SSH, Cloudflare Pages y Workers | Solo con sustitutos: **sin probar contra un servidor o una cuenta reales** |
 | Que Claude prepare la web desde el chat | El botón abre el encargo; la preparación se simuló sin gastar Claude |
 | macOS y un móvil de verdad | No en este recorrido |

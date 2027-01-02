@@ -126,7 +126,7 @@ const { chromium } = require(playwright);
   app.texto = await ap.innerText(".pub");
   await ap.getByRole("button", { name: "Ver detalle" }).click();
   app.detalle = await ap.innerText(".pub-hoja");
-  app.horas = (await ap.locator(".pub-hoja .pub-caja:last-of-type .pub-v").allInnerTexts()).map((t) => t.trim());
+  app.horas = (await ap.locator(".pub-hoja .pub-caja").nth(1).locator(".pub-v").allInnerTexts()).map((t) => t.trim());
   await ap.keyboard.press("Escape");
   await ap.getByRole("button", { name: "Volver a la anterior" }).click();
   await estado("vuelta");

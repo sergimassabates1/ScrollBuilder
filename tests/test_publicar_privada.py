@@ -6,12 +6,13 @@ import base64
 import time
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import publicar, publicar_privada
+from bandeja import demos_mcp, publicar, publicar_mcp, publicar_privada
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, ScopeCfg
@@ -191,3 +192,52 @@ def test_un_si_de_antes_no_vale_tras_pasar_por_privada(tmp_path: Path, cfg: Conf
     with pytest.raises(publicar.ErrorPublicar) as error:
         p.publicar("web")
     assert error.value.codigo == "aprobar"
+
+
+def test_retirar_la_web_privada_la_cierra_y_guarda_las_copias(tmp_path: Path, cfg: Config) -> None:
+    store = Store(tmp_path / "s.db")
+    p = publicar.Publicaciones(store, cfg)
+    p.preparar("web", PRIVADA)
+    version = p.publicar("web")["actual"]
+    f = p.retirar_web("web")
+    assert f["actual"] is None and not f["publicada"] and p.web_privada("web") is None
+    assert [v["id"] for v in f["versiones"]] == [version] and f["versiones"][0]["puedeVolver"]
+    assert p.lista()[0]["estado"] == "lista"
+    assert not p.pendientes(None, p.reloj())  # la retiraste tú: el Feed no te la vuelve a ofrecer
+    c = _cliente(tmp_path, cfg, store)
+    assert c.post("/api/publicar/web/retirar_web").status_code == 401
+    r = c.post("/login", json={"usuario": "ana", "password": "s3creta-larga"})
+    csrf = {"x-csrf": r.json()["csrf"]}
+    assert c.get("/w/web/_estado").status_code == 404
+    p.volver("web", version)
+    assert p.web_privada("web")
+    r = c.post("/api/publicar/web/retirar_web", headers=csrf)
+    assert r.status_code == 200 and p.web_privada("web") is None
+    with pytest.raises(publicar.ErrorPublicar):
+        p.retirar_web("web")  # ya no hay nada puesto
+
+
+def test_una_web_de_fuera_no_se_retira_desde_aqui(tmp_path: Path, cfg: Config) -> None:
+    p = publicar.Publicaciones(Store(tmp_path / "s.db"), cfg, responde=lambda _u, _v: True)
+    fuera = {"tipo": "carpeta", "ruta": str(tmp_path / "servido"), "url": "http://127.0.0.1:1"}
+    p.preparar("web", {**PRIVADA, "destino": fuera})
+    p.aprobar("web", p.estado("web")["firma"])
+    p.publicar("web")
+    with pytest.raises(publicar.ErrorPublicar):
+        p.retirar_web("web")
+    assert p.estado("web")["publicada"]
+
+
+def test_claude_retira_la_web_y_borra_la_clave_si_se_lo_piden(
+    tmp_path: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = Store(tmp_path / "s.db")
+    p = publicar.Publicaciones(store, cfg)
+    p.preparar("web", PRIVADA)
+    p.publicar("web")
+    p.poner_clave("web", "cf-de-ejemplo-9a2c")
+    monkeypatch.setattr(demos_mcp, "_nucleo", lambda: SimpleNamespace(store=store, cfg=cfg))
+    for accion in ("retirar_web", "quitar_clave"):
+        r = publicar_mcp.HERRAMIENTAS.llamar("publicar_web", {"accion": accion, "proyecto": "web"})
+        assert r and not r["isError"]
+    assert p.web_privada("web") is None and p.estado("web")["clave"] is None

@@ -1,5 +1,5 @@
 """La herramienta MCP `publicar_web`: preparar la receta y mirar cómo va. **No publica ni aprueba**:
-eso lo hace la persona en la app."""
+eso lo hace la persona en la app. Sí puede quitar: retirar una privada y borrar la clave."""
 
 from __future__ import annotations
 
@@ -9,11 +9,12 @@ from bandeja import demos_mcp, i18n, publicar
 
 HERRAMIENTA = "publicar_web"
 NOMBRE_COMPLETO = f"mcp__bandeja__{HERRAMIENTA}"
-ACCIONES = ("estado", "preparar")
+ACCIONES = ("estado", "preparar", "retirar_web", "quitar_clave")
 
 DESCRIPCION = (
-    "La publicación de la web de un proyecto. `accion`: `estado` o `preparar`, que guarda la "
-    "receta: "
+    "La publicación de la web de un proyecto. `accion`: `estado`; `retirar_web` (cierra el enlace "
+    "de una web privada; las copias se guardan) y `quitar_clave` (borra la clave de Cloudflare "
+    "del equipo), solo si la persona lo pide; o `preparar`, que guarda la receta: "
     "`destino` ({tipo: privada} | {tipo: carpeta, ruta, url} | {tipo: servidor, servidor, ruta, "
     "url} | {tipo: cloudflare, proyecto, cuenta, url} (Pages) | {tipo: workers, proyecto, cuenta, "
     "url} (un Worker que ya existe y es solo una web; `proyecto` es su `name`, y si su "
@@ -90,6 +91,12 @@ class Herramienta:
         pid = demos_mcp._proyecto(n, args)
         if accion == "estado":
             return _resumen(p.estado(pid))
+        if accion == "retirar_web":
+            p.retirar_web(pid)
+            return i18n.t("Web retirada: su enlace ya no se abre. Las copias se guardan.")
+        if accion == "quitar_clave":
+            p.poner_clave(pid, None)
+            return i18n.t("Clave borrada de este equipo. Para anularla, revócala en Cloudflare.")
         campos = ("destino", "carpeta")
         return _resumen(p.preparar(pid, {k: args[k] for k in campos if args.get(k) is not None}))
 

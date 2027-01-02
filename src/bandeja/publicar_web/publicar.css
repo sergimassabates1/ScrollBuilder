@@ -16,6 +16,8 @@ small .pub-p{width:8px;height:8px;margin-right:var(--e1)}
 .pub-v{flex:1;min-width:0;overflow-wrap:anywhere}
 .pub-v b{font-weight:600}
 .pub-v small{display:block;color:var(--muted);font-size:var(--letra-1)}
+.pub-acc{display:flex;flex:none;gap:var(--e3)}
+.pub-acc>*{min-width:44px;border:0;background:transparent;cursor:pointer}
 .pub-d{flex:none;color:var(--muted);font-size:var(--letra-1)}
 .pub .pub-copiar,.pub-hoja .pub-copiar{flex:none;min-width:44px;border:0;background:transparent;cursor:pointer}
 .pub-m{display:inline-block;width:20px;color:var(--muted)}
