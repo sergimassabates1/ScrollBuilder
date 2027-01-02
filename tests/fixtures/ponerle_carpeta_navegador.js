@@ -52,7 +52,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await crear();
   await otro.waitFor({ state: "detached" });
   out.ajustes = await otro.count();
-  await p.waitForTimeout(500);
+  // La fila se va antes de que Ajustes termine de recargar: el foco vuelve al acabar, que con carga tarda.
+  await p.waitForFunction(() => document.activeElement !== document.body).catch(() => null);
   out.focos.push(await p.evaluate(() => (document.activeElement === document.body ? "BODY" : "BODY no")));
   // Con Ajustes ya cargado: llega otro, y se le pone carpeta desde «En directo».
   const huerto = p.locator('[data-sin-carpeta="huerto"]');

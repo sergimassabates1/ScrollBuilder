@@ -195,6 +195,14 @@ def guion(
     nombre: str, url: str, carpeta: Path, timeout: int = 240, extra: list[str] | None = None
 ) -> dict[str, Any]:
     """Corre un guion de Playwright de `fixtures/` y devuelve el JSON de su última línea."""
+    entorno = {**os.environ, **IDIOMA}
+    # El Chromium de las pruebas está en inglés y la app en español: la línea que ofrece cambiar de idioma
+    # (SB-938) saldría en todos los guiones. Se da por contestada salvo en el suyo.
+    if nombre != "idioma_movil_navegador.js":
+        previo = entorno.get("NODE_OPTIONS", "")
+        entorno["NODE_OPTIONS"] = (
+            f'{previo} --require "{FIXTURES / "sin_oferta_idioma.js"}"'.strip()
+        )
     r = subprocess.run(
         [
             "node",
@@ -208,7 +216,7 @@ def guion(
         text=True,
         timeout=timeout,
         check=False,
-        env={**os.environ, **IDIOMA},
+        env=entorno,
     )
     assert r.returncode == 0, r.stderr
     salida: dict[str, Any] = json.loads(r.stdout.strip().splitlines()[-1])

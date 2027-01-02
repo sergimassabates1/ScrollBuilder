@@ -13,6 +13,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **«En directo» ya no contradice al Feed.** Si el Feed tiene algo esperándote, «Te esperan a ti» lo dice y te lleva allí, y no sale «0 proyectos». El «Primer paso» se retira cuando ya le has pedido algo a Claude en ese proyecto.
 - **En inglés, los días se leen en su orden.** La lista de conversaciones decía «31 Thursday»; ahora «Thursday 31». Igual en el aviso de cuándo se renueva o se acaba tu semana y en «Lanza tu Marca» al mover una publicación.
 - **Cada versión lleva otra vez el instalador de Ubuntu (`.deb`).** Se descarga siempre del mismo enlace, y al instalar usa el instalador de la última versión (comprobado), no el que traía el paquete.
+- **Si tu móvil está en otro idioma, la app te ofrece cambiarlo.** Con el navegador en español y la app en inglés (o al revés) sale abajo una línea, en el idioma del navegador, con «Cambiar» y «No, gracias». Lo que contestes no se vuelve a preguntar en ese dispositivo; cambiarlo vale para todos.
 - Al girar el móvil, la app sigue siendo la del móvil: el dictado no se corta y las demos y sus vídeos se siguen viendo.
 
 - **Publicar carga menos el equipo y tarda menos.** La cola prueba hasta 8 cambios de una sola vez (antes, 3), las revisiones ya no repiten todas las pruebas y nunca corren dos baterías completas a la vez.

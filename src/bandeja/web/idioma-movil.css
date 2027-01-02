@@ -1,0 +1,21 @@
+/* La línea que ofrece el idioma del navegador (SB-938): fija abajo, y el contenido le deja el hueco. */
+.oi{position:fixed;left:var(--ancho-barra);right:0;bottom:0;z-index:16;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:var(--e2) var(--e4);padding:var(--e2) var(--e4);background:var(--bg);color:var(--text);border-top:1px solid var(--line);text-align:center}
+.oi-texto{margin:0;min-width:0;font-size:var(--letra-2)}
+.oi-texto b,.oi-texto small{display:block}
+.oi-texto b{font-weight:600}
+.oi-texto small{color:var(--muted);font-size:var(--letra-1)}
+.oi-fallo:empty{display:none !important}
+.oi-texto .oi-fallo{color:var(--peligro-texto)}
+.oi-botones{display:flex;gap:var(--e2)}
+.oi-botones .btn{min-height:44px}
+:root.con-oferta-idioma .app:not(.flota)>.main>#content{margin-bottom:var(--idioma-alto,0px)}
+:root.con-oferta-idioma .mic-suelto{bottom:calc(24px + var(--idioma-alto,0px))} /* el micrófono suelto, por encima de la línea */
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
+.oi{left:0;bottom:calc(var(--bbar-h,0px) + 1px);flex-direction:column} /* + 1: el borde de la barra */
+/* El micrófono asoma sobre el centro de la barra: los dos botones, a sus lados. */
+body:has(.app.con-mic) .oi-botones{display:grid;grid-template-columns:1fr 1fr;column-gap:88px;align-self:stretch}
+body:has(.app.con-mic) .oi-botones .btn:first-child{justify-self:end}
+body:has(.app.con-mic) .oi-botones .btn:last-child{justify-self:start}
+:root.teclado .oi{display:none}
+:root.teclado.con-oferta-idioma .app>.main>#content{margin-bottom:0}
+}
