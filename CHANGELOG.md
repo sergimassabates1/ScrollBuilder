@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Al encender las tareas automáticas desde «En directo», lo que acabas de pedir empieza ya.** Antes esperaba 5 minutos; desde la carta «Encender y empezar» ya arrancaba al momento.
 - **Las imágenes que genera Codex se ven.** Salen como tarjeta en la conversación y en el Feed. Hace falta un plan de ChatGPT de pago: con el gratuito, Codex no genera imágenes.
 - **Lo que aún no está instalado ya no sale como «en producción».** Tras reinstalar, Claude podía seguir consultando con una copia vieja del programa; ahora la actualización sola lo vuelve a poner al día.
 - **Con la fusión apagada, tampoco se fusiona dando un rodeo.** Se deniegan `gh -R … pr merge`, hacerlo dentro de `sh -c` o `bash -c`, `gh api …/pulls/N/merge` al escribir y GraphQL. Con la fusión encendida, `--admin` se deniega también así. Comprobar si un PR está fusionado sigue igual.

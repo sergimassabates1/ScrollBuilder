@@ -6,10 +6,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from starlette.testclient import TestClient
 from test_automaticas import Mundo, m  # noqa: F401
 from test_automaticas_web import _cliente
 
+import bandeja.app
 from bandeja import automaticas, ofrecer_automaticas, piezas, plataforma_mcp, solo_carpeta
+from bandeja.app import crear_app
+from bandeja.auth import Auth, crear_usuario
 from bandeja.extensiones import Extension, Registro
 
 
@@ -158,3 +162,78 @@ def test_la_ruta_exige_ids_y_respuesta(tmp_path: Path) -> None:
     assert c.post("/api/automaticas/ofrecer", json={}, headers=h).status_code == 400
     r = c.post("/api/automaticas/ofrecer", json={"ids": ["T-1"], "empezar": True}, headers=h)
     assert r.status_code == 200, r.text
+
+
+def _desde_directo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, x: Mundo, proyectos: list[str]
+) -> None:
+    """Enciende por la ruta de «En directo», sobre el tablero y la hora de `x`."""
+
+    async def nada(nucleo: Any) -> None:  # la pasada la da el test
+        return None
+
+    monkeypatch.setattr(ofrecer_automaticas, "arrancar_ya", nada)
+    (tmp_path / "web").mkdir(exist_ok=True)
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<p>hola</p>", encoding="utf-8")
+    cfg = x.nucleo.cfg
+    monkeypatch.setattr(bandeja.app, "_ahora", lambda: x.ahora)
+    crear_usuario(cfg.auth_path, "ana", "clave-larga-de-prueba")
+    app = crear_app(
+        x.store,
+        None,  # type: ignore[arg-type]
+        Auth(cfg.auth_path),
+        cfg,
+        static_dir=static,
+    )
+    c = TestClient(app, base_url="http://localhost")
+    r = c.post("/login", json={"usuario": "ana", "password": "clave-larga-de-prueba"})
+    cuerpo = {"if_version": automaticas.leer(x.store).version, "proyectos": proyectos}
+    h = {"x-csrf": r.json()["csrf"]}
+    r = c.put("/api/automaticas/proyectos", json=cuerpo, headers=h)
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("ahora_no", [False, True])
+def test_al_encender_desde_en_directo_lo_recien_pedido_empieza(
+    m: Mundo,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ahora_no: bool,
+) -> None:
+    _pedir(m)
+    if ahora_no:  # encender a mano después manda sobre el «Ahora no» de la carta
+        ofrecer_automaticas.contestar(m.store, m.nucleo.cfg, Registro(), ["T-1"], False, m.ahora)
+    _desde_directo(tmp_path, monkeypatch, m, ["web"])
+    assert m.pasada(0)  # sin adelantar el reloj
+    assert m.datos("T-1")["status"] == "running"
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [{"source": "ia:cpo"}, {"owner": "yo"}, {"later": True}, {"blockedBy": ["T-9"]}],
+)
+def test_encender_desde_en_directo_no_firma_lo_que_no_empezaria(
+    m: Mundo,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    datos: dict[str, Any],
+) -> None:
+    m.tarea("T-9", owner="yo")
+    _pedir(m, **datos)
+    antes = m.datos("T-1")
+    _desde_directo(tmp_path, monkeypatch, m, ["web"])
+    assert m.datos("T-1") == antes
+
+
+def test_guardar_desde_en_directo_sin_encender_nada_no_toca_las_tareas(
+    m: Mundo,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    m.encender("web")
+    _pedir(m)
+    antes = m.datos("T-1")
+    _desde_directo(tmp_path, monkeypatch, m, ["web"])
+    assert m.datos("T-1") == antes

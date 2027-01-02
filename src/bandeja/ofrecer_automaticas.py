@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -45,14 +45,15 @@ def _rechazadas(store: Store) -> set[str]:
 
 
 def sin_empezar(
-    store: Store, cfg: Config, registro: Registro, ahora: datetime
+    store: Store, cfg: Config, registro: Registro, ahora: datetime, *, con_rechazadas: bool = False
 ) -> list[tuple[str, dict[str, Any]]]:
-    """Las que la persona pidió, que solo esperan a que se encienda su proyecto."""
+    """Las que la persona pidió, que solo esperan a que se encienda su proyecto. Las que
+    contestó «Ahora no» ya no se ofrecen; `con_rechazadas` las cuenta."""
     if registro.lanza_tareas() or solo_carpeta.activo(cfg) or apagado.modo(store) != "encendido":
         return []
     activos = set(automaticas.leer(store).proyectos)
     frenos = bloqueos.leer(store)
-    vistas = _rechazadas(store)
+    vistas = set() if con_rechazadas else _rechazadas(store)
 
     def espera(t: dict[str, Any]) -> bool:
         return (
@@ -153,17 +154,22 @@ def contestar(
         if_version=a.version,
         conocidos=cfg.scopes,
     )
-    for tid in suyas:
+    soltar(store, suyas, ahora)
+    return True
+
+
+def soltar(store: Store, ids: Iterable[str], ahora: datetime) -> None:
+    """La persona acaba de encender su proyecto: lo escrito al crearlas ya no las retiene unos
+    minutos."""
+    for tid in ids:
         doc = store.get("tasks", tid)
         if doc is None:
             continue
-        # La persona acaba de decidir: lo escrito al crearla ya no la retiene unos minutos
         accion = {"at": iso(ahora), "by": "yo", "summary": i18n.t("Encender y empezar")}
         try:
             store.update("tasks", tid, {"lastAction": accion}, doc["version"])
         except VersionConflict:
             log.info(i18n.t("%s: cambió a la vez; empezará en cuanto quede quieta"), tid)
-    return True
 
 
 async def arrancar_ya(nucleo: Nucleo) -> None:

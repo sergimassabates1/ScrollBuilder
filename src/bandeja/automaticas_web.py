@@ -126,13 +126,19 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         solo_sin_otro_lanzador()
         body = await leer_json(request)
         antes = set(automaticas.leer(nucleo.store).proyectos)
+        # Antes de encender: después ya no cuentan como «sin empezar»
+        esperaban = ofrecer_automaticas.sin_empezar(
+            nucleo.store, nucleo.cfg, registro, ahora(), con_rechazadas=True
+        )
         automaticas.encender(
             nucleo.store,
             proyectos=body.get("proyectos"),
             if_version=version(body),
             conocidos=nucleo.cfg.scopes,
         )
-        if set(automaticas.leer(nucleo.store).proyectos) - antes:
+        if nuevos := set(automaticas.leer(nucleo.store).proyectos) - antes:
+            suyas = [tid for tid, t in esperaban if t["scope"] in nuevos]
+            ofrecer_automaticas.soltar(nucleo.store, suyas, ahora())
             en_segundo_plano(ofrecer_automaticas.arrancar_ya(nucleo))
         return JSONResponse(await vista())
 
