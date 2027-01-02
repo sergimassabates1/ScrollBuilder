@@ -111,9 +111,9 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
         cerrada = {"abierta": False, "chat": True}
         assert o["equis"] == cerrada and o.get("atras", cerrada) == cerrada
         assert o["escape"] == {"globo": False, "menu": True}
-        assert o["alto"] == "Opus · Alto"
+        assert o["alto"] == "Opus · Claude · Alto"
         assert o["cerrado"] == {
-            "texto": "kimi-k3.2-flash · Bajo-de-nombre-larguísimo",
+            "texto": "kimi-k3.2-flash-de-nombre-larguísimo",
             "color": "rgb(59, 130, 214)",
             "logo": "OpenCode Go",
             "pintado": True,

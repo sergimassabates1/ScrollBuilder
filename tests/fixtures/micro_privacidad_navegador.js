@@ -163,6 +163,9 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.evaluate(async () => { const r = await window.SBN.api("/api/sesiones", { metodo: "POST", cuerpo: { texto: "otra", scope: "demo" } }); window.BandejaExt.abrirConversacion(r.session.id); });
   await p.click(".c-componer .voz-btn");
   await p.waitForSelector('.c-componer .voz-caja[data-voz="grabando"]');
+  // Dentro de la conversación solo está el micrófono de su cuadro; el de la barra vuelve al salir.
+  out.micBarraEnConversacion = await p.locator(".bb-mic").isVisible();
+  await inicio();
   await p.click(".bb-mic");
   await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]', { state: "attached" });
   await dormir(300);

@@ -173,6 +173,7 @@ def test_el_boton_dice_lo_que_hace_y_el_foco_no_se_pierde(micro: dict[str, Any])
 
 def test_nunca_hay_dos_microfonos_ni_uno_bajo_crear_proyecto(micro: dict[str, Any]) -> None:
     """Si el chat y la barra graban a la vez, o crear un proyecto hablando deja uno sin verse."""
+    assert micro["micBarraEnConversacion"] is False
     assert (micro["dosALaVez"], micro["trasCerrar"]) == (1, 0)
     assert (micro["bajoProyectoNuevo"], micro["proyectoNuevoCerrado"]) == (0, 0)
 

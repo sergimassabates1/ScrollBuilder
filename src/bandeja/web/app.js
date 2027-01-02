@@ -3201,7 +3201,7 @@
     // Al ponerse en pantalla o cambiar de ancho, el elegido queda a la vista.
     if (window.ResizeObserver) new ResizeObserver(() => traerALaVista(tira, tira.querySelector('[aria-pressed="true"]'))).observe(tira);
     poner(caja, tira, mas, menu,
-      S.puedeAnadir ? h("button", { class: "chip c-proy-nuevo", type: "button", "data-p": /*id*/"nuevo", "aria-label": "Nuevo proyecto", title: "Nuevo proyecto", onclick: nuevoProyecto }, iconoVoz("mas")) : null);
+      S.puedeAnadir ? h("button", { class: "chip c-proy-nuevo", type: "button", "data-p": /*id*/"nuevo", "aria-label": "Nuevo proyecto", title: "Nuevo proyecto", onclick: nuevoProyecto }, "Nuevo") : null);
     return caja;
   }
 
@@ -3259,14 +3259,12 @@
     const id = S.chat.sesion;
     const s = sesion(id);
     const d = (s && s.data) || {};
-    const compactar = h("button", { class: "btn sm c-compactar", type: "button", title: "Resume la conversación para liberar contexto (/compact)", onclick: () => compactarSesion(id, compactar) }, "Compactar");
     cabecera(d.title || "Conversación", [
-      d.model ? h("span", { class: "c-modelo-tag", title: modeloYProveedor(modeloEfectivo(d)) + "\n" + "Modelo de esta conversación (se cambia en ⋯, junto a Enviar)" }, logoProveedor(proveedorDe(modeloEfectivo(d)) || "claude"), h("span", {}, modeloSolo(modeloEfectivo(d)))) : null,
-      botonAg, ctxCaja, compactar,
+      botonAg,
       d.task ? h("button", { class: "tlink", type: "button", "data-open": d.task }, `Ver ${d.task}`) : null,
       d.espacio && EXT.etiquetaEspacio ? EXT.etiquetaEspacio(d.espacio, () => quitarEspacio(id), d.espacio_origen) : null,
-      s ? accionesSesion(s) : null,
-    ].flat());
+      s ? menuSesion(s) : null,
+    ]);
     pintarContexto();
     pintarBotonAg();
     pintarAyuda();
@@ -3404,6 +3402,37 @@
     setTimeout(() => fila.classList.remove("resaltado"), 1600);
   }
 
+  // En la cabecera solo queda «⋯»: el resto (título, fijar, ocultar, memoria y resumir) va detrás.
+  function menuSesion(s) {
+    const id = s.id, d = s.data;
+    const compactar = h("button", { class: "c-compactar", type: "button", title: "Resume lo hablado para que quepa más", onclick: () => { abrir(false); compactarSesion(id, compactar); } }, "Resumir para hacer sitio");
+    const filas = accionesSesion(s).map((b) => {
+      b.className = "";
+      b.append(h("span", {}, b.title));
+      b.addEventListener("click", () => abrir(false));
+      return b;
+    });
+    const menu = h("div", { class: "c-conv-menu", hidden: true }, ...filas, compactar, ctxCaja,
+      d.model ? h("span", { class: "c-modelo-tag", title: modeloYProveedor(modeloEfectivo(d)) }, logoProveedor(proveedorDe(modeloEfectivo(d)) || "claude"), h("span", {}, modeloSolo(modeloEfectivo(d)))) : null);
+    const boton = h("button", { class: "c-ico c-conv-btn", type: "button", title: "Opciones de la conversación", "aria-label": "Opciones de la conversación", "aria-expanded": "false", onclick: () => abrir(menu.hidden) }, "⋯");
+    const caja = h("span", { class: "c-conv" }, boton, menu);
+    const fuera = (ev) => { if (!caja.isConnected || !caja.contains(ev.target)) abrir(false); };
+    const tecla = (ev) => {
+      if (!caja.isConnected) { abrir(false); return; }
+      if (ev.key !== "Escape") return;
+      ev.preventDefault(); ev.stopPropagation(); // que no pare la respuesta en marcha
+      abrir(false); boton.focus();
+    };
+    function abrir(si) {
+      menu.hidden = !si;
+      boton.setAttribute("aria-expanded", String(si));
+      const accion = si ? "addEventListener" : "removeEventListener";
+      document[accion]("pointerdown", fuera);
+      document[accion]("keydown", tecla, true);
+    }
+    return caja;
+  }
+
   // --- contexto de la conversación y /compact, como en Claude Code --------------
   const ctxCaja = h("span", { class: "c-ctx-caja" });
   // Claude Code compacta solo antes del 90 % (guarda margen para la respuesta): se avisa antes.
@@ -3415,6 +3444,9 @@
     const c = s && s.data.contexto;
     const boton = cabHilo.querySelector(".c-compactar");
     if (boton) boton.disabled = !(s && s.data.started);
+    // Casi llena: un punto en «⋯», sin cifras a la vista.
+    const mas = cabHilo.querySelector(".c-conv-btn");
+    if (mas) mas.classList.toggle("lleno", !!c && pctContexto(c) >= CTX_LLENO);
     if (!c || !c.tokens) { ctxCaja.replaceChildren(); ctxCaja.hidden = true; return; }
     const pct = pctContexto(c);
     const nivel = pct == null ? "" : pct >= CTX_LLENO ? " lleno" : pct >= CTX_ALTO ? " alto" : "";
@@ -3423,13 +3455,14 @@
     ctxCaja.hidden = false;
     // En el móvil no hay «title» al pasar el ratón: al tocarlo, el detalle sale en el aviso.
     poner(ctxCaja, h("span", { class: `c-ctx${nivel}`, title: partes.join(" · "), onclick: () => { aviso(`Contexto: ${partes.join(" · ")}`); setTimeout(() => aviso(""), 5000); }, role: "meter", "aria-label": "Contexto usado", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": pct == null ? null : String(pct) },
+      h("span", {}, "Memoria usada"),
       h("span", { class: "c-ctx-barra", "aria-hidden": "true" }, h("span", { style: `width:${pct || 0}%` })),
       pct == null ? fmtTok(c.tokens) : `${pct} %`));
   }
   function ctxLista(c) {
     const pct = pctContexto(c);
-    if (pct == null) return null;
-    return h("span", { class: `c-ses-ctx${pct >= CTX_LLENO ? " lleno" : pct >= CTX_ALTO ? " alto" : ""}`, title: "Contexto usado" }, /*tr*/` · ${pct} % contexto`);
+    if (pct == null || pct < CTX_LLENO) return null; // en la lista, solo cuando importa
+    return h("span", { class: "c-ses-ctx lleno", title: "Contexto usado" }, /*tr*/" · casi llena");
   }
   const fmtMiles = (n) => (+n || 0).toLocaleString("es-ES");
 
@@ -4098,10 +4131,11 @@
     const zonaEsfuerzo = h("div", { class: "c-esfuerzo" });
     // El botón cerrado: símbolo del proveedor, modelo y esfuerzo. El proveedor, con palabras, al pasar por encima.
     const rotular = (resumen) => {
+      // A la vista, solo el modelo: el esfuerzo se ve al abrir (y al pasar por encima).
       const m = actual(), e = nivelDe(m), con = (t) => (e ? `${t} · ${ESFUERZOS[e]}` : t);
       if (!m) return;
       resumen.firstElementChild.replaceWith(logoProveedor(proveedorDe(m) || "claude"));
-      resumen.querySelector(".c-opciones-t").textContent = con(modeloSolo(m));
+      resumen.querySelector(".c-opciones-t").textContent = modeloSolo(m);
       resumen.title = con(modeloYProveedor(m));
     };
     const pintar = () => {
@@ -5845,9 +5879,15 @@
       if (m.seconds != null) partes.push(fmtDur(m.seconds));
       const tok = Object.values(m.tokens || {});
       const sal = tok.reduce((n, u) => n + (+u.output || 0), 0), ent = tok.reduce((n, u) => n + (+u.input || 0) + (+u.cacheRead || 0) + (+u.cacheWrite || 0), 0);
-      if (tok.length) partes.push(`${fmtTok(sal)} tokens de salida`, `${fmtTok(ent)} de entrada`);
       const detalle = Object.entries(m.tokens || {}).map(([mod, u]) => `${mod}: ${u.output} salida, ${u.input} entrada, ${u.cacheRead} caché leída, ${u.cacheWrite} caché escrita`).join("\n");
-      this.pie.replaceChildren(h("span", { title: detalle || null }, partes.join(" · ")), ...[horaMensaje(m.endedAt)].filter(Boolean)); // sin hora, nada (replaceChildren escribiría «null»)
+      // Los tokens, al tocar el pie.
+      let resumen = h("span", {}, partes.join(" · "));
+      if (tok.length) {
+        const cifras = h("span", { class: "t-pie-cifras", title: detalle || null, hidden: true }, [`${fmtTok(sal)} tokens de salida`, `${fmtTok(ent)} de entrada`].join(" · "));
+        const ver = h("button", { class: "t-pie-det", type: "button", "aria-expanded": "false", title: "Ver el gasto", onclick: () => { cifras.hidden = !cifras.hidden; ver.setAttribute("aria-expanded", String(!cifras.hidden)); } }, partes.join(" · "), h("span", { "aria-hidden": "true" }, " ›"));
+        resumen = h("span", {}, ver, cifras);
+      }
+      this.pie.replaceChildren(resumen, ...[horaMensaje(m.endedAt)].filter(Boolean)); // sin hora, nada (replaceChildren escribiría «null»)
       this.valorable(m, st === "failed" || parado);
       if (st === "failed") {
         this.pie.append(h("div", { class: "t-error" }, m.error || "Falló sin mensaje."),

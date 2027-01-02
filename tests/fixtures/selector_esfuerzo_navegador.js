@@ -44,7 +44,7 @@ const base = process.argv[3];
     await Promise.all([p.waitForResponse((r) => r.request().method() === "PATCH"), tocar(1)]);
     await pintada("Alto", "Opus · Alto");
     o.fallo = await hoja();
-    o.boton = await p.$eval(".c-opciones-t", (x) => x.textContent);
+    o.boton = await p.$eval(".c-opciones > summary", (x) => x.title);
     await p.click(".c-opc-x");
     // Otra tarjeta del nivel no olvida el nivel; un modelo sin nivel no deja el hueco de las tarjetas.
     await p.click(".c-volver").catch(() => null);

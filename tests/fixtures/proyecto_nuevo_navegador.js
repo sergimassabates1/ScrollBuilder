@@ -11,7 +11,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   const alto = { 390: 844, 375: 667 }[ancho] || 800;
   const contexto = await b.newContext({ viewport: { width: Number(ancho), height: alto }, hasTouch: movil, isMobile: movil, colorScheme: tema, permissions: voz ? ["microphone"] : [] });
   const p = await contexto.newPage();
-  p.setDefaultTimeout(voz ? 45000 : 15000);
+  // Con la batería entera corriendo, un paso bueno puede pasar de 15 s: el margen solo se gasta si algo falla.
+  p.setDefaultTimeout(45000);
   const errores = [];
   p.on("pageerror", (e) => errores.push(e.message));
   const out = { errores };
@@ -412,8 +413,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   const otra = p.locator(".c-empresas .chip", { hasText: "Tienda" }).first();
   if (await otra.isVisible()) {
     await otra.click();
-    await p.waitForFunction(() => { const v = document.querySelector(".c-turnos>.empty"); return v && v.textContent && !v.querySelector(".pn-tarjeta"); });
-    out.otra = await p.locator(".c-turnos>.empty").innerText();
+    // Se lee en la misma mirada que lo ve: un repintado de la app lo vacía mientras vuelve a pedir la tarjeta.
+    out.otra = await (await p.waitForFunction(() => { const v = document.querySelector(".c-turnos>.empty"); return v && !v.querySelector(".pn-tarjeta") && v.innerText; })).jsonValue();
     await p.locator(".c-empresas .chip", { hasText: nombreFinal }).first().click();
     await p.waitForSelector(".pn-tarjeta");
   }

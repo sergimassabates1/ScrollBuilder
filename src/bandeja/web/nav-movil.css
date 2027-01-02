@@ -257,6 +257,9 @@ body.ll-con-pastilla{--pastilla:calc(68px + env(safe-area-inset-bottom,0px))}
 /* El botón (56 px) sube 28 px sobre la barra; la muesca (74 px) se hunde en ella y tapa su raya: nada más asoma. */
 .bb-hueco::before{content:"";position:absolute;left:0;top:-37px;width:74px;height:74px;box-sizing:border-box;border-radius:50%;border:1px solid var(--line);background:var(--bg);clip-path:inset(36px 0 0 0)}
 .bb-mic{position:absolute;left:9px;top:-28px}
+/* En una conversación ya se habla desde su cuadro: el micrófono de la barra sobra (serían dos). */
+.app:has(#content.montado-chat .c-componer textarea) .bb-hueco{display:none}
+:root:not(.mic-con-linea) .app.con-mic:has(#content.montado-chat .c-componer textarea) #content{margin-bottom:0}
 /* Con el panel abierto se envía desde él: el botón de la barra no está. */
 .mic-abierto .bb-hueco{visibility:hidden}
 /* El contenido acaba donde empieza el botón: no tapa ninguna respuesta. */
