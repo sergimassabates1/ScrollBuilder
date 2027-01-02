@@ -40,11 +40,14 @@
     return svg;
   }
 
+  // Cada parte por su lado: juntas, en inglés salen al revés («31 Thu»)
+  const diaCorto = (d) => `${d.toLocaleDateString("es-ES", { weekday: "short" })} ${d.getDate()}`;
+
   function cuando(iso) {
     if (!iso) return "";
     const d = new Date(iso), s = (d.getTime() - Date.now()) / 1000;
     if (!isFinite(s)) return "";
-    const fecha = d.toLocaleString("es-ES", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const fecha = `${diaCorto(d)}, ${horaCorta(d)}`;
     const falta = s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`;
     return `se reinicia en ${falta} (${fecha})`;
   }
@@ -60,7 +63,7 @@
       return { agota: false, texto: "A este ritmo llega a la renovación" };
     }
     const hoy = fin.toDateString() === new Date().toDateString();
-    const dia = hoy ? "hoy a las" : fin.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" }).replace(",", "") + ",";
+    const dia = hoy ? "hoy a las" : `${diaCorto(fin)},`;
     return { agota: true, texto: `A este ritmo, se acaba ${dia} ${horaCorta(fin)}`, corto: `${hoy ? /*tr*/"hoy" : fin.toLocaleDateString("es-ES", { weekday: "short" })} ${horaCorta(fin)}` };
   }
 

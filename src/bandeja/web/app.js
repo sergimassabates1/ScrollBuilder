@@ -2659,7 +2659,8 @@
     if (dias === 0) return "Hoy";
     if (dias === 1) return "Ayer";
     const t = dias > 1 && dias < 7
-      ? d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric" })
+      // Cada parte por su lado: juntas, en inglés salen al revés («31 Thursday»)
+      ? `${d.toLocaleDateString("es-ES", { weekday: "long" })} ${d.getDate()}`
       : d.toLocaleDateString("es-ES", { day: "numeric", month: "short", ...(d.getFullYear() !== hoy.getFullYear() ? { year: "numeric" } : {}) });
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
