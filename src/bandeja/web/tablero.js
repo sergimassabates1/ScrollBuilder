@@ -108,7 +108,7 @@ let masAbierta=false, masQ="", masSel=0; /* «Más», el buscador de vistas (nav
 /* En el escritorio, una vista elegida en «Más» se abre en un panel reducido sobre lo que había (`flotaDe`: a dónde se vuelve al
    cerrarlo). Es la misma vista de siempre con otro marco: «Pantalla completa» la abre entera y «Fijar» la deja en la barra. */
 let flota=false, flotaDe=null;
-const esMovil=()=>typeof matchMedia==="function"&&matchMedia("(max-width:760px)").matches;
+const esMovil=()=>typeof matchMedia==="function"&&matchMedia("(max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse)").matches;
 let sideOpen=false, sideWant=false, sideT=0, ptrSide=false, ptrTouch=false;
 let fScope="all", fOwner="all", fArea="all", q="";
 let openTask=null, openRole=null;
@@ -1568,7 +1568,7 @@ function refsChat(){
 async function recargarTareas(alDia){ try{ const r=await cargar(null); if(alDia===true&&r&&Number.isFinite(r.seq)&&r.seq>seq) seq=r.seq; }catch(e){} scheduleRender(); }
 const pendientesDe=s=>tasksArr().filter(t=>t.scope===s&&["pending","frontier","blocked-question","running"].includes(rawSt(t))).sort((a,b)=>(a.priority||5)-(b.priority||5)).map(t=>({id:t.id,title:t.title,priority:t.priority,status:rawSt(t)}));
 /* La barra del móvil y la del ordenador no son iguales: al cambiar de ancho se repinta. */
-if(typeof matchMedia==="function"){const mq=matchMedia("(max-width:760px)");if(mq.addEventListener) mq.addEventListener("change",()=>scheduleRender());}
+if(typeof matchMedia==="function"){const mq=matchMedia("(max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse)");if(mq.addEventListener) mq.addEventListener("change",()=>scheduleRender());}
 window.SBT={barra:barraDe,puedeSencilla:()=>sitiosVistas().sencilla,destinos:()=>SBNAV.distribuir(VIEWS,ocultas(),null,{simple:true,movil:esMovil()}).barra.map(b=>b[1]),ponerBarra,proyectoVisto:()=>{ if(view==="empresa") return curScope; const d=document.querySelector("#content .pr[data-proyecto]"); return d?d.dataset.proyecto:null; }, /* o el abierto en «Proyectos», en cualquiera de sus pantallas */proyectos:()=>scopesArr().filter(s=>s.type!=="personal"&&SBN.esProyecto(s.id)).map(s=>({id:s.id,nombre:s.name||s.id,color:col(s.color)})),pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,volver:navVolver,subir:navSubir,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
 SBN.arrancar(boot);
 })();

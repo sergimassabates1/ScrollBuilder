@@ -52,11 +52,11 @@
 .au-pie{margin:0 18px;font-size:var(--letra-1);color:var(--faint)}
 .au-titulo{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:8px 18px 12px;max-width:1040px}
 .au-titulo h2{margin:0;font-size:var(--letra-3);font-weight:600}
-@media (max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
   .au-titulo{margin-left:16px;margin-right:16px}.au-rango button{min-height:36px}
   .au-tabla th,.au-tabla td{padding-left:5px;padding-right:5px}
 }
-@media (max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
   .au-cifras{grid-template-columns:1fr;margin-left:16px;margin-right:16px}
   .au-card{margin-left:16px;margin-right:16px;padding:12px}
   .au-val.hero{font-size:var(--letra-6)}

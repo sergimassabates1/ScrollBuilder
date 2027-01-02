@@ -61,7 +61,7 @@
 .dmo-aj .dmo-cab{margin:14px 0 12px}
 .dmo-aj .dmo-cab p{margin:4px 0 0;font-size:var(--letra-2);color:var(--muted)}
 .dmo-aj>.btn{margin-top:14px}
-@media (max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
   .dmo{padding:12px 16px 20px}
   .dmo .btn,.dmo-aj .btn{min-height:40px}
   .dmo-sitio{padding:8px 12px}

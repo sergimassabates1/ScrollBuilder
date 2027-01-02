@@ -53,7 +53,7 @@ span.hilo-n{line-height:56px}
 .con-hilo .hilo-modo{display:inline-flex}
 .con-hilo .dx-bloqueos.plegado{display:none}
 @media (pointer:coarse){.hilo-modo{min-height:44px}}
-@media (max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
 .hilo{margin:var(--e2) 12px 0}
 .hilo-cols{margin-top:var(--e2)}
 .hilo-f{grid-template-columns:68px minmax(0,1fr);column-gap:var(--e2)}

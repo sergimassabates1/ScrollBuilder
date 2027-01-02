@@ -1801,7 +1801,7 @@
 
   // En el móvil la pregunta con contexto es una fila corta, con lo justo para
   // decidir si abrirla (meta, título, lo que desbloquea y lo recomendado). Al tocarla, la hoja a pantalla completa.
-  const MOVIL = window.matchMedia("(max-width: 760px)");
+  const MOVIL = window.matchMedia("(max-width: 760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse)");
   MOVIL.addEventListener("change", () => { if (!S.bandeja) return; if (HOJA.abierta) S.sucioB = true; else pintarBandeja(); }); // con la hoja abierta, se repinta al cerrarla
   const HOJA = { abierta: null };
   const diasTxt = (d) => (d > 0 ? `${d} ${d === 1 ? "día" : "días"}` : "desde hoy");
@@ -3969,7 +3969,7 @@
   // historial (campo `h` de tablero.js) y «atrás» la cierra sin salir del chat.
   let opcionesEn = "";
   const dondeOpciones = () => S.chat.sesion || "nueva";
-  const hojaChat = () => opcionesEn === dondeOpciones() && window.matchMedia("(max-width:760px)").matches;
+  const hojaChat = () => opcionesEn === dondeOpciones() && window.matchMedia("(max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse)").matches;
   function alternarOpciones(d, donde) {
     if (!d.isConnected || donde !== dondeOpciones() || d.open === (opcionesEn === donde)) return;
     opcionesEn = d.open ? donde : "";

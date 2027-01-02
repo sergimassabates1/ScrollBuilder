@@ -40,8 +40,8 @@ small .pub-p{width:8px;height:8px;margin-right:var(--e1)}
 .pub-x{width:44px;min-height:44px;justify-content:center;border-color:transparent}
 /* Móvil pequeño (375×667): con versión anterior, «publicado» tiene que caber sin scroll. */
 @media (max-width:400px){.pub-k{width:60px}}
-@media (max-width:760px) and (max-height:700px){.pub,.pub-pie{gap:var(--e1)}}
-@media (min-width:761px){
+@media (max-width:760px) and (max-height:700px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){.pub,.pub-pie{gap:var(--e1)}}
+@media (min-width:1001px), (min-width:761px) and (min-height:501px), (min-width:761px) and (pointer:fine){
   .pub{min-height:0;padding:var(--e4) var(--e3)}
   .pub-pie{margin-top:0}
   .pub-hoja{inset:0 0 0 auto;width:460px;max-height:none;height:100dvh;border-left:1px solid var(--line);border-radius:0}

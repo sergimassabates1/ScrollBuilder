@@ -6,6 +6,10 @@
 // página se queda (`preventDefault`, `touch-action: none`, deslizadores) no se tocan.
 (function(){
 if(parent===window)return;
+// Un vídeo a todo el ancho no cabe en un móvil tumbado: se encoge hasta verse entero.
+var estilo=document.createElement("style");
+estilo.textContent="@media (orientation:landscape) and (max-height:500px){video{max-height:100vh!important;object-fit:contain}}";
+document.documentElement.append(estilo);
 var g=null,puesto=false;
 function recorre(n,dy){var r=document.scrollingElement||document.documentElement;
   for(;n&&n!==r&&n!==document.body;n=n.parentElement){

@@ -99,11 +99,11 @@
 
 /* la pestaña «Mazo» del menú: la misma vista, a pantalla completa*/
 .cj.cj-vista{margin-top:0;border-top:0;min-height:100%;box-sizing:border-box;padding-top:20px}
-@media (max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
   .main:has(#content.montado-cartas) .top{display:none}
   .cj.cj-vista{padding-top:14px}
 }
-@media (min-width:761px){.cj{padding-left:24px;padding-right:24px}}
+@media (min-width:1001px), (min-width:761px) and (min-height:501px), (min-width:761px) and (pointer:fine){.cj{padding-left:24px;padding-right:24px}}
 
 /* ---- la carta abierta, a pantalla completa ---------------------------------------------------------------------- */
 .cj-juego{position:fixed;inset:0;z-index:72;display:flex;flex-direction:column;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top);background:var(--bg);overflow:hidden}
@@ -292,7 +292,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-fin .cj-r{flex:none;min-width:200px}
 
 
-@media (max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
   .cj-mesa{padding:0 6px 6px}
   .cj-escena{max-width:none}
 }
@@ -357,7 +357,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
   .cj-op{min-height:44px;padding:2px}
   .cj-r{min-height:44px}
 }
-@media (min-width:761px){
+@media (min-width:1001px), (min-width:761px) and (min-height:501px), (min-width:761px) and (pointer:fine){
   .cj-juego .cj-escena{max-width:560px}
   .cj-cuerpo{grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:48px}
 }
@@ -539,11 +539,11 @@ body.ll-con-pastilla .cj-post .cj-hoja{bottom:calc(68px + env(safe-area-inset-bo
 .cj .cj-feed-aviso{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:74;max-width:600px;margin:0 auto}
 body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
 /* en el ordenador, las dos se centran con la columna del Feed y no con la pantalla (`centrarConLaColumna` la mide) */
-@media (min-width:761px){
+@media (min-width:1001px), (min-width:761px) and (min-height:501px), (min-width:761px) and (pointer:fine){
   .app .cj .cj-post .cj-hoja{left:var(--cj-col-izq,56px);right:var(--cj-col-der,0px)}
   .app .cj .cj-feed-aviso{left:calc(var(--cj-col-izq,56px) + 12px);right:calc(var(--cj-col-der,0px) + 12px)}
 }
-@media (min-width:761px){
+@media (min-width:1001px), (min-width:761px) and (min-height:501px), (min-width:761px) and (pointer:fine){
   .cj.modo-feed>*{max-width:640px}
   /* con ratón los botones miden lo que dicen; a todo el ancho pesaban más que el título */
   article.cj-post .cj-resp:not(.dos) .cj-r{flex:0 1 auto;min-width:160px}
@@ -611,7 +611,7 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-post .cj-post-pie>.cj-vivo::after{content:none}
 .cj-post .cj-post-pie>.cj-vivo.con-nombre{display:flex;align-items:center;gap:var(--e1);width:auto;padding:0 var(--e2);border-radius:var(--radio-pildora);color:var(--accent)}
 @media (hover:hover){.cj-post .cj-r.sim:hover,.cj-post .simbolos .val-feed:hover,.cj-post .cj-post-pie>.cj-comentar:hover,.cj-post .cj-post-pie>.cj-vivo:hover{background:var(--hover);filter:none}}
-@media (min-width:761px){article.cj-post .cj-resp.simbolos:not(.dos) .cj-r{flex:none;min-width:44px}}
+@media (min-width:1001px), (min-width:761px) and (min-height:501px), (min-width:761px) and (pointer:fine){article.cj-post .cj-resp.simbolos:not(.dos) .cj-r{flex:none;min-width:44px}}
 .cj-op-t>.pz-rec{margin-left:auto}
 .cj-rec-linea .pz-rec{font-size:var(--letra-1)}
 .cj-rec-linea .pz-rec::before{content:"★ ";font-size:inherit}
@@ -644,7 +644,7 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 /* dos imágenes, una por opción: las dos rejillas son iguales y cada imagen mide lo que su opción */
 .cj-post .cj-resp.dos,.cj-post>.cj-portadas.parejas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .cj-post>.cj-portadas.parejas{flex:0 0 auto;height:96px;min-height:0;grid-template-rows:100%}
-@media (min-width:761px){
+@media (min-width:1001px), (min-width:761px) and (min-height:501px), (min-width:761px) and (pointer:fine){
   .cj-post>.cj-portadas.parejas{height:clamp(200px,32vh,300px)}
   .cj-post .cj-portada-abrir img{object-fit:contain;object-position:50% 50%} /* en el ordenador, toda imagen entera: nada recortado por los lados */
 }
@@ -683,3 +683,9 @@ textarea.esp-campo{display:block;max-height:46vh;overflow-y:auto}
 .cj-post.compacto .cj-op.rec:not(.on,.voz-elegida){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .cj-post.compacto .cj-op.rec:not(.on,.voz-elegida) .cj-letra{border-color:var(--on-accent);color:var(--on-accent)}
 .cj-post.compacto .cj-op .pz-rec{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} /* el relleno ya lo dice; el lector de pantalla la sigue oyendo */
+/* Móvil tumbado: el post no se encoge para caber en 390 px de alto (la demo quedaba en una tira); se desplaza. */
+@media (max-width:1000px) and (max-height:500px) and (pointer:coarse){
+  .cj-post:not(.abierto):not([data-tipo="accion"]):has(>.cj-portadas:not(.parejas)){max-height:none}
+  .cj-post>.cj-portadas:not(.parejas){flex:none;height:70dvh}
+  .cj-post>.cj-portadas .cj-medio-c{max-height:70dvh}
+}

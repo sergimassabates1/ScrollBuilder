@@ -45,7 +45,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     escape: () => p.keyboard.press("Escape"),
     vista: () => p.click('.bbar [data-view="directo"]'),
     mas: () => p.click('.bbar [data-act="mas"]'),
-    giro: () => p.setViewportSize({ width: 844, height: 390 }),
+    giro: () => p.setViewportSize({ width: 1280, height: 800 }), /* pasa a la vista de ordenador; tumbar un móvil ya no lo hace (test_web_giro) */
     fondo: () => p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); }),
   };
   for (const [nombre, salir] of Object.entries(salidas)) {

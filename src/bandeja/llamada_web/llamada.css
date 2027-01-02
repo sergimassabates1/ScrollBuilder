@@ -64,7 +64,7 @@
 .ll-pie{display:flex;gap:8px;flex-wrap:wrap}
 .ll-pie .btn{min-height:40px}
 
-@media (min-width:761px){
+@media (min-width:1001px), (min-width:761px) and (min-height:501px), (min-width:761px) and (pointer:fine){
   /* en el PC la llamada es una ventana flotante en la esquina inferior izquierda (junto a la barra lateral), con todos
      los bordes y sin ocupar el centro: las tarjetas del Mazo quedan a la vista. A pantalla completa sigue ocupándolo todo. */
   .ll-panel:not([data-modo="completa"]){left:12px;right:auto;bottom:12px;width:290px;max-width:calc(100vw - 24px);margin:0;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:10px 12px 12px;border:1px solid var(--line);border-radius:var(--radio-tarjeta)}
@@ -137,7 +137,7 @@
 .ll-live .btn.ll-min{min-height:40px;min-width:40px;padding:6px 10px;font-size:var(--letra-2)}
 .ll-live .ll-min .ll-t{display:none}
 .ll-live .ll-min[hidden]{display:none}
-@media (max-width:760px){.ll-live .ll-min{display:none}} /* en el móvil la flotante ya es una pastilla */
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){.ll-live .ll-min{display:none}} /* en el móvil la flotante ya es una pastilla */
 .ll-live .ll-modo .ll-t{display:none} /* en la hoja el botón de tamaño es solo el icono */
 .ll-live-tarjeta{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel)}
 .ll-live-tarjeta[hidden]{display:none}
@@ -193,7 +193,7 @@ body.ll-completa{overflow:hidden}
 
 /* La pestaña flotante del móvil: una pastilla fina pegada abajo, con el Mazo y las demás vistas a la vista encima.
    Solo estado, tiempo y los tres botones; el resto de la hoja (avisos, encargos…) queda en la pantalla completa. */
-@media (max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
   .ll-panel.ll-live[data-modo="flotante"]{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:75;max-width:none;max-height:none;overflow:visible;gap:0;padding:4px 8px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);box-shadow:var(--shadow)}
   .ll-live[data-modo="flotante"] .ll-cuerpo{display:none}
   .ll-live[data-modo="flotante"] .ll-cab{min-height:48px;gap:8px;cursor:pointer}
@@ -226,7 +226,7 @@ body.ll-completa{overflow:hidden}
   /* La app se encoge lo que ocupa la pastilla: no tapa los botones de abajo del Mazo ni el cuadro del chat. */
   body.ll-con-pastilla #root{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
 }
-@media (min-width:761px){
+@media (min-width:1001px), (min-width:761px) and (min-height:501px), (min-width:761px) and (pointer:fine){
   /* En el PC la pantalla completa no estira las líneas: la columna se queda en un ancho de lectura. */
   .ll-live[data-modo="completa"] .ll-cab,.ll-live[data-modo="completa"] .ll-cuerpo{width:100%;max-width:760px;margin-left:auto;margin-right:auto}
   .ll-live .ll-modo .ll-t{display:none}

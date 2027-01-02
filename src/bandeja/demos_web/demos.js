@@ -181,7 +181,7 @@
   }
 
   // En el móvil, una demo abierta se ve sola: es un nivel del historial.
-  const estrecho = window.matchMedia("(max-width:760px)");
+  const estrecho = window.matchMedia("(max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse)");
   const cerrarFila = (id) => () => { S.abierta = null; pintar(); enfocar(`n:${id}`); };
   const plegar = (id) => (window.SBT && estrecho.matches ? window.SBT.subir(cerrarFila(id)) : cerrarFila(id)());
 

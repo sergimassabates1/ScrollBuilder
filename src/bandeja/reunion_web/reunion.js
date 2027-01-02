@@ -7,7 +7,7 @@
 (function () {
   const { api, h, poner } = BandejaExt;
   const dentro = () => !window.SBN || typeof window.SBN.dentro !== "function" || window.SBN.dentro();
-  const estrecho = window.matchMedia ? matchMedia("(max-width:760px)") : { matches: false };
+  const estrecho = window.matchMedia ? matchMedia("(max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse)") : { matches: false };
   const tactil = window.matchMedia ? matchMedia("(pointer:coarse)").matches : false;
   const G = () => window.SBGRABADORA;
   const guardado = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { /* sin almacenamiento */ } return null; };

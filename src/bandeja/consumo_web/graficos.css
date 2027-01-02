@@ -8,7 +8,7 @@
 .cs-titulo{max-width:1040px;margin:12px 18px}
 .cs-titulo h2{margin:0;font-size:var(--letra-4)}
 /* En el móvil el nombre ya está en la cabecera de la app. */
-@media (max-width:760px){.cs-titulo{display:none}.cs-vista{padding-top:8px}}
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){.cs-titulo{display:none}.cs-vista{padding-top:8px}}
 .cs{overflow-anchor:none;--cs-otros:color-mix(in srgb,var(--muted) 45%,var(--panel));max-width:1040px;margin:0 18px;display:flex;flex-direction:column;gap:12px}
 .cs p,.cs h3,.cs ul{margin:0;padding:0}
 .cs [hidden]{display:none}
@@ -76,7 +76,7 @@
 .cs-pie p{max-width:720px;margin-bottom:8px}
 .cs-pie a{color:var(--accent)}
 
-@media (max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
   .cs{margin:0 16px}
   .cs-card{padding:14px}
   .cs-rejilla{grid-template-columns:minmax(0,1fr)}

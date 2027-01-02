@@ -472,7 +472,7 @@
   }
 
   // --- la vista «Plugins» ----------------------------------------------------------------------------
-  const estrecho = !!window.matchMedia && matchMedia("(max-width:760px)").matches; // en el móvil, el texto largo se corta
+  const estrecho = !!window.matchMedia && matchMedia("(max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse)").matches; // en el móvil, el texto largo se corta
   const buscador = h("input", { type: "search", class: "pl-q", placeholder: estrecho ? "Buscar o pegar de GitHub" : "Buscar plugins o pegar una dirección de GitHub",
     "aria-label": "Buscar plugins o pegar una dirección de GitHub", autocomplete: "off", spellcheck: "false" });
   buscador.addEventListener("input", () => {

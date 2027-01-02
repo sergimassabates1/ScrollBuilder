@@ -3,7 +3,7 @@
 .pr-cab{display:flex;align-items:center;gap:var(--e2);min-height:44px}
 .pr-cab h2{margin:0;font-weight:600;font-size:var(--letra-4);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* En el móvil la barra de arriba ya dice «Proyectos». */
-@media (max-width:760px){.pr-cab.lista{display:none}}
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){.pr-cab.lista{display:none}}
 .pr-volver{width:44px;height:44px;margin-left:calc(-1 * var(--e2));padding:0;border:0;background:none;font-size:var(--letra-5);color:var(--text)}
 .pr-bloque{display:flex;align-items:center;gap:var(--e3);margin-bottom:var(--e2);padding:var(--e3);border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);cursor:pointer}
 .pr-corte{margin:var(--e4) 0 var(--e2);font-size:var(--letra-1);font-weight:600;color:var(--muted)}

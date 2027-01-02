@@ -11,7 +11,7 @@ const EN_CURSO=new Set(["running","queued"]);
 
 /* ---------- La publicación: una sola, hasta que la persona elige ---------- */
 let oferta=null;
-const estrecho=matchMedia("(max-width:760px)");
+const estrecho=matchMedia("(max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse)");
 function crearOferta(){
   const boton=(texto,simple,clase)=>h("button",{type:"button",class:clase,onclick:()=>window.SBT.ponerBarra(simple)},texto);
   const sitios=window.SBT.destinos().map(n=>h("span",{},n)).concat(h("span",{},"Más"));

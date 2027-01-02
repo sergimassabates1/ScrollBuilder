@@ -310,7 +310,7 @@ const MOVIL = { width, height };
       escape: () => p.keyboard.press("Escape"),
       vista: () => p.click('.bbar [data-view="directo"]'),
       fondo: () => visibilidad("hidden"),
-      giro: () => p.setViewportSize({ width: 844, height: 390 }),
+      giro: () => p.setViewportSize({ width: 1280, height: 800 }), /* pasa a la vista de ordenador; tumbar un móvil ya no lo hace (test_web_giro) */
     };
     for (const [nombre, salir] of Object.entries(estado === "reabrir" ? { escape } : salidas)) {
       const marca = `${estado}-${nombre}`;
