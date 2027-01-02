@@ -2871,6 +2871,8 @@ class Runner:
             cwd,
             "--ocultar",
             ",".join(self._ocultar_opencode()),
+            "--visuales",
+            str(self.cfg.visuales),
             *(["--temporal", temporal] if temporal else []),
             *(["--solo-lectura", "--leer", str(self.cfg.adjuntos)] if solo_lectura else []),
             *(x for ruta in self._negado_a_codex(cwd) for x in ("--negar", ruta)),

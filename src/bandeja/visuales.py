@@ -676,16 +676,20 @@ class Visuales:
         exigir_origen: bool = False,
         campo_origen: str = "origen",
         reutilizar: bool = False,
+        generada_por: str | None = None,
     ) -> dict[str, Any]:
         """Copia al almacén un fichero ya validado (`fichero`) o que generó el propio núcleo (las
         imágenes de `imaginar`) y devuelve lo que ve la web. Salvo `de_confianza` (lo
         generó el núcleo, y puede estar fuera de las carpetas), al copiarlo se vuelve a comprobar
         que sigue dentro de las carpetas permitidas. Con `reutilizar`, una imagen que ya se
-        enseñó conserva su id: así se sabe que es la misma y no sale dos veces en el Feed."""
+        enseñó conserva su id: así se sabe que es la misma y no sale dos veces en el Feed.
+        `generada_por` es el modelo de una imagen que hizo otro motor (Codex)."""
         ext = _ext(real.name)
         if ext not in TIPOS:
             raise VisualInvalido(i18n.t("extensión no permitida; vale: {0}").format(_PERMITIDAS))
-        modelo = _origen_generada(real) if TIPOS[ext][1] == "imagen" else None
+        modelo = None
+        if TIPOS[ext][1] == "imagen":
+            modelo = generada_por or _origen_generada(real)
         if modelo is not None:  # la hizo `imaginar`: manda eso, no lo que declare quien la enseña
             origen = ORIGEN_GENERADA
         elif exigir_origen and TIPOS[ext][1] == "imagen" and origen is None:

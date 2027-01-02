@@ -16,8 +16,10 @@ import pytest
 
 from bandeja import codex, codex_adapter, modelos, opencode, opencode_adapter, uso
 from bandeja.config import Config
+from bandeja.hilo import Pasos
 from bandeja.runner import Runner
 from bandeja.store import Store
+from bandeja.visuales import Visuales
 
 # Apunta cada llamada (argv y stdin) en `llamadas.jsonl`; el modo se lee de `modo`.
 FALSO = """#!{python}
@@ -65,6 +67,13 @@ if modo == "colgado":
     hijo = subprocess.Popen(["sleep", "60"], start_new_session=True)
     open(carpeta + "/pids", "w").write(f"{{os.getpid()}} {{hijo.pid}}")
     time.sleep(60)
+if modo.startswith("imagen"):  # como el real: la guarda él y el JSON de `exec` no la nombra
+    suyas = os.environ["CODEX_HOME"] + "/generated_images/hilo-1"
+    os.makedirs(suyas, exist_ok=True)
+    k = len(os.listdir(suyas)) + 1
+    open(suyas + "/call_%d.png" % k, "wb").write(b"\\x89PNG\\r\\n\\x1a\\n" + bytes([k]) * 20)
+    if modo == "imagen-y-falla":
+        out({{"type": "turn.failed", "error": {{"message": "boom"}}}}); sys.exit(1)
 orden.update(aggregated_output="a.txt", status="completed", exit_code=0)
 out({{"type": "item.completed", "item": orden}})
 out({{"type": "item.completed",
@@ -102,13 +111,41 @@ def falso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Falso:
     return f
 
 
-def _turno(tmp_path: Path, cadena: list[str], mensaje: str = "haz algo") -> dict[str, Any]:
+def _turno(
+    tmp_path: Path, cadena: list[str], mensaje: str = "haz algo", visuales: str = ""
+) -> dict[str, Any]:
     credencial = tmp_path / "auth.json"
     credencial.touch()
     return opencode_adapter.correr(
         mensaje, session_id="s1", cadena=cadena, estado=tmp_path / "est", cwd=str(tmp_path),
-        claves={}, negar=[str(credencial)],
+        claves={}, negar=[str(credencial)], visuales=visuales,
     )  # fmt: skip
+
+
+@pytest.mark.parametrize("modo", ["imagen", "imagen-y-falla"])
+def test_las_imagenes_que_genera_codex_salen_como_tarjeta(
+    tmp_path: Path, falso: Falso, capsys: pytest.CaptureFixture[str], modo: str
+) -> None:
+    """Codex las deja en su carpeta sin nombrarlas en el JSON: sin recogerlas no se ven. Cada
+    turno enseña solo las suyas, aunque luego falle."""
+    falso.modo(modo)
+    almacen = tmp_path / "visuales"
+    for turno in (1, 2):
+        (tmp_path / "est" / "agotados.json").unlink(missing_ok=True)  # el fallo aparta el modelo
+        _turno(tmp_path, ["codex/default"], visuales=str(almacen))
+        eventos = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+        pasos, tarjetas = Pasos(str(tmp_path)), []
+        for bloque in (e["message"]["content"][0] for e in eventos if "message" in e):
+            if bloque["type"] == "tool_use":
+                pasos.herramienta(bloque, None)
+            elif bloque["type"] == "tool_result":
+                tarjetas += [e["visual"] for e in pasos.resultado(bloque) if "visual" in e]
+        assert len(tarjetas) == 1, turno
+        (tarjeta,) = tarjetas
+        assert tarjeta["clase"] == "imagen" and tarjeta["para"] == "mirar"
+        assert tarjeta["origen"] == "generada"
+        meta = Visuales(almacen, ()).meta(tarjeta["id"])
+        assert meta and Path(meta["ruta"]).read_bytes()[-1] == turno
 
 
 def test_primer_mensaje_y_continuar_el_mismo_hilo(

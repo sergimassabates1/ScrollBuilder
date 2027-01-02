@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from bandeja import codex, codex_adapter, errores, i18n, opencode
+from bandeja.visuales import Visuales
 
 # Nombres de herramienta de OpenCode → los de Claude Code, que el directo ya sabe resumir.
 HERRAMIENTAS = {
@@ -613,6 +614,7 @@ def correr(
     carpetas: Sequence[str] = (),
     negadas: Sequence[str] = (),
     reglas: Mapping[str, str] | None = None,
+    visuales: str = "",
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     agotados = opencode.Agotados(estado / "agotados.json")
@@ -728,6 +730,7 @@ def correr(
                     ),
                     cwd, prompt, ref, emitir=emitir_codex, sumar=cuenta.sumar, texto=texto,
                     carpeta=estado / "sesiones", al_hilo=partial(_guardar, fichero),
+                    almacen=Visuales(Path(visuales), ()) if visuales else None,
                 )  # fmt: skip
                 fallido = _fallo_codex(error_codex, ref, cadena) if error_codex else None
             else:
@@ -882,6 +885,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument(
         "--negar-orden", action="append", default=[], help=i18n.t("órdenes que OpenCode niega")
     )
+    p.add_argument("--visuales", default="", help=i18n.t("donde se guarda lo que se enseña"))
     p.add_argument("--solo-lectura", action="store_true", help="conversación sin proyecto")
     p.add_argument("--esfuerzo", action="append", default=[], help="modelo=nivel")
     p.add_argument("--reglas", action="append", default=[], help="motor=texto")
@@ -913,6 +917,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         leer=a.leer, esfuerzo=dict(x.rsplit("=", 1) for x in a.esfuerzo if "=" in x),
         carpetas=a.carpeta, negadas=a.negar_orden,
         reglas=dict(x.split("=", 1) for x in a.reglas if "=" in x),
+        visuales=a.visuales,
     )  # fmt: skip
     emitir(res)
     return 1 if res["is_error"] else 0

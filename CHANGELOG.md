@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Las imágenes que genera Codex se ven.** Salen como tarjeta en la conversación y en el Feed. Hace falta un plan de ChatGPT de pago: con el gratuito, Codex no genera imágenes.
 - **Con la fusión apagada, tampoco se fusiona dando un rodeo.** Se deniegan `gh -R … pr merge`, hacerlo dentro de `sh -c` o `bash -c`, `gh api …/pulls/N/merge` al escribir y GraphQL. Con la fusión encendida, `--admin` se deniega también así. Comprobar si un PR está fusionado sigue igual.
 - **Una prueba que falla a ratos ya no retiene horas lo terminado.** La cola la repite sola tres veces: si pasa, publica sin apartar a nadie y deja a Claude la tarea de arreglarla. Antes esa repetición se saltaba las pruebas de navegador sin decirlo, y cada fallo costaba varias baterías enteras. Lo que falla de verdad se sigue apartando.
 - **Las tareas fallidas que ya están resueltas se cierran solas.** Si una tarea falló y otra acabó su trabajo, Claude lo comprueba y la pasa a hecha, diciendo cuál la resolvió. Sale en «Limpieza del tablero» con «Deshacer», y si la reabres no se vuelve a cerrar. Ante la duda se queda en rojo, y no toca lo que pediste tú. Gasta un poco de tu suscripción (unos 7.000 tokens por tarea fallida que revisa, una sola vez).

@@ -23,7 +23,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from bandeja import codex, i18n
+from bandeja import codex, i18n, visuales
 
 SALIDA_MAX = 20_000
 PERFIL = "bandeja"
@@ -189,6 +189,30 @@ def del_turno(uso: dict[str, Any], fichero: Path) -> dict[str, Any]:
     return {k: v - int(previo.get(k) or 0) for k, v in ahora.items()}
 
 
+def imagenes_de(hilo: str = "*") -> list[Path]:
+    """Las que Codex generó en ese hilo. Las guarda él en su carpeta y el JSON de `codex exec` no
+    las nombra (visto en el código del 0.154.0): hay que ir a buscarlas."""
+    halladas = (codex.casa() / "generated_images").glob(f"{Path(hilo).name}/*.png")
+    return sorted(p for p in halladas if p.is_file() and not p.is_symlink())
+
+
+def tarjeta(imagen: Path, almacen: visuales.Visuales, ref: str) -> list[dict[str, Any]]:
+    """La imagen como si la hubiera enseñado `mostrar`: así la pintan el hilo y el Feed. Si no se
+    puede copiar (demasiado grande, almacén lleno), no sale."""
+    titulo = i18n.t("Imagen de Codex")
+    try:
+        meta = almacen.guardar_fichero(imagen, titulo, "", de_confianza=True, generada_por="codex")
+    except (OSError, visuales.VisualInvalido):
+        return []
+    ident = f"imagen-{meta['id']}"
+    turno = Turno(ref)
+    entrada = {"ruta": str(imagen), "titulo": titulo, "para": "mirar"}
+    uso = {"type": "tool_use", "id": ident, "name": visuales.NOMBRE_COMPLETO, "input": entrada}
+    dado = f"(visual {meta['id']})\n{visuales.linea_origen(meta)}"
+    resultado = {"type": "tool_result", "tool_use_id": ident, "content": dado, "is_error": False}
+    return [turno._mensaje(ident, uso), turno._mensaje(ident, resultado, "user")]
+
+
 def intento(
     argv: list[str],
     cwd: str,
@@ -200,6 +224,7 @@ def intento(
     texto: list[str],
     carpeta: Path,
     al_hilo: Callable[[str], None],
+    almacen: visuales.Visuales | None = None,
 ) -> tuple[str | None, str | None]:
     """Un turno de Codex. Devuelve (mensaje de error o None, id de su hilo).
 
@@ -209,6 +234,19 @@ def intento(
     fallo: str | None = None
     aviso = ""
     turno = Turno(ref)
+    # Las de antes (y luego las ya enseñadas). Se miran antes de lanzarlo: al leer
+    # `thread.started`, Codex ya puede haber guardado una.
+    vistas = set(imagenes_de())
+
+    def ensenar_imagenes() -> None:
+        if hilo is None or almacen is None:
+            return
+        for imagen in imagenes_de(hilo):
+            if imagen not in vistas:
+                vistas.add(imagen)
+                for salida in tarjeta(imagen, almacen, ref):
+                    emitir(salida)
+
     with tempfile.TemporaryFile("w+") as errores:
         proc = subprocess.Popen(
             argv, cwd=cwd, env=codex.entorno(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -242,10 +280,12 @@ def intento(
                         bloque = salida["message"]["content"][0]
                         if bloque["type"] == "text":
                             texto.append(bloque["text"])
+                ensenar_imagenes()  # en cuanto están: si lo paran después, ya salieron
         finally:
             with contextlib.suppress(Exception):
                 proc.terminate()
             proc.wait(timeout=10)
+        ensenar_imagenes()
         if fallo is None and proc.returncode != 0:
             errores.seek(0)
             cola = (errores.read().strip().splitlines() or [""])[-1][-300:]
